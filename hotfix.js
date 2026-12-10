@@ -85,3 +85,94 @@
     };
   }
 })();
+
+/* الوسائط الخاصة: روابط school-media العامة بقت مقفولة.
+   بدل ما المتصفح يطلب الرابط العام، بنجيب الصورة بالجلسة الحالية ونعرضها من blob محلي.
+   مفيش رابط قابل للنقل، والقراءة بتتحقق من صلاحية الحساب على السيرفر. */
+(function () {
+  var MARK = '/storage/v1/object/public/school-media/';
+  var AUTH = '/storage/v1/object/authenticated/school-media/';
+  var cache = {};
+  var pending = {};
+
+  function token() {
+    var stores = [];
+    try { if (window.localStorage) stores.push(localStorage); } catch (e) {}
+    try { if (window.sessionStorage) stores.push(sessionStorage); } catch (e) {}
+    for (var s = 0; s < stores.length; s += 1) {
+      var st = stores[s];
+      for (var i = 0; i < st.length; i += 1) {
+        var k = st.key(i);
+        if (!k || k.indexOf('-auth-token') < 0) continue;
+        try {
+          var v = JSON.parse(st.getItem(k));
+          if (v && v.access_token) return v.access_token;
+        } catch (e) { /* مفتاح مش جلسة */ }
+      }
+    }
+    return null;
+  }
+
+  function pathOf(url) {
+    var i = url.indexOf(MARK);
+    if (i < 0) return null;
+    return decodeURIComponent(url.slice(i + MARK.length).split('?')[0]);
+  }
+
+  function swap(path, url) {
+    var list = document.querySelectorAll('img');
+    for (var i = 0; i < list.length; i += 1) {
+      if (pathOf(list[i].getAttribute('src') || '') === path) list[i].src = url;
+    }
+  }
+
+  function fix(img) {
+    var src = img.getAttribute('src') || '';
+    var path = pathOf(src);
+    if (!path) return;
+    if (cache[path]) { img.src = cache[path]; return; }
+    if (pending[path]) return;
+    var t = token();
+    if (!t) return;
+    pending[path] = true;
+    var base = src.slice(0, src.indexOf(MARK));
+    var target = base + AUTH + encodeURIComponent(path).replace(/%2F/g, '/');
+    fetch(target, { headers: { Authorization: 'Bearer ' + t } })
+      .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.blob(); })
+      .then(function (b) {
+        var u = URL.createObjectURL(b);
+        cache[path] = u;
+        swap(path, u);
+      })
+      .catch(function () { /* مش مسموح أو الجلسة انتهت: نسيب الصورة زي ما هي */ })
+      .then(function () { delete pending[path]; });
+  }
+
+  function scan(root) {
+    if (!root || !root.querySelectorAll) return;
+    var list = root.querySelectorAll('img');
+    for (var i = 0; i < list.length; i += 1) fix(list[i]);
+  }
+
+  scan(document);
+  if (window.MutationObserver) {
+    new MutationObserver(function (muts) {
+      for (var i = 0; i < muts.length; i += 1) {
+        var m = muts[i];
+        if (m.type === 'attributes') {
+          if (m.target && m.target.tagName === 'IMG') fix(m.target);
+          continue;
+        }
+        var nodes = m.addedNodes || [];
+        for (var j = 0; j < nodes.length; j += 1) {
+          var n = nodes[j];
+          if (!n || n.nodeType !== 1) continue;
+          if (n.tagName === 'IMG') fix(n);
+          else scan(n);
+        }
+      }
+    }).observe(document.documentElement, {
+      subtree: true, childList: true, attributes: true, attributeFilter: ['src'],
+    });
+  }
+})();
