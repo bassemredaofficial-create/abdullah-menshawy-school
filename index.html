@@ -26,6 +26,10 @@
       @media screen and (max-width: 700px) {
         #sdb-print-host .sdb-print-page { width: 900px; }
       }
+      /* معاينة الصورة على اتجاهها: الطولية طولية والعرضية عرضية، بحد أقصى، ومن غير تكبير للصغيرة */
+      .sdb-photo-preview { width: auto; height: auto; max-width: 190px; max-height: 150px; object-fit: contain; }
+      .sdb-photo-row { align-items: flex-start; }
+      .sdb-photo-empty { flex: 0 0 auto; }
     </style>
   </head>
   <body>
