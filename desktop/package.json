@@ -28,6 +28,7 @@
     "files": [
       "main.js",
       "package.json",
+      "build/icon.ico",
       "app/**/*"
     ],
     "asar": true,
@@ -35,7 +36,9 @@
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "icon": "build/icon.ico",
