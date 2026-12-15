@@ -139,7 +139,7 @@ const App = (function () {
       ${UI.stat('إجمالي التلاميذ', U.ar(active.length), `${U.ar(boys)} بنين · ${U.ar(girls)} بنات`)}
       ${UI.stat('الفصول', U.ar(state.classes.length), `${U.ar((state.settings.grades || []).length)} صفوف`)}
       ${UI.stat('اللجان', U.ar(committees.length), committees.length ? `${U.ar(assigned)} تلميذاً موزعين` : 'لم تُوزع بعد', committees.length ? 'ok' : 'warn')}
-      ${UI.stat('المواد المفعّلة', U.ar(subjects.length), `${U.ar(subjects.filter(s => s.countsInTotal).length)} تضاف للمجموع · ${U.ar(subjects.filter(s => !s.countsInTotal).length)} لا تضاف`)}
+      ${UI.stat('المواد المفعّلة', U.ar(subjects.length), `${U.ar(subjects.filter(s => !s.active).length)} موقوفة · ${U.ar(subjects.filter(s => s.countsInTotal).length)} تضاف للمجموع · ${U.ar(subjects.filter(s => !s.countsInTotal).length)} لا تضاف`)}
     </div>
 
     <div class="card">
