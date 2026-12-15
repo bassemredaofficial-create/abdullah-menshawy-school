@@ -1,0 +1,83 @@
+name: Build Windows installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'رقم النسخة (مثال: 1.0.0)'
+        required: true
+        default: '1.0.0'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Copy web build into the desktop app
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path desktop/app | Out-Null
+          Copy-Item -Path control/* -Destination desktop/app -Recurse -Force
+          Get-ChildItem desktop/app | Select-Object -First 40 Name, Length
+
+      - name: Set version in package.json
+        shell: pwsh
+        run: |
+          $v = "${{ github.event.inputs.version }}"
+          if (-not $v) { $v = "${{ github.ref_name }}".TrimStart('v') }
+          if (-not $v) { $v = "1.0.0" }
+          Write-Host "Building version $v"
+          $p = "desktop/package.json"
+          $json = Get-Content $p -Raw | ConvertFrom-Json
+          $json.version = $v
+          $json | ConvertTo-Json -Depth 20 | Set-Content $p -Encoding UTF8
+          "APP_VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Install dependencies
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+
+      - name: Build installer (NSIS x64)
+        working-directory: desktop
+        run: npm run dist
+
+      - name: List output
+        shell: pwsh
+        run: Get-ChildItem desktop/dist | Select-Object Name, Length
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Menshawy-Control-Setup
+          path: desktop/dist/*.exe
+          if-no-files-found: error
+
+      - name: Publish release
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.APP_VERSION }}
+          name: برنامج الكنترول — نسخة ${{ env.APP_VERSION }}
+          body: |
+            نسخة الكمبيوتر من برنامج الكنترول — مدرسة عبد الله المنشاوي الإعدادية.
+            - ملف تسطيب واحد (Windows 64-bit).
+            - البرنامج يعمل بدون إنترنت، وبيتزامن مع السيرفر لما النت يبقى موجود.
+            - الملف غير موقّع رقميًا، فوندوز هيطلع تحذير SmartScreen أول مرة (اضغط More info ثم Run anyway).
+          files: desktop/dist/*.exe
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
