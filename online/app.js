@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٥-ح-أونلاين٥';
+const APP_VERSION = '٢٠٢٦.١٢.١٥-ح-أونلاين٦';
 
 const App = (function () {
   const PERMS = {
@@ -107,6 +107,7 @@ const App = (function () {
 
   async function log(action, entity, entityId, item, oldValue, newValue) {
     await DB.put('audit', {
+      id: 'aud-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8),
       ts: new Date().toISOString(),
       userId: state.user ? state.user.id : '',
       userName: state.user ? (state.user.displayName || state.user.username) : 'النظام',

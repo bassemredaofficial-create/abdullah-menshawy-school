@@ -4,6 +4,7 @@
    جديدة من السيرفر. التعارض: الأحدث يفوز على مستوى الصف الواحد. */
 window.Sync = (function () {
   const TABLES = ['settings', 'classes', 'students', 'subjects', 'committees', 'schedule', 'grades', 'locks'];
+  const SYNCED = TABLES.concat(['audit']);
   const CFG_KEY = 'mc_sync_cfg';
   const SESSION_KEY = 'mc_sync_session';
   const DEVICE_KEY = 'mc_device_id';
@@ -45,7 +46,7 @@ window.Sync = (function () {
   /* ---------------- الطابور ---------------- */
   async function enqueue(table, op, rows) {
     if (applyingRemote) return;
-    if (!TABLES.includes(table) || !rows || !rows.length) return;
+    if (!SYNCED.includes(table) || !rows || !rows.length) return;
     try {
       const existing = await DB.getAll('outbox');
       for (const row of rows) {
@@ -269,6 +270,21 @@ window.Sync = (function () {
     const byTable = {};
     items.forEach(it => { (byTable[it.table] = byTable[it.table] || []).push(it); });
     let sent = 0;
+    // سجل التعديلات: جدول إضافي فقط (بدون تعديل/حذف)
+    if (byTable.audit) {
+      const items2 = byTable.audit.slice(0, 300);
+      const rows = items2.filter(i => i.payload).map(i => toAudit(i.payload));
+      if (rows.length) {
+        await api('/rest/v1/audit?on_conflict=id', {
+          method: 'POST',
+          headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify(rows)
+        });
+      }
+      for (const it of items2) await DB.del('outbox', it.seq);
+      sent += items2.length;
+      delete byTable.audit;
+    }
     for (const table of Object.keys(byTable)) {
       const list = byTable[table].slice(0, 200);
       const upserts = list.filter(i => i.op !== 'delete' && i.payload).map(i => toServer(table, i.payload));
@@ -302,6 +318,50 @@ window.Sync = (function () {
     }
     await refreshPending();
     return sent;
+  }
+
+  function toAudit(row) {
+    return {
+      id: row.id,
+      ts: row.ts || new Date().toISOString(),
+      user_name: row.userName || '',
+      action: row.action || '',
+      entity: row.entity || '',
+      entity_id: row.entityId || '',
+      detail: row.item || '',
+      before: row.oldValue || '',
+      after: row.newValue || '',
+      device_id: deviceId()
+    };
+  }
+
+  function fromAudit(r) {
+    return {
+      id: r.id, ts: r.ts, userId: '', userName: r.user_name || '', action: r.action || '',
+      entity: r.entity || '', entityId: r.entity_id || '', item: r.detail || '',
+      oldValue: r.before || '', newValue: r.after || '', updatedAt: r.ts
+    };
+  }
+
+  async function pullAudit() {
+    const since = lastPull('audit');
+    let rows = [];
+    try {
+      rows = await api(`/rest/v1/audit?select=*&ts=gt.${encodeURIComponent(since)}&order=ts.asc&limit=1000`);
+    } catch (e) { return 0; }
+    if (!rows || !rows.length) return 0;
+    const local = await DB.getAll('audit');
+    const have = new Set(local.map(r => String(r.id)));
+    let added = 0, maxTs = since;
+    for (const r of rows) {
+      if (r.ts > maxTs) maxTs = r.ts;
+      if (have.has(String(r.id))) continue;
+      applyingRemote = true;
+      try { await DB.put('audit', fromAudit(r)); } finally { applyingRemote = false; }
+      added++;
+    }
+    setLastPull('audit', maxTs);
+    return added;
   }
 
   /* ---------------- السحب ---------------- */
@@ -359,6 +419,7 @@ window.Sync = (function () {
         setLastPull(table, maxTs);
         } catch (err) { console.warn('pull ' + table, err); }
       }
+      try { changed += await pullAudit(); } catch (e) { console.warn('pull audit', e); }
     }
     return changed;
   }
