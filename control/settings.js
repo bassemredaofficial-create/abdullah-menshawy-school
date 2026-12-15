@@ -63,7 +63,7 @@ window.Actions = window.Actions || {};
       const f = new FormData(form);
       const st = App.state.settings;
       const before = { ...st };
-      ['schoolName', 'governorate', 'administration', 'academicYear', 'principal', 'controlHead', 'computerOfficer', 'studentAffairs'].forEach(k => {
+      ['schoolName', 'governorate', 'administration', 'principal', 'controlHead', 'computerOfficer', 'studentAffairs'].forEach(k => {
         st[k] = String(f.get(k) || '').trim();
       });
       st.seatStart = U.num(f.get('seatStart')) || 1;
@@ -72,6 +72,7 @@ window.Actions = window.Actions || {};
       st.term1Days = U.num(f.get('term1Days')) || 0;
       st.term2Days = U.num(f.get('term2Days')) || 0;
       st.term2Start = f.get('term2Start') || '';
+      st.academicYear = U.toLatin(String(f.get('academicYear') || '')).trim();
       st.updatedAt = new Date().toISOString();
       await DB.setMeta('settings', st);
       App.log('تعديل بيانات المدرسة', 'settings', 'settings', st.schoolName, JSON.stringify(before).slice(0, 300), JSON.stringify(st).slice(0, 300));

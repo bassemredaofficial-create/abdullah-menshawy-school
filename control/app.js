@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٥-ب';
+const APP_VERSION = '٢٠٢٦.١٢.١٥-ج';
 
 const App = (function () {
   const PERMS = {
@@ -385,7 +385,7 @@ const App = (function () {
         schoolName: String(f.get('schoolName')).trim(),
         governorate: String(f.get('governorate')).trim(),
         administration: String(f.get('administration')).trim(),
-        academicYear: String(f.get('academicYear')).trim(),
+        academicYear: U.toLatin(String(f.get('academicYear') || '')).trim(),
         principal: String(f.get('principal')).trim(),
         controlHead: String(f.get('controlHead')).trim(),
         computerOfficer: String(f.get('computerOfficer')).trim(),
@@ -482,6 +482,22 @@ const App = (function () {
       if (user) await afterLogin(user);
       else show('loginScreen');
     }
+    // تحويل الأرقام إلى عربية-هندية أثناء الكتابة نفسها (مع الحفاظ على مكان المؤشر)
+    document.addEventListener('input', ev => {
+      const el = ev.target;
+      if (!el || el.tagName !== 'INPUT') return;
+      if (['date', 'time', 'file', 'number', 'password', 'checkbox', 'radio'].includes(el.type)) return;
+      if (el.dataset.latin === '1' || el.classList.contains('keep-latin')) return;
+      const v = el.value;
+      const conv = v.replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[+d]);
+      if (conv === v) return;
+      const s = el.selectionStart, e = el.selectionEnd;
+      el.value = conv;
+      if (s !== null && e !== null) {
+        try { el.setSelectionRange(s, e); } catch (err) {}
+      }
+    }, true);
+
     // توحيد الأرقام المعروضة إلى أرقام عربية-هندية في خانات الإدخال (ما عدا الرقم القومي والتليفون والسري)
     document.addEventListener('change', e => {
       const el = e.target;
