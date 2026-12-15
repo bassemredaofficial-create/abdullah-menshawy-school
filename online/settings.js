@@ -115,7 +115,12 @@ window.Actions = window.Actions || {};
       await DB.put('users', user);
       App.state.users = await DB.getAll('users');
       App.log('تغيير كلمة المرور', 'users', user.id, user.username, '', '');
-      UI.toast('تم تغيير كلمة المرور', 'ok');
+      let serverNote = '';
+      if (window.Sync && Sync.state.signedIn) {
+        try { await Sync.updatePassword(String(f.get('new1'))); serverNote = ' وعلى السيرفر كمان'; }
+        catch (e) { serverNote = ' — لكن تحديث كلمة المرور على السيرفر فشل: ' + e.message; }
+      }
+      UI.toast('تم تغيير كلمة المرور' + serverNote, serverNote.includes('فشل') ? 'warn' : 'ok', 5000);
       pf.reset();
     });
 

@@ -169,6 +169,13 @@ window.Sync = (function () {
     if (session.expires_at && Date.now() > session.expires_at - 60000) await refreshSession();
   }
 
+  async function updatePassword(newPassword) {
+    if (!state.signedIn) throw new Error('غير مسجل الدخول للسيرفر');
+    await ensureToken();
+    await api('/auth/v1/user', { method: 'PUT', body: JSON.stringify({ password: String(newPassword || '') }) });
+    return true;
+  }
+
   function signOut() {
     session = null;
     localStorage.removeItem(SESSION_KEY);
@@ -411,7 +418,7 @@ window.Sync = (function () {
   }
 
   return {
-    init, configure, signIn, signOut, syncNow, backupToServer, state, renderChip, emailFor,
+    init, configure, signIn, signOut, syncNow, backupToServer, updatePassword, state, renderChip, emailFor,
     get cfg() { return cfg; }, get session() { return session; }
   };
 })();
