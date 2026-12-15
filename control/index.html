@@ -71,6 +71,19 @@
       <div class="alert alert-info">كلمة السر مش بتتكتب هنا: بعد الإعداد هتفتح شاشة «تعيين كلمة السر» وتحددها بنفسك، والبرنامج بيخزّنها مشفّرة بس.</div>
       <div id="setupError" class="form-error" hidden></div>
       <button class="btn btn-primary btn-block" type="submit">إنشاء البرنامج</button>
+      <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
+        <div class="small muted" style="margin-bottom:6px">عندك حساب على السيرفر؟ ادخل من هنا بدل ما تعمل إعداد جديد — البيانات هتنزل على الجهاز ده.</div>
+        <button class="btn btn-ghost btn-block" type="button" id="srvToggle">إظهار/إخفاء خانات الدخول للسيرفر</button>
+        <div id="srvBox" style="margin-top:10px">
+          <label class="field"><span>Project URL</span><input id="srvUrl" dir="ltr" class="keep-latin" maxlength="300" autocomplete="off" spellcheck="false" placeholder="https://xxxx.supabase.co"></label>
+          <label class="field"><span>anon public key</span><input id="srvKey" dir="ltr" class="keep-latin" maxlength="300" autocomplete="off" spellcheck="false" placeholder="eyJhbGciOi..."></label>
+          <label class="field"><span>رقم الدخول</span><input id="srvUser" class="keep-latin" maxlength="60" autocomplete="off" placeholder="01028138022"></label>
+          <label class="field"><span>كلمة المرور</span><input id="srvPass" type="password" autocomplete="off"></label>
+          <button class="btn btn-primary btn-block" type="button" id="srvGo">دخول وتنزيل البيانات</button>
+          <div id="srvErr" class="form-error" hidden></div>
+        </div>
+      </div>
+      <button class="btn btn-ghost btn-block" type="button" id="setupServerLogin" style="margin-top:8px" hidden>عندي حساب على السيرفر — دخول وتنزيل البيانات</button>
     </form>
   </div>
 </div>
@@ -127,7 +140,8 @@
     </nav>
     <div class="side-foot">
       <span id="offlineBadge" class="badge badge-ok">يعمل بدون إنترنت</span>
-      <span class="ver" id="appVersion">الإصدار ٢٠٢٦.١٢.١٥-ح</span>
+      <span id="syncChip" class="sync-chip off" hidden></span>
+      <span class="ver" id="appVersion">الإصدار ٢٠٢٦.١٢.١٦</span>
       <button class="btn btn-sm btn-gold" id="forceUpdate" type="button" style="margin-top:4px">تحديث البرنامج</button>
       <div class="copy" id="copyright"></div>
     </div>
@@ -160,6 +174,7 @@
 
 <script src="./util.js"></script>
 <script src="./db.js"></script>
+<script src="./sync.js"></script>
 <script src="./xlsx.js"></script>
 <script src="./ui.js"></script>
 <script src="./app.js"></script>

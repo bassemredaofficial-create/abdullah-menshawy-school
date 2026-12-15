@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٥-ح';
+const APP_VERSION = '٢٠٢٦.١٢.١٦';
 
 const App = (function () {
   const PERMS = {
@@ -107,6 +107,7 @@ const App = (function () {
 
   async function log(action, entity, entityId, item, oldValue, newValue) {
     await DB.put('audit', {
+      id: 'aud-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8),
       ts: new Date().toISOString(),
       userId: state.user ? state.user.id : '',
       userName: state.user ? (state.user.displayName || state.user.username) : 'النظام',
@@ -241,6 +242,7 @@ const App = (function () {
     const binder = App['bind' + state.view.charAt(0).toUpperCase() + state.view.slice(1)];
     if (binder) binder();
     if (U.arabizeInputs) U.arabizeInputs(el);
+    if (window.Sync && Sync.renderChip) Sync.renderChip();
     updateSub();
   }
 
@@ -365,6 +367,11 @@ const App = (function () {
       err.hidden = true;
       const users = await DB.getAll('users');
       const user = users.find(u => String(u.username).trim() === username);
+      if (!user && window.Sync && Sync.state.configured && navigator.onLine && pass) {
+        // جهاز جديد: الدخول من السيرفر ثم تنزيل البيانات وإنشاء الحساب محلياً
+        try { await serverLoginAndCreate(username, pass); return; }
+        catch (e) { console.warn('server login', e.message); }
+      }
       if (!user) {
         err.innerHTML = 'الرقم ده مش مسجل على الجهاز ده — لو ده أول استخدام اضغط «إنشاء حساب مسئول الحاسب». ' +
           '<button type="button" class="btn btn-sm" id="selfHealBtn" style="margin-top:6px">إنشاء حساب مسئول الحاسب</button>';
@@ -382,12 +389,102 @@ const App = (function () {
       if (!pass) { err.textContent = 'اكتب كلمة المرور'; err.hidden = false; return; }
       const { hash } = await U.hashPassword(pass, user.salt);
       if (hash !== user.passHash) { err.textContent = 'كلمة المرور غير صحيحة'; err.hidden = false; return; }
+      if (window.Sync && Sync.state.configured && navigator.onLine) {
+        try { await Sync.signIn(user.username, pass); } catch (e) { console.warn('sync signin', e.message); }
+      }
       await afterLogin(user);
     });
   }
 
+  async function serverLoginAndCreate(username, pass) {
+    await Sync.signIn(username, pass, { allowSignup: false });
+    const prof = Sync.state.profile || {};
+    const { hash, salt } = await U.hashPassword(pass);
+    const created = {
+      id: U.uid('usr'), username, name: prof.name || username, job: prof.job || '',
+      role: prof.role || 'viewer', subjects: prof.subjects || [],
+      passHash: hash, salt, active: true, createdAt: new Date().toISOString()
+    };
+    await DB.put('users', created);
+    await Sync.syncNow('new-device');
+    await afterLogin(created);
+    return created;
+  }
+
   function bindSetup() {
     const form = document.getElementById('setupForm');
+    // الدخول بحساب موجود على السيرفر من شاشة الإعداد الأولى (جهاز جديد)
+    if (!window.Sync) {
+      const box = document.getElementById('srvBox');
+      if (box) box.insertAdjacentHTML('beforebegin', '<div class="alert alert-bad">النسخة المحمّلة قديمة (ملف المزامنة مش موجود). اعمل تحديث للصفحة مرة أو مرتين، أو افتح تاب خاص (Private).</div>');
+    }
+    const srvToggle = document.getElementById('srvToggle');
+    if (srvToggle && window.Sync) {
+      srvToggle.addEventListener('click', () => {
+        const box = document.getElementById('srvBox');
+        box.hidden = !box.hidden;
+        const cfg = Sync.cfg;
+        if (cfg) {
+          if (cfg.url && !document.getElementById('srvUrl').value) document.getElementById('srvUrl').value = cfg.url;
+          if (cfg.key && !document.getElementById('srvKey').value) document.getElementById('srvKey').value = cfg.key;
+        }
+      });
+    }
+    const srvGo = document.getElementById('srvGo');
+    if (srvGo && window.Sync) {
+      srvGo.addEventListener('click', async () => {
+        const errEl = document.getElementById('srvErr');
+        errEl.hidden = true;
+        const url = document.getElementById('srvUrl').value.trim();
+        const key = document.getElementById('srvKey').value.trim();
+        const u = document.getElementById('srvUser').value.trim();
+        const pw = document.getElementById('srvPass').value;
+        if (!url || !key) { errEl.textContent = 'اكتب Project URL والمفتاح'; errEl.hidden = false; return; }
+        if (!/^https?:\/\//.test(url)) { errEl.textContent = 'الـProject URL لازم يبدأ بـ https://'; errEl.hidden = false; return; }
+        if (key.length < 30) { errEl.textContent = 'المفتاح ناقص — انسخه كامل (المفتاح بيبدأ بـ sb_publishable_ وطوله ٤٧ حرف)'; errEl.hidden = false; return; }
+        if (!u || !pw) { errEl.textContent = 'اكتب رقم الدخول وكلمة المرور'; errEl.hidden = false; return; }
+        srvGo.disabled = true; srvGo.textContent = 'جارٍ الدخول وتنزيل البيانات…';
+        try {
+          Sync.configure(url, key);
+          await serverLoginAndCreate(u, pw);
+          UI.toast('تم تنزيل بيانات المدرسة من السيرفر', 'ok', 5000);
+        } catch (e) {
+          const msg = String(e && e.message || e);
+          let friendly = msg;
+          if (/Failed to fetch|NetworkError|Load failed|network/i.test(msg)) friendly = 'تعذر الاتصال بالسيرفر — تأكد من الإنترنت ومن صحة Project URL';
+          else if (/Invalid API key|No API key|401|Unauthorized|apikey/i.test(msg)) friendly = 'المفتاح غير صحيح — انسخ الـanon public key كامل من Supabase';
+          else if (/Invalid login credentials/i.test(msg)) friendly = 'رقم الدخول أو كلمة المرور غير صحيحة على السيرفر';
+          errEl.textContent = 'فشل الدخول: ' + friendly;
+          errEl.hidden = false;
+        } finally {
+          srvGo.disabled = false; srvGo.textContent = 'دخول وتنزيل البيانات';
+        }
+      });
+    }
+    const serverBtn = document.getElementById('setupServerLogin');
+    if (serverBtn && window.Sync && Sync.state.configured) {
+      serverBtn.hidden = false;
+      serverBtn.addEventListener('click', () => {
+        const m = UI.modal({
+          title: 'الدخول بحساب السيرفر',
+          narrow: true,
+          body: `<p>اكتب رقم الدخول وكلمة المرور المسجلين على السيرفر، والبرنامج هينزّل بيانات المدرسة على الجهاز ده.</p>
+                 <label class="field"><span>رقم الدخول</span><input id="srvUser" class="keep-latin" placeholder="01028138022"></label>
+                 <label class="field"><span>كلمة المرور</span><input id="srvPass" type="password" autocomplete="off"></label>`,
+          footer: `<button class="btn" data-cancel>إلغاء</button><button class="btn btn-primary" data-ok>دخول وتنزيل</button>`
+        });
+        m.foot.querySelector('[data-cancel]').addEventListener('click', () => m.close());
+        m.foot.querySelector('[data-ok]').addEventListener('click', async () => {
+          const u = m.body.querySelector('#srvUser').value.trim();
+          const pw = m.body.querySelector('#srvPass').value;
+          try {
+            await serverLoginAndCreate(u, pw);
+            m.close();
+            UI.toast('تم تنزيل بيانات المدرسة', 'ok', 4000);
+          } catch (e) { UI.toast('فشل الدخول: ' + e.message, 'bad', 6000); }
+        });
+      });
+    }
     form.addEventListener('submit', async e => {
       e.preventDefault();
       const f = new FormData(form);
@@ -517,6 +614,7 @@ const App = (function () {
   async function boot() {
     await DB.open();
     paintCopyright();
+    if (window.Sync) { try { Sync.init(); } catch (e) { console.warn('sync init', e); } }
     bindLogin();
     bindSetup();
     if (App.bindSetPassword) App.bindSetPassword();

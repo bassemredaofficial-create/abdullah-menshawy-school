@@ -1,7 +1,7 @@
 /* ================= قاعدة البيانات المحلية (IndexedDB) ================= */
 const DB = (function () {
   const NAME = 'menshawy_control';
-  const VERSION = 2;
+  const VERSION = 3;
   const STORES = {
     meta: { keyPath: 'key' },
     students: { keyPath: 'id', indexes: [['classId', 'classId'], ['seatNumber', 'seatNumber'], ['nationalId', 'nationalId'], ['sequence', 'sequence']] },
@@ -13,8 +13,18 @@ const DB = (function () {
     audit: { keyPath: 'id', auto: true, indexes: [['ts', 'ts']] },
     snapshots: { keyPath: 'id', auto: true, indexes: [['ts', 'ts']] },
     grades: { keyPath: 'id', indexes: [['studentId', 'studentId'], ['subjectId', 'subjectId'], ['classId', 'classId'], ['term', 'term']] },
-    locks: { keyPath: 'id', indexes: [['subjectId', 'subjectId']] }
+    locks: { keyPath: 'id', indexes: [['subjectId', 'subjectId']] },
+    outbox: { keyPath: 'seq', auto: true, indexes: [['ts', 'ts']] }
   };
+
+  // خطافات المزامنة: تُخطر طبقة المزامنة بأي كتابة محلية (بدون تعطيل العمل أوفلاين)
+  const hooks = { onWrite: null, suspend: 0 };
+  function setHooks(h) { Object.assign(hooks, h); }
+  function notify(table, op, rows) {
+    if (hooks.suspend > 0 || !hooks.onWrite) return;
+    try { hooks.onWrite(table, op, rows); } catch (e) { console.warn('sync hook', e); }
+  }
+  function suspend(fn) { hooks.suspend++; try { return fn(); } finally { hooks.suspend--; } }
 
   let dbPromise = null;
 
@@ -61,6 +71,7 @@ const DB = (function () {
   }
   async function put(storeName, value) {
     await run(storeName, 'readwrite', s => s.put(value));
+    notify(storeName, 'upsert', [value]);
     return value;
   }
   async function bulkPut(storeName, values) {
@@ -69,12 +80,13 @@ const DB = (function () {
       const tx = db.transaction(storeName, 'readwrite');
       const store = tx.objectStore(storeName);
       values.forEach(v => store.put(v));
-      tx.oncomplete = () => resolve(values.length);
+      tx.oncomplete = () => { notify(storeName, 'upsert', values); resolve(values.length); };
       tx.onerror = () => reject(tx.error);
     });
   }
   async function del(storeName, key) {
     await run(storeName, 'readwrite', s => s.delete(key));
+    notify(storeName, 'delete', [{ id: key }]);
   }
   async function clear(storeName) {
     await run(storeName, 'readwrite', s => s.clear());
@@ -90,6 +102,7 @@ const DB = (function () {
   }
   async function setMeta(key, value) {
     await put('meta', { key, value });
+    if (key === 'settings') notify('settings', 'upsert', [Object.assign({ id: 'settings' }, value || {})]);
     return value;
   }
 
@@ -106,5 +119,5 @@ const DB = (function () {
     };
   }
 
-  return { open, getAll, get, put, bulkPut, del, clear, count, getMeta, setMeta, dumpAll, STORES };
+  return { open, getAll, get, put, bulkPut, del, clear, count, getMeta, setMeta, dumpAll, STORES, setHooks, suspend };
 })();

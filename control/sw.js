@@ -1,5 +1,5 @@
 /* عامل الخدمة — تحديث تلقائي + عمل بدون إنترنت */
-const VERSION = '2026.12.15-h';
+const VERSION = '2026.12.16-a';
 const CACHE = 'menshawy-control-' + VERSION;
 const ASSETS = [
   './', './index.html', './app.css', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png',
@@ -43,7 +43,24 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // الملفات الثابتة: من الكاش أولاً
+  // ملفات الكود (js/css): من الشبكة أولاً عشان أي جهاز ياخد النسخة الجديدة فوراً، والكاش احتياطي
+  const isCode = /\.(js|css)$/i.test(url.pathname);
+  if (isCode) {
+    event.respondWith(
+      fetch(req, { cache: 'no-store' })
+        .then(res => {
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(CACHE).then(c => c.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req, { ignoreSearch: true }))
+    );
+    return;
+  }
+
+  // باقي الملفات الثابتة (صور/خطوط): من الكاش أولاً
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then(hit => {
       if (hit) return hit;

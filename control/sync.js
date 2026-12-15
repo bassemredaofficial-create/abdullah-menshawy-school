@@ -1,0 +1,547 @@
+/* ================= طبقة المزامنة مع السيرفر (Supabase) =================
+   البرنامج يفضل شغال أوفلاين بالكامل: كل كتابة تتحفظ محلياً أولاً، وتتسجل في
+   طابور «للرفع». لما النت يبقى موجود الطابور يترفع، وبعدها بنسحب أي تغييرات
+   جديدة من السيرفر. التعارض: الأحدث يفوز على مستوى الصف الواحد. */
+window.Sync = (function () {
+  const TABLES = ['settings', 'classes', 'students', 'subjects', 'committees', 'schedule', 'grades', 'locks'];
+  const SYNCED = TABLES.concat(['audit']);
+  const CFG_KEY = 'mc_sync_cfg';
+  const SESSION_KEY = 'mc_sync_session';
+  const DEVICE_KEY = 'mc_device_id';
+  const PULL_KEY = 'mc_sync_lastpull';
+  const EMAIL_DOMAIN = '@menshawy.local';
+
+  let cfg = null, session = null, busy = false, timer = null, applyingRemote = false;
+  const state = { configured: false, signedIn: false, online: navigator.onLine, pending: 0, lastSync: null, error: '', running: false };
+
+  function loadJSON(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+  function saveJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+  function deviceId() {
+    let d = localStorage.getItem(DEVICE_KEY);
+    if (!d) { d = 'dev-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36); localStorage.setItem(DEVICE_KEY, d); }
+    return d;
+  }
+
+  function init() {
+    cfg = loadJSON(CFG_KEY) || null;
+    session = loadJSON(SESSION_KEY) || null;
+    state.configured = !!(cfg && cfg.url && cfg.key);
+    state.signedIn = !!(session && session.access_token);
+    if (typeof DB !== 'undefined' && DB.setHooks) DB.setHooks({ onWrite: enqueue });
+    window.addEventListener('online', () => { state.online = true; renderChip(); if (canSync()) syncNow('online'); });
+    window.addEventListener('offline', () => { state.online = false; renderChip(); });
+    refreshPending();
+    renderChip();
+    if (canSync()) {
+      if (timer) clearInterval(timer);
+      timer = setInterval(() => { if (canSync()) syncNow('interval'); }, 30000);
+      setTimeout(() => syncNow('start'), 1500);
+    }
+    return state;
+  }
+
+  function canSync() { return state.configured && state.signedIn && state.online; }
+
+  /* ---------------- الطابور ---------------- */
+  async function enqueue(table, op, rows) {
+    if (applyingRemote) return;
+    if (!SYNCED.includes(table) || !rows || !rows.length) return;
+    try {
+      const existing = await DB.getAll('outbox');
+      for (const row of rows) {
+        const id = row.id != null ? row.id : (row.key != null ? row.key : '');
+        const dup = existing.filter(o => o.table === table && o.id === id);
+        for (const d of dup) await DB.del('outbox', d.seq);
+      }
+      for (const row of rows) {
+        const id = row.id != null ? row.id : (row.key != null ? row.key : '');
+        await DB.put('outbox', {
+          table, op, id,
+          payload: op === 'delete' ? null : row,
+          ts: Date.now(),
+          device: deviceId()
+        });
+      }
+    } catch (e) { console.warn('enqueue', e); }
+    refreshPending();
+    if (canSync()) schedulePush();
+  }
+
+  let pushTimer = null;
+  function schedulePush() {
+    if (pushTimer) return;
+    pushTimer = setTimeout(() => { pushTimer = null; syncNow('write'); }, 1200);
+  }
+
+  async function refreshPending() {
+    try { state.pending = await DB.count('outbox'); } catch (e) { state.pending = 0; }
+    renderChip();
+  }
+
+  /* ---------------- المصادقة ---------------- */
+  function emailFor(username) {
+    let u = String(username == null ? '' : username).trim();
+    if (typeof U !== 'undefined' && U.toLatin) u = U.toLatin(u);
+    u = u.replace(/\s+/g, '').toLowerCase();
+    return u.includes('@') ? u : (u + EMAIL_DOMAIN);
+  }
+
+  async function api(path, opts) {
+    const o = opts || {};
+    const headers = Object.assign({
+      apikey: cfg.key,
+      'Content-Type': 'application/json'
+    }, o.headers || {});
+    const token = session && session.access_token;
+    if (token && !o.noAuth) headers.Authorization = 'Bearer ' + token;
+    const res = await fetch(cfg.url.replace(/\/$/, '') + path, { method: o.method || 'GET', headers, body: o.body });
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
+    if (!res.ok) {
+      const msg = (data && (data.message || data.error_description || data.error || data.msg)) || ('HTTP ' + res.status);
+      const err = new Error(msg);
+      err.status = res.status;
+      err.body = data;
+      throw err;
+    }
+    return data;
+  }
+
+  async function signIn(username, password, opts) {
+    if (!state.configured) throw new Error('إعدادات السيرفر غير مكتملة');
+    const allowSignup = !(opts && opts.allowSignup === false);
+    const email = emailFor(username);
+    let data = null;
+    try {
+      data = await api('/auth/v1/token?grant_type=password', {
+        method: 'POST', noAuth: true,
+        body: JSON.stringify({ email, password: String(password || '') })
+      });
+    } catch (e) {
+      // الحساب مش موجود على السيرفر: نعمل حساب جديد بنفس رقم الدخول وكلمة المرور
+      const msg = String(e.message || '');
+      if (/invalid|credentials|not found|does not exist/i.test(msg) && !allowSignup) {
+        throw new Error('رقم الدخول أو كلمة المرور غير صحيحة على السيرفر');
+      }
+      if (/invalid|credentials|not found|does not exist/i.test(msg)) {
+        let up = null;
+        try {
+          up = await api('/auth/v1/signup', { method: 'POST', noAuth: true, body: JSON.stringify({ email, password: String(password || '') }) });
+        } catch (e2) {
+          throw new Error('تعذر إنشاء حساب على السيرفر: ' + e2.message);
+        }
+        if (!up || !up.access_token) {
+          throw new Error('رقم الدخول أو كلمة المرور غير صحيحة على السيرفر (الحساب موجود بكلمة مرور مختلفة)');
+        }
+        data = up;
+      } else {
+        throw e;
+      }
+    }
+    session = {
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+      expires_at: Date.now() + ((data.expires_in || 3600) * 1000),
+      user_id: data.user && data.user.id,
+      email: (data.user && data.user.email) || email
+    };
+    saveJSON(SESSION_KEY, session);
+    state.signedIn = true;
+    state.error = '';
+    await pullProfile();
+    renderChip();
+    syncNow('signin');
+    return session;
+  }
+
+  async function refreshSession() {
+    if (!session || !session.refresh_token) throw new Error('لا توجد جلسة');
+    const data = await api('/auth/v1/token?grant_type=refresh_token', {
+      method: 'POST', noAuth: true,
+      body: JSON.stringify({ refresh_token: session.refresh_token })
+    });
+    session = Object.assign({}, session, {
+      access_token: data.access_token,
+      refresh_token: data.refresh_token || session.refresh_token,
+      expires_at: Date.now() + ((data.expires_in || 3600) * 1000)
+    });
+    saveJSON(SESSION_KEY, session);
+    return session;
+  }
+
+  async function ensureToken() {
+    if (!session) throw new Error('غير مسجل الدخول للسيرفر');
+    if (session.expires_at && Date.now() > session.expires_at - 60000) await refreshSession();
+  }
+
+  async function updatePassword(newPassword) {
+    if (!state.signedIn) throw new Error('غير مسجل الدخول للسيرفر');
+    await ensureToken();
+    await api('/auth/v1/user', { method: 'PUT', body: JSON.stringify({ password: String(newPassword || '') }) });
+    return true;
+  }
+
+  function signOut() {
+    session = null;
+    localStorage.removeItem(SESSION_KEY);
+    state.signedIn = false;
+    renderChip();
+  }
+
+  /* ---------------- تحويل الصفوف ---------------- */
+  const STUDENT_MAP = {
+    id: 'id', name: 'name', nationalId: 'national_id', gender: 'gender', birthDate: 'birth_date',
+    religion: 'religion', enrollmentStatus: 'enrollment_status', classId: 'class_id', seatNumber: 'seat_number',
+    committeeId: 'committee_id', secretCode1: 'secret_code1', secretCode2: 'secret_code2', code: 'code',
+    inclusion: 'inclusion', inclusionType: 'inclusion_type', inclusionDegree: 'inclusion_degree',
+    transferredFrom: 'transferred_from', isTransferred: 'is_transferred', status: 'status', notes: 'notes', sequence: 'sequence'
+  };
+  const GRADE_MAP = {
+    id: 'id', studentId: 'student_id', subjectId: 'subject_id', classId: 'class_id', term: 'term',
+    monthly: 'monthly', behaviour: 'behaviour', homework: 'homework', weekly: 'weekly', yearTotal: 'year_total',
+    practical: 'practical', activity: 'activity', absenceDays: 'absence_days', exam: 'exam', examAbsent: 'exam_absent'
+  };
+
+  function toServer(table, row) {
+    const base = { updated_at: row.updatedAt || new Date().toISOString(), device_id: deviceId(), deleted: !!row.deleted };
+    if (table === 'students' || table === 'grades') {
+      const map = table === 'students' ? STUDENT_MAP : GRADE_MAP;
+      const out = Object.assign({ id: row.id }, base);
+      Object.keys(map).forEach(k => { if (k !== 'id' && row[k] !== undefined) out[map[k]] = row[k]; });
+      if (table === 'students' && !out.national_id) out.national_id = null;
+      if (table === 'students' && !out.birth_date) out.birth_date = null;
+      return out;
+    }
+    if (table === 'classes') {
+      return Object.assign({
+        id: row.id, name: row.name || '', grade: row.grade || '',
+        capacity: row.capacity != null ? row.capacity : null, room: row.room || ''
+      }, base);
+    }
+    if (table === 'locks') {
+      return Object.assign({
+        id: row.id,
+        subject_id: row.subjectId || null,
+        class_id: row.classId || null,
+        term: row.term || null,
+        locked: !!row.locked,
+        locked_by: row.lockedByName || row.lockedBy || null,
+        locked_at: row.lockedAt || null,
+        reason: row.unlockReason || ''
+      }, base);
+    }
+    return Object.assign({ id: row.id }, base, { data: row });
+  }
+
+  function fromServer(table, r) {
+    if (table === 'students' || table === 'grades') {
+      const map = table === 'students' ? STUDENT_MAP : GRADE_MAP;
+      const out = {};
+      Object.keys(map).forEach(k => {
+        const v = r[map[k]];
+        if (v !== undefined) out[k] = v;
+      });
+      out.updatedAt = r.updated_at;
+      if (r.deleted) out.deleted = true;
+      return out;
+    }
+    if (table === 'classes') {
+      const out = { id: r.id, name: r.name || '', grade: r.grade || '', capacity: r.capacity, room: r.room || '', updatedAt: r.updated_at };
+      if (r.deleted) out.deleted = true;
+      return out;
+    }
+    if (table === 'locks') {
+      const out = {
+        id: r.id, subjectId: r.subject_id, classId: r.class_id, term: r.term,
+        locked: !!r.locked, lockedByName: r.locked_by || '', lockedAt: r.locked_at || '',
+        unlockReason: r.reason || '', updatedAt: r.updated_at
+      };
+      if (r.deleted) out.deleted = true;
+      return out;
+    }
+    const data = r.data || {};
+    const out = Object.assign({}, data, { id: r.id });
+    out.updatedAt = r.updated_at;
+    if (r.deleted) out.deleted = true;
+    return out;
+  }
+
+  /* ---------------- الرفع ---------------- */
+  async function push() {
+    const items = await DB.getAll('outbox');
+    if (!items.length) return 0;
+    await ensureToken();
+    const byTable = {};
+    items.forEach(it => { (byTable[it.table] = byTable[it.table] || []).push(it); });
+    let sent = 0;
+    // سجل التعديلات: جدول إضافي فقط (بدون تعديل/حذف)
+    if (byTable.audit) {
+      const items2 = byTable.audit.slice(0, 300);
+      const rows = items2.filter(i => i.payload).map(i => toAudit(i.payload));
+      if (rows.length) {
+        await api('/rest/v1/audit?on_conflict=id', {
+          method: 'POST',
+          headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify(rows)
+        });
+      }
+      for (const it of items2) await DB.del('outbox', it.seq);
+      sent += items2.length;
+      delete byTable.audit;
+    }
+    for (const table of Object.keys(byTable)) {
+      const list = byTable[table].slice(0, 200);
+      const upserts = list.filter(i => i.op !== 'delete' && i.payload).map(i => toServer(table, i.payload));
+      const deletes = list.filter(i => i.op === 'delete');
+      // حماية من الكتابة القديمة فوق الأحدث: نقارن updated_at الموجود على السيرفر
+      let skipIds = new Set();
+      if (upserts.length) {
+        const ids = upserts.map(u => u.id);
+        try {
+          const cur = await api(`/rest/v1/${table}?select=id,updated_at&id=in.(${ids.map(encodeURIComponent).join(',')})`);
+          (cur || []).forEach(row => {
+            const local = upserts.find(u => u.id === row.id);
+            if (local && row.updated_at && new Date(row.updated_at) > new Date(local.updated_at)) skipIds.add(row.id);
+          });
+        } catch (e) { /* لو الجدول فاضي أو مش موجود نكمل عادي */ }
+      }
+      const toSend = upserts.filter(u => !skipIds.has(u.id));
+      if (toSend.length) {
+        await api(`/rest/v1/${table}?on_conflict=id`, {
+          method: 'POST',
+          headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify(toSend)
+        });
+      }
+      if (deletes.length) {
+        const ids = deletes.map(d => d.id);
+        await api(`/rest/v1/${table}?id=in.(${ids.map(encodeURIComponent).join(',')})`, { method: 'DELETE' });
+      }
+      for (const it of list) await DB.del('outbox', it.seq);
+      sent += list.length;
+    }
+    await refreshPending();
+    return sent;
+  }
+
+  function toAudit(row) {
+    return {
+      id: row.id,
+      ts: row.ts || new Date().toISOString(),
+      user_name: row.userName || '',
+      action: row.action || '',
+      entity: row.entity || '',
+      entity_id: row.entityId || '',
+      detail: row.item || '',
+      before: row.oldValue || '',
+      after: row.newValue || '',
+      device_id: deviceId()
+    };
+  }
+
+  function fromAudit(r) {
+    return {
+      id: r.id, ts: r.ts, userId: '', userName: r.user_name || '', action: r.action || '',
+      entity: r.entity || '', entityId: r.entity_id || '', item: r.detail || '',
+      oldValue: r.before || '', newValue: r.after || '', updatedAt: r.ts
+    };
+  }
+
+  async function pullAudit() {
+    const since = lastPull('audit');
+    let rows = [];
+    try {
+      rows = await api(`/rest/v1/audit?select=*&ts=gt.${encodeURIComponent(since)}&order=ts.asc&limit=1000`);
+    } catch (e) { return 0; }
+    if (!rows || !rows.length) return 0;
+    const local = await DB.getAll('audit');
+    const have = new Set(local.map(r => String(r.id)));
+    let added = 0, maxTs = since;
+    for (const r of rows) {
+      if (r.ts > maxTs) maxTs = r.ts;
+      if (have.has(String(r.id))) continue;
+      applyingRemote = true;
+      try { await DB.put('audit', fromAudit(r)); } finally { applyingRemote = false; }
+      added++;
+    }
+    setLastPull('audit', maxTs);
+    return added;
+  }
+
+  /* ---------------- السحب ---------------- */
+  function lastPull(table) {
+    const all = loadJSON(PULL_KEY) || {};
+    return all[table] || '1970-01-01T00:00:00.000Z';
+  }
+  function setLastPull(table, iso) {
+    const all = loadJSON(PULL_KEY) || {};
+    all[table] = iso;
+    saveJSON(PULL_KEY, all);
+  }
+
+  async function pull() {
+    await ensureToken();
+    let changed = 0;
+    {
+      for (const table of TABLES) {
+        const since = lastPull(table);
+        let rows = [];
+        try {
+          rows = await api(`/rest/v1/${table}?select=*&updated_at=gt.${encodeURIComponent(since)}&order=updated_at.asc&limit=1000`);
+        } catch (e) { continue; }
+        if (!rows || !rows.length) continue;
+        let maxTs = since;
+
+        try {
+        if (table === 'settings') {
+          const remote = rows[rows.length - 1];
+          if (remote.updated_at > maxTs) maxTs = remote.updated_at;
+          const localSettings = await DB.getMeta('settings', null);
+          const localTs = (localSettings && localSettings.updatedAt) || '';
+          if (!localTs || new Date(remote.updated_at) > new Date(localTs)) {
+            const obj = fromServer('settings', remote);
+            applyingRemote = true;
+            try { await DB.setMeta('settings', obj); } finally { applyingRemote = false; }
+            changed++;
+          }
+        } else {
+          const local = await DB.getAll(table);
+          const localMap = {};
+          local.forEach(r => { localMap[r.id] = r; });
+          for (const r of rows) {
+            const obj = fromServer(table, r);
+            if (r.updated_at > maxTs) maxTs = r.updated_at;
+            const cur = localMap[r.id];
+            const curTs = (cur && cur.updatedAt) || '';
+            if (!curTs || new Date(r.updated_at) > new Date(curTs)) {
+              applyingRemote = true;
+              try { await DB.put(table, obj); } finally { applyingRemote = false; }
+              changed++;
+            }
+          }
+        }
+        setLastPull(table, maxTs);
+        } catch (err) { console.warn('pull ' + table, err); }
+      }
+      try { changed += await pullAudit(); } catch (e) { console.warn('pull audit', e); }
+    }
+    return changed;
+  }
+
+  async function pullProfile() {
+    try {
+      const rows = await api('/rest/v1/profiles?select=*&id=eq.' + encodeURIComponent(session.user_id));
+      if (rows && rows[0]) { state.profile = rows[0]; saveJSON('mc_sync_profile', rows[0]); }
+    } catch (e) {}
+  }
+
+  /* ---------------- التزامن الكامل ---------------- */
+  async function syncNow(reason) {
+    if (busy) return { skipped: true };
+    if (!canSync()) { await refreshPending(); return { skipped: true }; }
+    busy = true; state.running = true; state.error = ''; renderChip();
+    try {
+      const sent = await push();
+      const got = await pull();
+      state.lastSync = new Date().toISOString();
+      saveJSON('mc_sync_last', state.lastSync);
+      if (got && typeof App !== 'undefined' && App.reload) { await App.reload(); if (App.render) App.render(); }
+      return { sent, got };
+    } catch (e) {
+      state.error = e.message || String(e);
+      if (e.status === 401) { try { await refreshSession(); } catch (e2) { state.signedIn = false; } }
+      return { error: state.error };
+    } finally {
+      busy = false; state.running = false; renderChip();
+    }
+  }
+
+  /* ---------------- إعدادات ---------------- */
+  function configure(url, key) {
+    saveJSON(CFG_KEY, { url: String(url || '').trim(), key: String(key || '').trim() });
+    cfg = loadJSON(CFG_KEY);
+    state.configured = !!(cfg && cfg.url && cfg.key);
+    renderChip();
+    return state.configured;
+  }
+
+  /** رفع كل البيانات الموجودة على الجهاز إلى السيرفر (يُستخدم بعد الاسترجاع أو أول تشغيل) */
+  async function pushAll() {
+    if (!canSync()) throw new Error('سجّل الدخول للسيرفر الأول');
+    await ensureToken();
+    const tables = ['settings', 'classes', 'students', 'subjects', 'committees', 'schedule', 'grades', 'locks'];
+    let total = 0;
+    for (const t of tables) {
+      let rows = [];
+      if (t === 'settings') {
+        const st = await DB.getMeta('settings', null);
+        if (st) rows = [Object.assign({ id: 'settings' }, st)];
+      } else {
+        rows = await DB.getAll(t);
+      }
+      if (!rows.length) continue;
+      for (let i = 0; i < rows.length; i += 200) {
+        const batch = rows.slice(i, i + 200).map(r => toServer(t, r));
+        await api(`/rest/v1/${t}?on_conflict=id`, {
+          method: 'POST',
+          headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify(batch)
+        });
+        total += batch.length;
+      }
+    }
+    state.lastSync = new Date().toISOString();
+    saveJSON('mc_sync_last', state.lastSync);
+    renderChip();
+    return total;
+  }
+
+  /* ---------------- النسخ الاحتياطي على السيرفر ---------------- */
+  async function backupToServer(label) {
+    if (!canSync()) throw new Error('المزامنة غير متصلة');
+    await ensureToken();
+    const dump = await DB.dumpAll();
+    const body = JSON.stringify({ label: label || 'نسخة يدوية', ts: new Date().toISOString(), data: dump });
+    const name = 'backup-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json';
+    const res = await fetch(cfg.url.replace(/\/$/, '') + '/storage/v1/object/backups/' + name, {
+      method: 'POST',
+      headers: { apikey: cfg.key, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json', 'x-upsert': 'true' },
+      body
+    });
+    if (!res.ok) {
+      const t = await res.text();
+      throw new Error('فشل رفع النسخة: ' + (t || res.status));
+    }
+    const meta = { id: 'snap-' + Date.now(), ts: new Date().toISOString(), label: label || 'نسخة يدوية', size_bytes: body.length, storage_path: name, created_by: (session.email || '') };
+    await api('/rest/v1/snapshots', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(meta) });
+    return { name, size: body.length };
+  }
+
+  /* ---------------- شريط الحالة ---------------- */
+  function statusText() {
+    if (!state.configured) return 'المزامنة غير مفعّلة';
+    if (!state.signedIn) return 'السيرفر جاهز · سجّل الدخول';
+    if (!state.online) return 'غير متصل' + (state.pending ? ` · ${U.ar(state.pending)} في الانتظار` : '');
+    if (state.running) return 'جارٍ التزامن…';
+    if (state.error) return 'خطأ: ' + state.error;
+    const t = state.lastSync ? new Date(state.lastSync) : null;
+    const hh = t ? String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0') : '';
+    return 'متصل' + (t ? ' · آخر مزامنة ' + U.ar(hh) : '') + (state.pending ? ` · ${U.ar(state.pending)} في الانتظار` : '');
+  }
+
+  function renderChip() {
+    const el = document.getElementById('syncChip');
+    if (!el) return;
+    const cls = !state.configured ? 'off' : (!state.signedIn ? 'idle' : (!state.online ? 'warn' : (state.error ? 'bad' : 'ok')));
+    el.className = 'sync-chip ' + cls;
+    el.innerHTML = `<span class="dot"></span><span>${U.esc(statusText())}</span>`;
+    el.hidden = false;
+  }
+
+  return {
+    init, configure, signIn, signOut, syncNow, pushAll, backupToServer, updatePassword, state, renderChip, emailFor,
+    get cfg() { return cfg; }, get session() { return session; }
+  };
+})();

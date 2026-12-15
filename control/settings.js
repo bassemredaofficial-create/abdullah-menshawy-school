@@ -40,6 +40,28 @@ window.Actions = window.Actions || {};
       </div>
     </div>
 
+
+    <div class="card">
+      <div class="card-head"><div><h3>المزامنة مع السيرفر</h3><div class="sub">اتصال بقاعدة بيانات Supabase — البرنامج يفضل شغال أوفلاين والتغييرات تتزامن لما النت يرجع</div></div></div>
+      <div class="card-body">
+        <div class="small muted" style="margin-bottom:8px" id="syncStateLine"></div>
+        <div class="grid-3">
+          ${UI.field('Project URL', '<input id="syncUrl" dir="ltr" placeholder="https://xxxx.supabase.co" class="keep-latin">')}
+          ${UI.field('anon public key', '<input id="syncKey" dir="ltr" placeholder="eyJhbGciOi..." class="keep-latin">')}
+          ${UI.field('اسم المشروع (اختياري)', '<input id="syncLabel" placeholder="menshawy-control">')}
+        </div>
+        <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px">
+          <button class="btn btn-primary" type="button" id="syncSave">حفظ الإعدادات</button>
+          <button class="btn" type="button" id="syncSignIn">تسجيل الدخول للسيرفر</button>
+          <button class="btn" type="button" id="syncNowBtn">مزامنة الآن</button>
+          <button class="btn btn-primary" type="button" id="syncAllBtn">رفع كل البيانات للسيرفر</button>
+          <button class="btn btn-gold" type="button" id="syncBackup">نسخة احتياطية على السيرفر</button>
+          <button class="btn btn-ghost" type="button" id="syncOut">خروج من السيرفر</button>
+        </div>
+        <div class="small muted" style="margin-top:8px">الـanon key آمن يتحط هنا لأنه محمي بسياسات RLS. ممنوع تماماً تحط service_role key في البرنامج.</div>
+      </div>
+    </div>
+
     <div class="card">
       <div class="card-head"><div><h3>كلمة المرور</h3><div class="sub">تغيير كلمة مرور المستخدم الحالي</div></div></div>
       <div class="card-body">
@@ -94,9 +116,107 @@ window.Actions = window.Actions || {};
       await DB.put('users', user);
       App.state.users = await DB.getAll('users');
       App.log('تغيير كلمة المرور', 'users', user.id, user.username, '', '');
-      UI.toast('تم تغيير كلمة المرور', 'ok');
+      let serverNote = '';
+      if (window.Sync && Sync.state.signedIn) {
+        try { await Sync.updatePassword(String(f.get('new1'))); serverNote = ' وعلى السيرفر كمان'; }
+        catch (e) { serverNote = ' — لكن تحديث كلمة المرور على السيرفر فشل: ' + e.message; }
+      }
+      UI.toast('تم تغيير كلمة المرور' + serverNote, serverNote.includes('فشل') ? 'warn' : 'ok', 5000);
       pf.reset();
     });
+
+    // ===== المزامنة =====
+    (function bindSync() {
+      if (!window.Sync) return;
+      const st = Sync.state;
+      const line = document.getElementById('syncStateLine');
+      const urlEl = document.getElementById('syncUrl');
+      const keyEl = document.getElementById('syncKey');
+      if (urlEl && Sync.cfg) urlEl.value = Sync.cfg.url || '';
+      if (keyEl && Sync.cfg) keyEl.value = Sync.cfg.key || '';
+      const paint = () => {
+        if (!line) return;
+        const bits = [];
+        bits.push(st.configured ? 'السيرفر: مضبوط' : 'السيرفر: غير مضبوط');
+        bits.push(st.signedIn ? 'الدخول: مسجل' : 'الدخول: غير مسجل');
+        bits.push(st.online ? 'النت: متاح' : 'النت: مقطوع');
+        if (st.pending) bits.push('في الانتظار: ' + U.ar(st.pending));
+        if (st.lastSync) bits.push('آخر مزامنة: ' + U.fmtDateTime(st.lastSync));
+        if (st.error) bits.push('خطأ: ' + st.error);
+        line.textContent = bits.join(' · ');
+      };
+      paint();
+      const save = document.getElementById('syncSave');
+      if (save) save.addEventListener('click', () => {
+        const ok = Sync.configure(urlEl.value, keyEl.value);
+        if (!ok) return UI.toast('اكتب Project URL و anon key', 'bad');
+        Sync.init();
+        UI.toast('تم حفظ إعدادات السيرفر', 'ok');
+        paint();
+      });
+      const signInBtn = document.getElementById('syncSignIn');
+      if (signInBtn) signInBtn.addEventListener('click', () => {
+        if (!Sync.state.configured) return UI.toast('احفظ إعدادات السيرفر أولاً', 'warn');
+        const user = App.state.user;
+        const m = UI.modal({
+          title: 'تسجيل الدخول للسيرفر',
+          narrow: true,
+          body: `<p>اكتب كلمة مرور حسابك «${U.esc(user.name || user.username)}» للدخول على السيرفر.</p>
+                 <label class="field"><span>كلمة المرور</span><input id="syncPass" type="password" autocomplete="off"></label>
+                 <div class="small muted">رقم الدخول على السيرفر: ${U.esc(Sync.emailFor(user.username))}</div>`,
+          footer: `<button class="btn" data-cancel>إلغاء</button><button class="btn btn-primary" data-ok>دخول</button>`
+        });
+        m.foot.querySelector('[data-cancel]').addEventListener('click', () => m.close());
+        m.foot.querySelector('[data-ok]').addEventListener('click', async () => {
+          const pass = m.body.querySelector('#syncPass').value;
+          try {
+            await Sync.signIn(user.username, pass);
+            m.close();
+            UI.toast('تم الدخول للسيرفر', 'ok');
+            paint();
+          } catch (e) {
+            UI.toast('فشل الدخول: ' + e.message, 'bad', 5000);
+          }
+        });
+      });
+      const nowBtn = document.getElementById('syncNowBtn');
+      if (nowBtn) nowBtn.addEventListener('click', async () => {
+        const r = await Sync.syncNow('manual');
+        if (r && r.error) UI.toast('تعذر التزامن: ' + r.error, 'bad', 5000);
+        else if (r && r.skipped) UI.toast('المزامنة غير متاحة دلوقتي', 'warn');
+        else UI.toast(`تم التزامن: رفع ${U.ar(r.sent || 0)} وسحب ${U.ar(r.got || 0)}`, 'ok', 4000);
+        paint();
+      });
+      const allBtn = document.getElementById('syncAllBtn');
+      if (allBtn) allBtn.addEventListener('click', async () => {
+        if (!Sync.state.signedIn) return UI.toast('سجّل الدخول للسيرفر الأول', 'warn');
+        const ok = await UI.confirm({
+          title: 'رفع كل البيانات للسيرفر',
+          message: 'هيتم رفع كل التلاميذ والفصول والمواد والدرجات والإعدادات الموجودة على الجهاز إلى السيرفر.',
+          detail: 'استخدمه بعد استرجاع نسخة احتياطية أو أول تشغيل. لو فيه نفس البيانات على السيرفر هتتحدث بالأحدث.'
+        });
+        if (!ok) return;
+        allBtn.disabled = true; allBtn.textContent = 'جارٍ الرفع…';
+        try {
+          const n = await Sync.pushAll();
+          UI.toast('تم رفع ' + U.ar(n) + ' صفاً للسيرفر', 'ok', 5000);
+        } catch (e) {
+          UI.toast('فشل الرفع: ' + e.message, 'bad', 6000);
+        } finally {
+          allBtn.disabled = false; allBtn.textContent = 'رفع كل البيانات للسيرفر';
+          paint();
+        }
+      });
+      const bk = document.getElementById('syncBackup');
+      if (bk) bk.addEventListener('click', async () => {
+        try {
+          const r = await Sync.backupToServer('نسخة يدوية من شاشة الإعدادات');
+          UI.toast('تم رفع النسخة: ' + r.name, 'ok', 5000);
+        } catch (e) { UI.toast('فشل النسخ: ' + e.message, 'bad', 6000); }
+      });
+      const out = document.getElementById('syncOut');
+      if (out) out.addEventListener('click', () => { Sync.signOut(); UI.toast('تم الخروج من السيرفر', 'ok'); paint(); });
+    })();
   };
 
   /* ---------------- الصفوف والفصول ---------------- */
