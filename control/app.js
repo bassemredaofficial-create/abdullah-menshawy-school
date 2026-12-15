@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٥-ز';
+const APP_VERSION = '٢٠٢٦.١٢.١٥-ح';
 
 const App = (function () {
   const PERMS = {
@@ -530,6 +530,7 @@ const App = (function () {
     }
     if (!settings || !users.length) {
       show('setupScreen');
+      if (U.enhanceDates) U.enhanceDates(document.getElementById('setupScreen') || document);
     } else {
       state.settings = settings;
       applyBrand();

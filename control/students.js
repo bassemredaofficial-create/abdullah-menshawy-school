@@ -204,7 +204,7 @@ window.Actions = window.Actions || {};
           ${UI.field('اسم التلميذ (رباعي)', `<input id="sfName" value="${U.esc(v.name)}" required>`)}
           ${UI.field('الرقم القومي', `<input id="sfNid" inputmode="numeric" data-latin="1" maxlength="14" value="${U.esc(v.nationalId || '')}" placeholder="١٤ رقماً">`, '<span id="nidMsg">يُستخرج منه النوع وتاريخ الميلاد والسن</span>')}
           ${UI.field('النوع', `<select id="sfGender">${UI.options(['ذكر', 'أنثى'], v.gender)}</select>`)}
-          ${UI.field('تاريخ الميلاد', `<input id="sfBirth" type="date" value="${U.esc(v.birthDate || '')}">`)}
+          ${UI.field('تاريخ الميلاد', `<input id="sfBirth" type="date" data-no-future value="${U.esc(v.birthDate || '')}">`)}
           ${UI.field('السن في ' + (st.ageDate ? U.fmtDateShort(st.ageDate) : ''), `<input id="sfAge" value="" disabled>`)}
           ${UI.field('الديانة', `<select id="sfRel">${UI.options(RELIGIONS, v.religion)}</select>`)}
         </div>

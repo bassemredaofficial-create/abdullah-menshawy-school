@@ -208,6 +208,7 @@ const U = (function () {
   /** يحوّل قيم خانات الإدخال الرقمية المعروضة إلى أرقام عربية-هندية (العرض فقط) */
   function arabizeInputs(root) {
     const scope = root || document;
+    enhanceDates(scope);
     scope.querySelectorAll('input').forEach(el => {
       if (['date', 'time', 'file', 'number', 'password', 'checkbox', 'radio'].includes(el.type)) return;
       if (el.dataset.latin === '1' || el.classList.contains('keep-latin')) return;
@@ -217,6 +218,178 @@ const U = (function () {
       const conv = v.replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[+d]);
       if (conv !== v) el.value = conv;
     });
+  }
+
+  /* ================= خانة تاريخ عربية (يوم/شهر/سنة) =================
+     تُستبدل خانات <input type="date"> الأصلية بواجهة عربية بأرقام هندية،
+     مع الاحتفاظ بنفس عنصر الإدخال الأصلي وقيمته ISO حتى لا تتأثر بقية الشاشات. */
+  function arDigits(s) {
+    return String(s == null ? '' : s).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[+d]);
+  }
+  function pad2(n) { return String(n).padStart(2, '0'); }
+
+  function enhanceDates(root) {
+    const scope = root || document;
+    const nativeDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    scope.querySelectorAll('input[type="date"]').forEach(inp => {
+      if (inp.dataset.arDate === '1') return;
+      inp.dataset.arDate = '1';
+      const wasRequired = inp.required;
+      inp.required = false;
+      const noFuture = inp.hasAttribute('data-no-future');
+      const maxAttr = inp.getAttribute('max') || '';
+      const minAttr = inp.getAttribute('min') || '';
+
+      const wrap = document.createElement('div');
+      wrap.className = 'ardate';
+      wrap.__native = inp;
+      if (wasRequired) wrap.dataset.required = '1';
+      wrap.innerHTML = `<input class="ardate-p" data-p="d" type="text" inputmode="numeric" autocomplete="off" maxlength="2" placeholder="يوم" aria-label="يوم">
+        <span class="ardate-sep">/</span>
+        <input class="ardate-p" data-p="m" type="text" inputmode="numeric" autocomplete="off" maxlength="2" placeholder="شهر" aria-label="شهر">
+        <span class="ardate-sep">/</span>
+        <input class="ardate-p" data-p="y" type="text" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="سنة" aria-label="سنة">
+        <span class="ardate-err"></span>`;
+      inp.parentNode.insertBefore(wrap, inp.nextSibling);
+      inp.classList.add('ardate-native');
+
+      const parts = { d: wrap.querySelector('[data-p="d"]'), m: wrap.querySelector('[data-p="m"]'), y: wrap.querySelector('[data-p="y"]') };
+      const errEl = wrap.querySelector('.ardate-err');
+      const setDisabled = () => {
+        Object.keys(parts).forEach(k => { parts[k].disabled = !!inp.disabled; });
+        wrap.classList.toggle('is-disabled', !!inp.disabled);
+      };
+      setDisabled();
+
+      function render() {
+        const v = nativeDesc.get.call(inp);
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || '');
+        parts.d.value = m ? arDigits(m[3]) : '';
+        parts.m.value = m ? arDigits(m[2]) : '';
+        parts.y.value = m ? arDigits(m[1]) : '';
+        wrap.classList.remove('bad');
+        errEl.textContent = '';
+      }
+
+      function compute() {
+        const d = toLatin(parts.d.value).trim(), mo = toLatin(parts.m.value).trim(), y = toLatin(parts.y.value).trim();
+        if (!d && !mo && !y) return { iso: '', err: '' };
+        if (!d || !mo || !y) return { iso: '', err: '', partial: true };
+        if (y.length !== 4) return { iso: '', err: '', partial: true };
+        const dn = +d, mn = +mo, yn = +y;
+        if (!(dn >= 1 && dn <= 31)) return { iso: '', err: 'اليوم غير صحيح' };
+        if (!(mn >= 1 && mn <= 12)) return { iso: '', err: 'الشهر غير صحيح' };
+        if (!(yn >= 1900 && yn <= 2100)) return { iso: '', err: 'السنة غير معقولة' };
+        const dt = new Date(yn, mn - 1, dn);
+        if (dt.getFullYear() !== yn || dt.getMonth() !== mn - 1 || dt.getDate() !== dn) return { iso: '', err: 'التاريخ غير موجود' };
+        const iso = `${yn}-${pad2(mn)}-${pad2(dn)}`;
+        if (noFuture && iso > todayISO()) return { iso: '', err: 'التاريخ في المستقبل' };
+        if (maxAttr && iso > maxAttr) return { iso: '', err: 'بعد أقصى تاريخ مسموح' };
+        if (minAttr && iso < minAttr) return { iso: '', err: 'قبل أقل تاريخ مسموح' };
+        return { iso, err: '' };
+      }
+
+      function commit(force) {
+        const r = compute();
+        const before = nativeDesc.get.call(inp);
+        if (r.iso !== before) {
+          nativeDesc.set.call(inp, r.iso);
+          inp.dispatchEvent(new Event('input', { bubbles: true }));
+          inp.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        if (r.err) { wrap.classList.add('bad'); errEl.textContent = r.err; }
+        else if (force && !r.partial && !r.iso) { wrap.classList.remove('bad'); errEl.textContent = ''; }
+        else { wrap.classList.remove('bad'); errEl.textContent = ''; }
+      }
+
+      function fillFromString(str) {
+        const t = toLatin(String(str || '')).trim();
+        let m = /^(\d{4})[\-\/.](\d{1,2})[\-\/.](\d{1,2})$/.exec(t);
+        if (m) { parts.y.value = arDigits(m[1]); parts.m.value = arDigits(pad2(+m[2])); parts.d.value = arDigits(pad2(+m[3])); return true; }
+        m = /^(\d{1,2})[\-\/.](\d{1,2})[\-\/.](\d{4})$/.exec(t);
+        if (m) { parts.d.value = arDigits(pad2(+m[1])); parts.m.value = arDigits(pad2(+m[2])); parts.y.value = arDigits(m[3]); return true; }
+        m = /^(\d{2})(\d{2})(\d{4})$/.exec(t);
+        if (m) { parts.d.value = arDigits(m[1]); parts.m.value = arDigits(m[2]); parts.y.value = arDigits(m[3]); return true; }
+        return false;
+      }
+
+      Object.keys(parts).forEach(key => {
+        const el = parts[key];
+        el.addEventListener('input', () => {
+          const latin = toLatin(el.value).replace(/[^0-9]/g, '');
+          const lim = key === 'y' ? 4 : 2;
+          const cut = latin.slice(0, lim);
+          el.value = arDigits(cut);
+          if (cut.length >= lim) {
+            if (key === 'd') { parts.m.focus(); try { parts.m.select(); } catch (e) {} }
+            else if (key === 'm') { parts.y.focus(); try { parts.y.select(); } catch (e) {} }
+          }
+          commit();
+        });
+        el.addEventListener('keydown', ev => {
+          if (ev.key === 'Backspace' && !el.value) {
+            if (key === 'm') parts.d.focus();
+            else if (key === 'y') parts.m.focus();
+          }
+          if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') return;
+        });
+        el.addEventListener('focus', () => { try { el.select(); } catch (e) {} });
+        el.addEventListener('mouseup', ev => { if (el.selectionStart === el.selectionEnd) { /* اترك المؤشر للمستخدم */ } });
+        el.addEventListener('blur', () => commit(true));
+        el.addEventListener('paste', ev => {
+          const txt = (ev.clipboardData || window.clipboardData).getData('text');
+          if (txt && fillFromString(txt)) { ev.preventDefault(); commit(true); }
+        });
+      });
+
+      wrap.addEventListener('mousedown', ev => {
+        if (ev.target === wrap || ev.target.classList.contains('ardate-sep')) {
+          ev.preventDefault();
+          parts.d.focus();
+        }
+      });
+
+      Object.defineProperty(inp, 'value', {
+        configurable: true,
+        get() { return nativeDesc.get.call(inp); },
+        set(v) {
+          nativeDesc.set.call(inp, v == null ? '' : v);
+          if (!wrap.contains(document.activeElement)) render();
+        }
+      });
+      inp.addEventListener('change', () => { if (!wrap.contains(document.activeElement)) render(); });
+      inp.addEventListener('ardate-refresh', render);
+
+      const obs = new MutationObserver(() => setDisabled());
+      obs.observe(inp, { attributes: true, attributeFilter: ['disabled'] });
+
+      render();
+    });
+  }
+
+  // حماية الحقول المطلوبة: التاريخ لازم يكون مكتملاً قبل إرسال أي نموذج
+  if (typeof document !== 'undefined' && !window.__ardateSubmitBound) {
+    window.__ardateSubmitBound = true;
+    document.addEventListener('submit', ev => {
+      const form = ev.target;
+      if (!form || !form.querySelectorAll) return;
+      const wraps = Array.from(form.querySelectorAll('.ardate[data-required]'));
+      for (const w of wraps) {
+        const inp = w.__native;
+        if (!inp || inp.disabled) continue;
+        if (!String(inp.value || '').trim()) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          w.classList.add('bad');
+          const err = w.querySelector('.ardate-err');
+          if (err && !err.textContent) err.textContent = 'التاريخ مطلوب';
+          const first = w.querySelector('[data-p="d"]');
+          if (first) first.focus();
+          if (window.UI && UI.toast) UI.toast('أكمل التاريخ المطلوب أولاً', 'bad');
+          return;
+        }
+      }
+    }, true);
   }
 
   function debounce(fn, ms) {
@@ -258,6 +431,6 @@ const U = (function () {
   return {
     ar, toLatin, num, esc, uid, todayISO, parseISO, fmtDate, fmtDateShort, fmtDateTime,
     ageAt, parseNID, compareNames, compareStudents, collator, pct, pctAr, download,
-    readFileText, readFileBuffer, sha256Hex, hashPassword, debounce, plural, parseAnyDate, GOVS, arabizeInputs
+    readFileText, readFileBuffer, sha256Hex, hashPassword, debounce, plural, parseAnyDate, GOVS, arabizeInputs, enhanceDates, arDigits
   };
 })();

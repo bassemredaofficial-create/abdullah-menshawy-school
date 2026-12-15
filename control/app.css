@@ -387,3 +387,16 @@ table.grade-tbl tbody tr:nth-child(even){background:#fdfbf8}
 .update-bar span{font-weight:700}
 
 select.inline.mini{padding:3px 6px;font-size:12px;border-radius:8px;min-width:86px}
+
+/* ===== خانة تاريخ عربية ===== */
+input.ardate-native{position:absolute!important;width:1px;height:1px;opacity:0;pointer-events:none;margin:0;padding:0;border:0}
+.ardate{display:flex;align-items:center;gap:4px;direction:ltr;border:1px solid var(--line);border-radius:10px;background:#fff;padding:6px 8px;flex-wrap:wrap}
+.ardate.bad{border-color:#c0392b;background:#fdf3f2}
+.ardate.is-disabled{background:#f4f2ee;opacity:.7}
+.ardate .ardate-p{width:56px!important;min-width:56px!important;max-width:56px;border:0!important;outline:none;background:transparent!important;text-align:center;font:inherit;font-size:15px;padding:2px 0;color:inherit;border-radius:6px}
+.ardate .ardate-p[data-p="y"]{width:72px!important;min-width:72px!important;max-width:72px}
+.ardate .ardate-p:focus{background:#f7f2e6!important;box-shadow:inset 0 0 0 1px #d9c9a3}
+.ardate-p::placeholder{color:#b9b2a6;font-size:12px}
+.ardate-sep{color:#b9b2a6;font-size:14px;user-select:none}
+.ardate-err{display:block;width:100%;color:#c0392b;font-size:11.5px;padding-top:2px}
+.ardate-err:empty{display:none}
