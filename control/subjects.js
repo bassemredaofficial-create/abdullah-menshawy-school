@@ -43,7 +43,8 @@ window.Actions = window.Actions || {};
 
     return `
     <div class="stats">
-      ${UI.stat('عدد المواد', U.ar(subjects.filter(s => s.active).length), `${U.ar(subjects.filter(s => s.active && s.countsInTotal).length)} مادة تضاف للمجموع`)}
+      ${UI.stat('المواد المفعّلة', U.ar(subjects.filter(s => s.active).length), `${U.ar(subjects.filter(s => !s.active).length)} موقوفة`)}
+      ${UI.stat('تضاف للمجموع', U.ar(subjects.filter(s => s.active && s.countsInTotal).length), `${U.ar(subjects.filter(s => s.active && !s.countsInTotal).length)} لا تضاف`)}
       ${UI.stat('مجموع الترم الفعلي', U.ar(totals.term), 'من ١٤٠ للخمس مواد الأساسية', totals.term === 140 ? 'ok' : 'warn')}
       ${UI.stat('النهاية العظمى آخر العام', U.ar(totals.annual), 'من ٢٨٠', totals.annual === 280 ? 'ok' : 'warn')}
       ${UI.stat('توزيع أعمال السنة', '٧٠', 'شهري ٣٠ + سلوك ١٠ + واجب ١٠ + أسبوعي ٢٠')}
@@ -57,7 +58,7 @@ window.Actions = window.Actions || {};
         <ul class="list-plain">
           <li><span>الدرجة الفعلية للمادة = مجموع المادة ÷ ١٠٠ × الدرجة الكلية للمادة في الترم</span><span class="muted small">بدون تقريب (ما عدا المنازل)</span></li>
           <li><span>التقدير: مقبول حتى ٦٤٫٩٪ · جيد حتى ٧٤٫٩٪ · جيد جداً حتى ٨٤٫٩٪ · ممتاز فوق ذلك</span><span class="muted small">٦٥٪ بالظبط = جيد</span></li>
-          <li><span>التربية الدينية: النهاية الصغرى ٢٨ من ٤٠ وشرط نجاح فعلي، ولا تدخل المجموع</span><span class="muted small">٧٠٪</span></li>
+          <li><span>التربية الدينية: النهاية الصغرى ٢٠ من ٤٠ (٥٠٪) وشرط نجاح فعلي، ولا تدخل المجموع</span><span class="muted small">قابلة للتعديل من جدول المواد</span></li>
           <li><span>الترتيب والأوائل على مستوى المدرسة، ومقياس الأوائل ١٤٠</span><span class="muted small">لا ٥٠٠</span></li>
           <li><span>نسبة ٦٥٪ تُحسب من الحاضرين وعلى درجة الامتحان فقط</span><span class="muted small">إحصاء الجودة</span></li>
           <li><span>الدور الثاني: أي مادة راسبة = دور ثان، بلا حد أقصى للمواد</span><span class="muted small">حسب الشيت</span></li>
