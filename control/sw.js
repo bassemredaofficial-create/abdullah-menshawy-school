@@ -1,5 +1,6 @@
-/* عامل الخدمة — العمل بدون إنترنت */
-const CACHE = 'menshawy-control-v5';
+/* عامل الخدمة — تحديث تلقائي + عمل بدون إنترنت */
+const VERSION = '2026.12.15-b';
+const CACHE = 'menshawy-control-' + VERSION;
 const ASSETS = [
   './', './index.html', './app.css', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png',
   './util.js', './db.js', './xlsx.js', './ui.js', './app.js',
@@ -28,20 +29,28 @@ self.addEventListener('fetch', event => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
+  // صفحات التنقل: من الشبكة أولاً (عشان أي تحديث يوصل)، والكاش احتياطي بدون إنترنت
   if (req.mode === 'navigate') {
     event.respondWith(
-      caches.match('./index.html').then(hit => hit || fetch(req)).catch(() => caches.match('./index.html'))
+      fetch(req, { cache: 'no-store' })
+        .then(res => {
+          const copy = res.clone();
+          caches.open(CACHE).then(c => c.put('./index.html', copy));
+          return res;
+        })
+        .catch(() => caches.match('./index.html'))
     );
     return;
   }
 
+  // الملفات الثابتة: من الكاش أولاً
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then(hit => {
       if (hit) return hit;
       return fetch(req).then(res => {
         if (res && res.status === 200) {
           const copy = res.clone();
-          caches.open(CACHE).then(cache => cache.put(req, copy));
+          caches.open(CACHE).then(c => c.put(req, copy));
         }
         return res;
       }).catch(() => caches.match('./index.html'));
@@ -50,5 +59,5 @@ self.addEventListener('fetch', event => {
 });
 
 self.addEventListener('message', event => {
-  if (event.data === 'skipWaiting') self.skipWaiting();
+  if (event.data === 'skipWaiting' || event.data === 'SKIP_WAITING') self.skipWaiting();
 });

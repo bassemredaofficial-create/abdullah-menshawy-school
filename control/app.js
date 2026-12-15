@@ -2,6 +2,8 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
+const APP_VERSION = '٢٠٢٦.١٢.١٥-ب';
+
 const App = (function () {
   const PERMS = {
     admin: ['settings', 'users', 'edit', 'print', 'backup', 'grades', 'lock', 'unlock'],
@@ -250,6 +252,8 @@ const App = (function () {
     const st = state.settings || {};
     const bn = document.getElementById('brandName');
     const by = document.getElementById('brandYear');
+    const verEl = document.getElementById('appVersion');
+    if (verEl) verEl.textContent = 'الإصدار ' + APP_VERSION;
     const tbs = document.getElementById('tbSchool');
     const name = st.schoolName || 'مدرسة عبد الله المنشاوي';
     if (bn) {
@@ -519,25 +523,57 @@ const App = (function () {
       if (fn) { try { fn(el, e); } catch (err) { console.error(err); UI.toast('حدث خطأ: ' + err.message, 'bad'); } }
     });
 
-    // تسجيل عامل الخدمة للعمل بدون إنترنت
+    // تسجيل عامل الخدمة: تحديث تلقائي بدون مسح بيانات
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js').then(reg => {
+      let reloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (reloading) return;
+        if (sessionStorage.getItem('mc_sw_reloaded') === '1') return;
+        sessionStorage.setItem('mc_sw_reloaded', '1');
+        reloading = true;
+        location.reload();
+      });
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
+        const check = () => reg.update().catch(() => {});
+        check();
+        setTimeout(check, 3000);
+        setInterval(check, 60 * 60 * 1000);
         reg.addEventListener('updatefound', () => {
           const w = reg.installing;
           if (!w) return;
           w.addEventListener('statechange', () => {
             if (w.state === 'installed' && navigator.serviceWorker.controller) {
-              UI.toast('تم تنزيل تحديث للبرنامج. أغلق الصفحة وافتحها لتطبيقه.', 'warn', 6000);
+              try { w.postMessage('skipWaiting'); } catch (e) {}
             }
           });
         });
       }).catch(err => console.warn('SW', err));
     }
+
+    // زر تحديث البرنامج: ينضّف الكاش ويعيد التحميل بدون أي مساس ببيانات المدرسة
+    const forceBtn = document.getElementById('forceUpdate');
+    if (forceBtn) forceBtn.addEventListener('click', async () => {
+      forceBtn.disabled = true;
+      forceBtn.textContent = 'جارٍ التحديث…';
+      try {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        for (const r of regs) {
+          if (r.waiting) r.waiting.postMessage('skipWaiting');
+          try { await r.update(); } catch (e) {}
+        }
+      } catch (e) {}
+      try {
+        const keys = await caches.keys();
+        await Promise.all(keys.map(k => caches.delete(k)));
+      } catch (e) {}
+      sessionStorage.removeItem('mc_sw_reloaded');
+      location.reload();
+    });
   }
 
   const api = {
     state, can, reload, render, go, applyBrand, snapshot, log, restoreData, boot, logout, afterLogin,
-    roleLabel: v => v, ROLE_LABELS: {}
+    roleLabel: v => v, ROLE_LABELS: {}, version: APP_VERSION
   };
   return api;
 })();
