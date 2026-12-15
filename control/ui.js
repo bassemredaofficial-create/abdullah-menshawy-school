@@ -5,12 +5,18 @@ const UI = (function () {
 
   function toast(message, kind, ms) {
     const box = document.getElementById('toastRoot');
+    if (!box) return;
+    const last = box.lastElementChild;
+    if (last && last.dataset.text === String(message)) return;
     const el = document.createElement('div');
     el.className = 'toast ' + (kind || '');
     el.textContent = message;
+    el.dataset.text = String(message);
     box.appendChild(el);
-    setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .25s'; }, (ms || 3200) - 260);
-    setTimeout(() => el.remove(), ms || 3200);
+    while (box.children.length > 2) box.removeChild(box.firstElementChild);
+    const life = ms || 3000;
+    setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .25s'; }, life - 260);
+    setTimeout(() => el.remove(), life);
   }
 
   function modal(opts) {
