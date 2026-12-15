@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٥-ح-أونلاين٣';
+const APP_VERSION = '٢٠٢٦.١٢.١٥-ح-أونلاين٤';
 
 const App = (function () {
   const PERMS = {
@@ -565,6 +565,7 @@ const App = (function () {
   async function boot() {
     await DB.open();
     paintCopyright();
+    if (window.Sync) { try { Sync.init(); } catch (e) { console.warn('sync init', e); } }
     bindLogin();
     bindSetup();
     if (App.bindSetPassword) App.bindSetPassword();
@@ -615,7 +616,6 @@ const App = (function () {
       if (v !== '' && /^-?\d+(\.\d+)?$/.test(v)) el.value = U.ar(v);
     }, true);
 
-    if (window.Sync) { try { Sync.init(); } catch (e) { console.warn('sync init', e); } }
     netStatus();
     window.addEventListener('online', netStatus);
     window.addEventListener('offline', netStatus);

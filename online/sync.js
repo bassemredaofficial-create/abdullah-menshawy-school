@@ -3,7 +3,7 @@
    طابور «للرفع». لما النت يبقى موجود الطابور يترفع، وبعدها بنسحب أي تغييرات
    جديدة من السيرفر. التعارض: الأحدث يفوز على مستوى الصف الواحد. */
 window.Sync = (function () {
-  const TABLES = ['settings', 'classes', 'students', 'subjects', 'committees', 'schedule', 'grades', 'locks', 'audit'];
+  const TABLES = ['settings', 'classes', 'students', 'subjects', 'committees', 'schedule', 'grades', 'locks'];
   const CFG_KEY = 'mc_sync_cfg';
   const SESSION_KEY = 'mc_sync_session';
   const DEVICE_KEY = 'mc_device_id';
@@ -207,10 +207,22 @@ window.Sync = (function () {
       if (table === 'students' && !out.birth_date) out.birth_date = null;
       return out;
     }
+    if (table === 'classes') {
+      return Object.assign({
+        id: row.id, name: row.name || '', grade: row.grade || '',
+        capacity: row.capacity != null ? row.capacity : null, room: row.room || ''
+      }, base);
+    }
     if (table === 'locks') {
       return Object.assign({
-        id: row.id, subject_id: row.subjectId || null, class_id: row.classId || null, term: row.term || null,
-        data: row
+        id: row.id,
+        subject_id: row.subjectId || null,
+        class_id: row.classId || null,
+        term: row.term || null,
+        locked: !!row.locked,
+        locked_by: row.lockedByName || row.lockedBy || null,
+        locked_at: row.lockedAt || null,
+        reason: row.unlockReason || ''
       }, base);
     }
     return Object.assign({ id: row.id }, base, { data: row });
@@ -225,6 +237,20 @@ window.Sync = (function () {
         if (v !== undefined) out[k] = v;
       });
       out.updatedAt = r.updated_at;
+      if (r.deleted) out.deleted = true;
+      return out;
+    }
+    if (table === 'classes') {
+      const out = { id: r.id, name: r.name || '', grade: r.grade || '', capacity: r.capacity, room: r.room || '', updatedAt: r.updated_at };
+      if (r.deleted) out.deleted = true;
+      return out;
+    }
+    if (table === 'locks') {
+      const out = {
+        id: r.id, subjectId: r.subject_id, classId: r.class_id, term: r.term,
+        locked: !!r.locked, lockedByName: r.locked_by || '', lockedAt: r.locked_at || '',
+        unlockReason: r.reason || '', updatedAt: r.updated_at
+      };
       if (r.deleted) out.deleted = true;
       return out;
     }
