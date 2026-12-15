@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٥-هـ';
+const APP_VERSION = '٢٠٢٦.١٢.١٥-و';
 
 const App = (function () {
   const PERMS = {
@@ -470,6 +470,49 @@ const App = (function () {
     }
   }
 
+  let pendingSaves = 0;
+
+  /** هل آمن نعمل reload دلوقتي؟ (مفيش كتابة ولا نافذة مفتوحة) */
+  function canReloadNow() {
+    const a = document.activeElement;
+    const typing = a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable);
+    if (typing) return false;
+    if (pendingSaves > 0) return false;
+    if (document.querySelector('.modal-back')) return false;
+    return true;
+  }
+
+  function showUpdateBar() {
+    if (document.getElementById('updateBar')) return;
+    const bar = document.createElement('div');
+    bar.id = 'updateBar';
+    bar.className = 'update-bar';
+    bar.innerHTML = '<span>فيه تحديث جديد للبرنامج — الحفظ اتم، تحديث دلوقتي آمن</span>' +
+      '<button class="btn btn-sm btn-gold" id="updateNow" type="button">تحديث الآن</button>' +
+      '<button class="btn btn-sm" id="updateLater" type="button">لاحقاً</button>';
+    document.body.appendChild(bar);
+    const now = document.getElementById('updateNow');
+    const later = document.getElementById('updateLater');
+    if (now) now.addEventListener('click', () => forceUpdate());
+    if (later) later.addEventListener('click', () => bar.remove());
+  }
+
+  async function forceUpdate() {
+    try {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      for (const r of regs) {
+        if (r.waiting) r.waiting.postMessage('skipWaiting');
+        try { await r.update(); } catch (e) {}
+      }
+    } catch (e) {}
+    try {
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k)));
+    } catch (e) {}
+    sessionStorage.removeItem('mc_sw_reloaded');
+    location.reload();
+  }
+
   /* ---------------- التشغيل ---------------- */
   async function boot() {
     await DB.open();
@@ -557,7 +600,8 @@ const App = (function () {
       let reloading = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (reloading) return;
-        if (sessionStorage.getItem('mc_sw_reloaded') === '1') return;
+        if (sessionStorage.getItem('mc_sw_reloaded') === '1') { showUpdateBar(); return; }
+        if (!canReloadNow()) { showUpdateBar(); return; }
         sessionStorage.setItem('mc_sw_reloaded', '1');
         reloading = true;
         location.reload();
@@ -566,13 +610,17 @@ const App = (function () {
         const check = () => reg.update().catch(() => {});
         check();
         setTimeout(check, 3000);
-        setInterval(check, 60 * 60 * 1000);
+        setInterval(check, 60 * 1000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+        window.addEventListener('focus', check);
         reg.addEventListener('updatefound', () => {
           const w = reg.installing;
           if (!w) return;
           w.addEventListener('statechange', () => {
             if (w.state === 'installed' && navigator.serviceWorker.controller) {
               try { w.postMessage('skipWaiting'); } catch (e) {}
+              if (canReloadNow()) return; // الـcontrollerchange هيعمل reload
+              showUpdateBar();
             }
           });
         });
@@ -581,28 +629,16 @@ const App = (function () {
 
     // زر تحديث البرنامج: ينضّف الكاش ويعيد التحميل بدون أي مساس ببيانات المدرسة
     const forceBtn = document.getElementById('forceUpdate');
-    if (forceBtn) forceBtn.addEventListener('click', async () => {
+    if (forceBtn) forceBtn.addEventListener('click', () => {
       forceBtn.disabled = true;
       forceBtn.textContent = 'جارٍ التحديث…';
-      try {
-        const regs = await navigator.serviceWorker.getRegistrations();
-        for (const r of regs) {
-          if (r.waiting) r.waiting.postMessage('skipWaiting');
-          try { await r.update(); } catch (e) {}
-        }
-      } catch (e) {}
-      try {
-        const keys = await caches.keys();
-        await Promise.all(keys.map(k => caches.delete(k)));
-      } catch (e) {}
-      sessionStorage.removeItem('mc_sw_reloaded');
-      location.reload();
+      forceUpdate();
     });
   }
 
   const api = {
     state, can, reload, render, go, applyBrand, snapshot, log, restoreData, boot, logout, afterLogin,
-    roleLabel: v => v, ROLE_LABELS: {}, version: APP_VERSION
+    roleLabel: v => v, ROLE_LABELS: {}, version: APP_VERSION, canReloadNow, showUpdateBar, bumpPending: n => { pendingSaves += n; }
   };
   return api;
 })();

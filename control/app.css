@@ -378,3 +378,10 @@ table.grade-tbl tbody tr:nth-child(even){background:#fdfbf8}
 /* حقوق الملكية */
 .copy{font-size:10.5px;line-height:1.4;color:rgba(247,236,240,.55);margin-top:6px;text-align:center}
 .auth-copy{font-size:11px;line-height:1.5;color:var(--ink-2);opacity:.6;margin-top:8px;text-align:center}
+
+/* شريط تحديث البرنامج */
+.update-bar{
+  position:fixed;inset-inline:0;bottom:0;z-index:400;display:flex;align-items:center;justify-content:center;gap:10px;
+  padding:10px 14px;background:#3a2c00;color:#fff6df;font-size:13.5px;box-shadow:0 -6px 20px rgba(0,0,0,.18);flex-wrap:wrap
+}
+.update-bar span{font-weight:700}

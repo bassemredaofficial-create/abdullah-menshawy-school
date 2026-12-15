@@ -494,6 +494,11 @@ const Grades = (function () {
     const s = subj(u.subjectId);
     if (!s) return;
     if (!App.can('grades')) { UI.toast('غير مسموح لك برصد الدرجات', 'bad'); return; }
+    App.bumpPending(1);
+    try { await saveCellInner(inp, u, s); } finally { App.bumpPending(-1); }
+  }
+
+  async function saveCellInner(inp, u, s) {
     const sid = inp.dataset.sid, cid = inp.dataset.cid, col = inp.dataset.col;
     const max = Number(inp.dataset.max) || 0;
     const lock = lockOf(s.id, cid, u.term);
