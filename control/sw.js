@@ -1,7 +1,7 @@
 /* عامل الخدمة — العمل بدون إنترنت */
-const CACHE = 'menshawy-control-v4';
+const CACHE = 'menshawy-control-v5';
 const ASSETS = [
-  './', './index.html', './app.css', './manifest.webmanifest', './icon.svg',
+  './', './index.html', './app.css', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png',
   './util.js', './db.js', './xlsx.js', './ui.js', './app.js',
   './students.js', './import.js', './seating.js', './settings.js',
   './subjects.js', './print.js', './system.js',

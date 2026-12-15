@@ -279,6 +279,37 @@ const App = (function () {
 
   }
 
+  const OWNER_PHONE = '01028138022';
+  function samePhone(v) { return U.toLatin(String(v || '')).replace(/[^0-9]/g, '') === OWNER_PHONE; }
+
+  /** يتأكد إن حساب مسئول الحاسب برقم المدرسة موجود — يصلّح قواعد البيانات القديمة */
+  async function ensureOwnerAccount() {
+    const settings = await DB.getMeta('settings', null);
+    if (!settings) return null;
+    const users = await DB.getAll('users');
+    const existing = users.find(u => samePhone(u.username));
+    if (existing) return existing;
+    const user = {
+      id: U.uid('usr'),
+      username: OWNER_PHONE,
+      displayName: 'باسم رضا',
+      job: 'مسئول الحاسب',
+      role: 'admin',
+      active: true,
+      allowedSubjects: [],
+      mustSetPassword: true,
+      otp: null,
+      createdAt: new Date().toISOString(),
+      migrated: true
+    };
+    await DB.put('users', user);
+    try {
+      await log('إنشاء حساب مسئول الحاسب تلقائياً', 'users', user.id, user.username, '',
+        users.length ? 'ترقية قاعدة بيانات قديمة' : 'قاعدة بيانات بدون مستخدمين');
+    } catch (e) { /* التسجيل مش حرج */ }
+    return user;
+  }
+
   /* ---------------- الدخول ---------------- */
   function show(el) {
     ['loginScreen', 'setupScreen', 'setpassScreen', 'app'].forEach(id => {
@@ -318,7 +349,18 @@ const App = (function () {
       err.hidden = true;
       const users = await DB.getAll('users');
       const user = users.find(u => String(u.username).trim() === username);
-      if (!user) { err.textContent = 'رقم الدخول غير موجود'; err.hidden = false; return; }
+      if (!user) {
+        err.innerHTML = 'الرقم ده مش مسجل على الجهاز ده — لو ده أول استخدام اضغط «إنشاء حساب مسئول الحاسب». ' +
+          '<button type="button" class="btn btn-sm" id="selfHealBtn" style="margin-top:6px">إنشاء حساب مسئول الحاسب</button>';
+        err.hidden = false;
+        const heal = document.getElementById('selfHealBtn');
+        if (heal) heal.addEventListener('click', async () => {
+          const created = await ensureOwnerAccount();
+          if (!created) { UI.toast('مفيش بيانات مدرسة على الجهاز ده — اعمل إعداد أول مرة', 'bad', 4000); return; }
+          App.Auth.openSetPassword(created);
+        });
+        return;
+      }
       if (user.active === false) { err.textContent = 'هذا الحساب موقوف'; err.hidden = false; return; }
       if (user.mustSetPassword) { App.Auth.openSetPassword(user); return; }
       if (!pass) { err.textContent = 'اكتب كلمة المرور'; err.hidden = false; return; }
@@ -420,8 +462,12 @@ const App = (function () {
     if (App.bindSetPassword) App.bindSetPassword();
     const spBack = document.getElementById('spBack');
     if (spBack) spBack.addEventListener('click', () => { App.Auth.hide(); document.getElementById('loginScreen').hidden = false; });
-    const settings = await DB.getMeta('settings', null);
-    const users = await DB.getAll('users');
+    let settings = await DB.getMeta('settings', null);
+    let users = await DB.getAll('users');
+    if (settings && !users.some(u => samePhone(u.username))) {
+      const created = await ensureOwnerAccount();
+      if (created) users = await DB.getAll('users');
+    }
     if (!settings || !users.length) {
       show('setupScreen');
     } else {
