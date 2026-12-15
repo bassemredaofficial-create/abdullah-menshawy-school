@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٥-ح-أونلاين٧';
+const APP_VERSION = '٢٠٢٦.١٢.١٥-ح-أونلاين٨';
 
 const App = (function () {
   const PERMS = {
@@ -413,6 +413,43 @@ const App = (function () {
 
   function bindSetup() {
     const form = document.getElementById('setupForm');
+    // الدخول بحساب موجود على السيرفر من شاشة الإعداد الأولى (جهاز جديد)
+    const srvToggle = document.getElementById('srvToggle');
+    if (srvToggle && window.Sync) {
+      srvToggle.addEventListener('click', () => {
+        const box = document.getElementById('srvBox');
+        box.hidden = !box.hidden;
+        const cfg = Sync.cfg;
+        if (cfg) {
+          if (cfg.url && !document.getElementById('srvUrl').value) document.getElementById('srvUrl').value = cfg.url;
+          if (cfg.key && !document.getElementById('srvKey').value) document.getElementById('srvKey').value = cfg.key;
+        }
+      });
+    }
+    const srvGo = document.getElementById('srvGo');
+    if (srvGo && window.Sync) {
+      srvGo.addEventListener('click', async () => {
+        const errEl = document.getElementById('srvErr');
+        errEl.hidden = true;
+        const url = document.getElementById('srvUrl').value.trim();
+        const key = document.getElementById('srvKey').value.trim();
+        const u = document.getElementById('srvUser').value.trim();
+        const pw = document.getElementById('srvPass').value;
+        if (!url || !key) { errEl.textContent = 'اكتب Project URL والمفتاح'; errEl.hidden = false; return; }
+        if (!u || !pw) { errEl.textContent = 'اكتب رقم الدخول وكلمة المرور'; errEl.hidden = false; return; }
+        srvGo.disabled = true; srvGo.textContent = 'جارٍ الدخول وتنزيل البيانات…';
+        try {
+          Sync.configure(url, key);
+          await serverLoginAndCreate(u, pw);
+          UI.toast('تم تنزيل بيانات المدرسة من السيرفر', 'ok', 5000);
+        } catch (e) {
+          errEl.textContent = 'فشل الدخول: ' + e.message;
+          errEl.hidden = false;
+        } finally {
+          srvGo.disabled = false; srvGo.textContent = 'دخول وتنزيل البيانات';
+        }
+      });
+    }
     const serverBtn = document.getElementById('setupServerLogin');
     if (serverBtn && window.Sync && Sync.state.configured) {
       serverBtn.hidden = false;
