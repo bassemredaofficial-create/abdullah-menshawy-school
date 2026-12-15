@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٥-د';
+const APP_VERSION = '٢٠٢٦.١٢.١٥-هـ';
 
 const App = (function () {
   const PERMS = {
@@ -22,6 +22,16 @@ const App = (function () {
     subjects: 'المواد والنهايات', classes: 'الصفوف والفصول', schedule: 'الجدول الامتحاني',
     print: 'الطباعة', users: 'المستخدمون', audit: 'سجل التعديلات', backup: 'النسخ الاحتياطي'
   };
+
+  const COPYRIGHT = () => '© ' + U.ar(new Date().getFullYear()) + ' Mr. Bassem Reda — جميع الحقوق محفوظة';
+
+  function paintCopyright() {
+    const txt = COPYRIGHT();
+    ['copyright', 'copyrightLogin'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = txt;
+    });
+  }
 
   function can(perm) {
     const role = state.user ? state.user.role : null;
@@ -253,6 +263,7 @@ const App = (function () {
     const st = state.settings || {};
     const bn = document.getElementById('brandName');
     const by = document.getElementById('brandYear');
+    paintCopyright();
     const verEl = document.getElementById('appVersion');
     if (verEl) verEl.textContent = 'الإصدار ' + APP_VERSION;
     const tbs = document.getElementById('tbSchool');
@@ -462,6 +473,7 @@ const App = (function () {
   /* ---------------- التشغيل ---------------- */
   async function boot() {
     await DB.open();
+    paintCopyright();
     bindLogin();
     bindSetup();
     if (App.bindSetPassword) App.bindSetPassword();
