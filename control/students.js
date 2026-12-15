@@ -7,7 +7,7 @@ window.Actions = window.Actions || {};
   const STATUSES = ['مستجد', 'منقول', 'معيد', 'منازل'];
   const STUDENT_STATUS = ['مقيد', 'محوَّل خارجاً', 'موقوف'];
 
-  App.studentFilters = { q: '', grade: '', classId: '', status: '' };
+  App.studentFilters = { q: '', grade: '', classId: '', status: '', religion: '' };
 
   function classOf(s) { return App.state.classes.find(c => c.id === s.classId); }
   function committeeOf(s) { return App.state.committees.find(c => c.id === s.committeeId); }
@@ -22,12 +22,17 @@ window.Actions = window.Actions || {};
       const ids = App.state.classes.filter(c => c.grade === f.grade).map(c => c.id);
       list = list.filter(s => ids.includes(s.classId));
     }
+    if (f.religion) {
+      if (f.religion === 'بدون') list = list.filter(s => !s.religion);
+      else list = list.filter(s => (s.religion || '') === f.religion);
+    }
     if (f.q) {
       const q = f.q.trim();
       list = list.filter(s => (s.name || '').includes(q) || String(s.nationalId || '').includes(U.toLatin(q)) || String(s.seatNumber || '') === U.toLatin(q));
     }
     return list.sort((a, b) => (a.sequence || 0) - (b.sequence || 0) || U.compareStudents(a, b));
   }
+  App.studentsFiltered = filtered;
 
   Screens.students = function () {
     const st = App.state.settings;
@@ -44,7 +49,7 @@ window.Actions = window.Actions || {};
         <td class="num">${s.nationalId ? U.ar(s.nationalId) : UI.badge('ناقص', 'warn')}</td>
         <td>${U.esc(s.gender || '—')}</td>
         <td>${U.esc(cls ? cls.name : '—')}</td>
-        <td>${U.esc(s.religion || '—')}</td>
+        <td><select class="inline mini" data-religion-for="${s.id}" title="تعديل الديانة">${UI.options(RELIGIONS, s.religion || '', '—')}</select></td>
         <td>${U.esc(s.enrollmentStatus || '—')}</td>
         <td class="num">${s.seatNumber ? U.ar(s.seatNumber) : '—'}</td>
         <td class="num">${com ? U.ar(com.number) : '—'}</td>
@@ -71,6 +76,7 @@ window.Actions = window.Actions || {};
           <button class="btn btn-primary" data-action="student-add">إضافة تلميذ</button>
           <button class="btn" data-action="students-import">استيراد من Excel</button>
           <button class="btn" data-action="students-sort">ترتيب بنين ثم بنات</button>
+          <button class="btn" data-action="students-bulk-religion">تعديل الديانة جماعياً</button>
           <button class="btn" data-action="students-quality">تقرير جودة البيانات</button>
           <button class="btn" data-action="students-export">تصدير CSV</button>
         </div>
@@ -86,6 +92,9 @@ window.Actions = window.Actions || {};
           </select>
           <select class="inline" id="stStatus">
             ${UI.options(STUDENT_STATUS, App.studentFilters.status, 'المقيدون')}
+          </select>
+          <select class="inline" id="stReligion">
+            ${UI.options(['مسلم', 'مسيحي', 'بدون'], App.studentFilters.religion, 'كل الديانات')}
           </select>
           <span class="spacer"></span>
           <span class="pill-count">الترتيب: بنين أولاً ثم بنات أبجدياً</span>
@@ -112,6 +121,68 @@ window.Actions = window.Actions || {};
     });
     if (cls) cls.addEventListener('change', e => { App.studentFilters.classId = e.target.value; redraw(); });
     if (status) status.addEventListener('change', e => { App.studentFilters.status = e.target.value; redraw(); });
+    const rel = document.getElementById('stReligion');
+    if (rel) rel.addEventListener('change', e => { App.studentFilters.religion = e.target.value; redraw(); });
+
+    // تعديل سريع للديانة من الجدول
+    document.querySelectorAll('[data-religion-for]').forEach(sel => {
+      sel.addEventListener('change', async e => {
+        if (!App.can('edit')) { UI.toast('غير مسموح لك بتعديل البيانات', 'bad'); App.render(); return; }
+        const obj = App.state.students.find(x => x.id === e.target.dataset.religionFor);
+        if (!obj) return;
+        const before = obj.religion || '';
+        const after = e.target.value;
+        if (before === after) return;
+        await DB.put('students', Object.assign({}, obj, { religion: after, updatedAt: new Date().toISOString() }));
+        await App.reload();
+        App.log('تعديل ديانة تلميذ', 'students', obj.id, obj.name, before, after);
+        UI.toast('تم حفظ ديانة ' + obj.name, 'ok', 2200);
+      });
+    });
+  };
+
+  /* ---------------- تعديل الديانة جماعياً حسب الفلتر ---------------- */
+  Actions['students-bulk-religion'] = function () {
+    const f = App.studentFilters;
+    const list = filtered();
+    if (!list.length) return UI.toast('لا يوجد تلاميذ مطابقون للفلتر الحالي', 'warn');
+    const parts = [];
+    if (f.grade) parts.push('الصف: ' + f.grade);
+    if (f.classId) { const c = App.state.classes.find(x => x.id === f.classId); if (c) parts.push('الفصل: ' + c.name); }
+    if (f.religion) parts.push('الديانة: ' + f.religion);
+    if (f.status) parts.push('الحالة: ' + f.status);
+    if (f.q) parts.push('بحث: «' + f.q + '»');
+    const m = UI.modal({
+      title: 'تعديل الديانة جماعياً',
+      narrow: true,
+      body: `
+        <div class="alert alert-warn">سيتم تطبيق التغيير على كل التلاميذ المطابقين للفلتر الحالي (${U.ar(list.length)} تلميذاً). الفلتر: ${parts.length ? U.esc(parts.join(' · ')) : 'كل التلاميذ المقيدين'}.</div>
+        <label class="field"><span>الديانة الجديدة</span>
+          <select id="bulkRel">${UI.options(RELIGIONS, 'مسيحي')}</select>
+        </label>
+        <div class="small muted">لو عايز تغيّر حالات فردية فقط، اضبط الفلتر الأول (الفصل أو البحث) لغاية ما العدد يبقى هو المطلوب.</div>`,
+      footer: `<button class="btn" data-cancel>إلغاء</button><button class="btn btn-primary" data-ok>تطبيق على ${U.ar(list.length)}</button>`
+    });
+    m.foot.querySelector('[data-cancel]').addEventListener('click', () => m.close());
+    m.foot.querySelector('[data-ok]').addEventListener('click', async () => {
+      const after = m.body.querySelector('#bulkRel').value;
+      const changed = list.filter(s => (s.religion || '') !== after);
+      if (!changed.length) { UI.toast('كل التلاميذ المحددين عندهم نفس الديانة بالفعل', 'warn'); return; }
+      m.close();
+      const ok = await UI.confirm({
+        title: 'تأكيد التعديل الجماعي',
+        message: `سيتم تحويل ديانة ${U.ar(changed.length)} تلميذاً إلى «${after}».`,
+        detail: 'سيتم أخذ نسخة احتياطية تلقائية قبل التعديل.'
+      });
+      if (!ok) return;
+      await App.snapshot('قبل تعديل الديانة جماعياً');
+      const now = new Date().toISOString();
+      await DB.bulkPut('students', changed.map(s => Object.assign({}, s, { religion: after, updatedAt: now })));
+      await App.reload();
+      App.log('تعديل ديانة جماعي', 'students', '', parts.join(' · '), U.ar(changed.length) + ' تلميذاً', after);
+      UI.toast(`تم تعديل ديانة ${U.ar(changed.length)} تلميذاً`, 'ok', 3500);
+      App.render();
+    });
   };
 
   /* ---------------- نموذج التلميذ ---------------- */

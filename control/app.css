@@ -385,3 +385,5 @@ table.grade-tbl tbody tr:nth-child(even){background:#fdfbf8}
   padding:10px 14px;background:#3a2c00;color:#fff6df;font-size:13.5px;box-shadow:0 -6px 20px rgba(0,0,0,.18);flex-wrap:wrap
 }
 .update-bar span{font-weight:700}
+
+select.inline.mini{padding:3px 6px;font-size:12px;border-radius:8px;min-width:86px}

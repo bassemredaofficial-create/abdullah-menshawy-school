@@ -239,7 +239,7 @@ const U = (function () {
         return todayISO(d);
       }
     }
-    const t = toLatin(String(v)).trim().replace(/[.\-]/g, '/');
+    const t = toLatin(String(v)).trim().replace(/\s+\d{1,2}:\d{2}(:\d{2})?.*$/, '').replace(/[.\-]/g, '/');
     let m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
     if (m) {
       let d = +m[1], mo = +m[2];

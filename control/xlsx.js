@@ -177,6 +177,59 @@ const XLSXReader = (function () {
     });
   }
 
+
+  /** أسماء الأوراق ومساراتها داخل الملف */
+  function workbookSheets(files) {
+    const wb = files['xl/workbook.xml'];
+    const relsFile = files['xl/_rels/workbook.xml.rels'];
+    if (!wb || !relsFile) return null;
+    const doc = xmlDoc(wb);
+    const relDoc = xmlDoc(relsFile);
+    const relMap = {};
+    const relEls = relDoc.getElementsByTagName('Relationship');
+    for (let i = 0; i < relEls.length; i++) {
+      const id = relEls[i].getAttribute('Id');
+      let target = relEls[i].getAttribute('Target') || '';
+      target = target.replace(/^\//, '').replace(/^xl\//, '').replace(/^\.\//, '');
+      relMap[id] = 'xl/' + target;
+    }
+    const out = [];
+    const sheetEls = doc.getElementsByTagName('sheet');
+    for (let i = 0; i < sheetEls.length; i++) {
+      const name = sheetEls[i].getAttribute('name') || ('ورقة ' + (i + 1));
+      const rid = sheetEls[i].getAttribute('r:id') ||
+        sheetEls[i].getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+      const path = relMap[rid];
+      if (path && files[path]) out.push({ name, path });
+    }
+    return out;
+  }
+
+  /** يقرأ كل أوراق العمل في الملف: { sheets: [{ name, rows }] } */
+  async function readWorkbook(file) {
+    const name = (file.name || '').toLowerCase();
+    if (name.endsWith('.csv') || name.endsWith('.txt')) {
+      const rows = trimRows(parseCSV(await U.readFileText(file)));
+      return { sheets: [{ name: (file.name || 'ملف').replace(/\.[^.]+$/, ''), rows }] };
+    }
+    if (name.endsWith('.xls')) {
+      throw new Error('صيغة xls القديمة غير مدعومة. احفظ الملف بصيغة xlsx أو CSV من Excel ثم أعد المحاولة.');
+    }
+    if (!(name.endsWith('.xlsx') || name.endsWith('.xlsm'))) {
+      throw new Error('صيغة الملف غير مدعومة. المسموح: xlsx أو csv');
+    }
+    const files = await unzip(await U.readFileBuffer(file));
+    let list = workbookSheets(files);
+    if (!list || !list.length) {
+      const p = pickSheetPath(files);
+      list = p ? [{ name: 'الورقة الأولى', path: p }] : [];
+    }
+    if (!list.length) throw new Error('لم يتم العثور على ورقة عمل داخل الملف');
+    const sheets = list.map(s => ({ name: s.name, rows: trimRows(sheetToRows(files, s.path)) }));
+    if (!sheets.some(s => s.rows.length)) throw new Error('الملف فارغ');
+    return { sheets };
+  }
+
   /** يقرأ ملفاً ويرجع { rows, headers } */
   async function readFile(file) {
     const name = (file.name || '').toLowerCase();
@@ -199,5 +252,5 @@ const XLSXReader = (function () {
     return { rows };
   }
 
-  return { readFile, parseCSV, unzip };
+  return { readFile, readWorkbook, parseCSV, unzip };
 })();
