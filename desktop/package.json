@@ -1,0 +1,58 @@
+{
+  "name": "menshawy-control-desktop",
+  "productName": "برنامج الكنترول — مدرسة عبد الله المنشاوي",
+  "version": "1.0.0",
+  "description": "برنامج كنترول مدرسة عبد الله المنشاوي الإعدادية — نسخة الكمبيوتر",
+  "main": "main.js",
+  "author": {
+    "name": "Mr. Bassem Reda"
+  },
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "31.7.7",
+    "electron-builder": "24.13.3"
+  },
+  "build": {
+    "appId": "eg.menshawy.control",
+    "productName": "برنامج الكنترول — مدرسة عبد الله المنشاوي",
+    "copyright": "© 2026 Mr. Bassem Reda",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "package.json",
+      "app/**/*"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "Menshawy-Control-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "الكنترول",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "deleteAppDataOnUninstall": false,
+      "language": "1033",
+      "runAfterFinish": true
+    }
+  }
+}
