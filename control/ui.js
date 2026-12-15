@@ -51,6 +51,7 @@ const UI = (function () {
     });
     stack.push(api);
     if (opts.onMount) opts.onMount(api);
+    if (U.arabizeInputs) U.arabizeInputs(box);
     const focusable = box.querySelector('input,select,textarea,button.btn-primary');
     if (focusable && opts.autofocus !== false) focusable.focus({ preventScroll: true });
     return api;

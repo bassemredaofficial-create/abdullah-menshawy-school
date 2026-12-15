@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٥-ج';
+const APP_VERSION = '٢٠٢٦.١٢.١٥-د';
 
 const App = (function () {
   const PERMS = {
@@ -230,6 +230,7 @@ const App = (function () {
     }
     const binder = App['bind' + state.view.charAt(0).toUpperCase() + state.view.slice(1)];
     if (binder) binder();
+    if (U.arabizeInputs) U.arabizeInputs(el);
     updateSub();
   }
 

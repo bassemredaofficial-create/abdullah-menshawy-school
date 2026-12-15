@@ -204,6 +204,21 @@ const U = (function () {
     return { hash, salt: saltOut };
   }
 
+
+  /** يحوّل قيم خانات الإدخال الرقمية المعروضة إلى أرقام عربية-هندية (العرض فقط) */
+  function arabizeInputs(root) {
+    const scope = root || document;
+    scope.querySelectorAll('input').forEach(el => {
+      if (['date', 'time', 'file', 'number', 'password', 'checkbox', 'radio'].includes(el.type)) return;
+      if (el.dataset.latin === '1' || el.classList.contains('keep-latin')) return;
+      if (el === document.activeElement) return;
+      const v = el.value;
+      if (!v) return;
+      const conv = v.replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[+d]);
+      if (conv !== v) el.value = conv;
+    });
+  }
+
   function debounce(fn, ms) {
     let t;
     return function (...args) { clearTimeout(t); t = setTimeout(() => fn.apply(this, args), ms || 250); };
@@ -243,6 +258,6 @@ const U = (function () {
   return {
     ar, toLatin, num, esc, uid, todayISO, parseISO, fmtDate, fmtDateShort, fmtDateTime,
     ageAt, parseNID, compareNames, compareStudents, collator, pct, pctAr, download,
-    readFileText, readFileBuffer, sha256Hex, hashPassword, debounce, plural, parseAnyDate, GOVS
+    readFileText, readFileBuffer, sha256Hex, hashPassword, debounce, plural, parseAnyDate, GOVS, arabizeInputs
   };
 })();
