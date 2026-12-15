@@ -67,10 +67,10 @@ window.Actions = window.Actions || {};
 
     return `
     <div class="stats">
-      ${UI.stat('المستخدمون', U.ar(users.length), `${U.ar(users.filter(u => u.active !== false).length)} نشط`)}
+      ${UI.stat('المستخدمون', U.ar(users.filter(u => u.active !== false).length), `${U.ar(users.filter(u => u.active === false).length)} موقوف`)}
       ${UI.stat('مسئولو الحاسب', U.ar(users.filter(u => u.role === 'admin' && u.active !== false).length), 'كل الصلاحيات')}
       ${UI.stat('رؤساء الكنترول', U.ar(users.filter(u => u.role === 'control' && u.active !== false).length), 'رصد وقفل وطباعة')}
-      ${UI.stat('مدرسون ومشاهدون', U.ar(users.filter(u => u.role === 'teacher' || u.role === 'viewer').length), 'رصد مقيّد أو قراءة')}
+      ${UI.stat('مدرسون ومشاهدون', U.ar(users.filter(u => (u.role === 'teacher' || u.role === 'viewer') && u.active !== false).length), 'رصد مقيّد أو قراءة')}
     </div>
 
     <div class="card">
