@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٥-ح-أونلاين١٠';
+const APP_VERSION = '٢٠٢٦.١٢.١٥-ح-أونلاين١١';
 
 const App = (function () {
   const PERMS = {
@@ -440,6 +440,8 @@ const App = (function () {
         const u = document.getElementById('srvUser').value.trim();
         const pw = document.getElementById('srvPass').value;
         if (!url || !key) { errEl.textContent = 'اكتب Project URL والمفتاح'; errEl.hidden = false; return; }
+        if (!/^https?:\/\//.test(url)) { errEl.textContent = 'الـProject URL لازم يبدأ بـ https://'; errEl.hidden = false; return; }
+        if (key.length < 30) { errEl.textContent = 'المفتاح ناقص — انسخه كامل (المفتاح بيبدأ بـ sb_publishable_ وطوله ٤٧ حرف)'; errEl.hidden = false; return; }
         if (!u || !pw) { errEl.textContent = 'اكتب رقم الدخول وكلمة المرور'; errEl.hidden = false; return; }
         srvGo.disabled = true; srvGo.textContent = 'جارٍ الدخول وتنزيل البيانات…';
         try {
@@ -447,7 +449,12 @@ const App = (function () {
           await serverLoginAndCreate(u, pw);
           UI.toast('تم تنزيل بيانات المدرسة من السيرفر', 'ok', 5000);
         } catch (e) {
-          errEl.textContent = 'فشل الدخول: ' + e.message;
+          const msg = String(e && e.message || e);
+          let friendly = msg;
+          if (/Failed to fetch|NetworkError|Load failed|network/i.test(msg)) friendly = 'تعذر الاتصال بالسيرفر — تأكد من الإنترنت ومن صحة Project URL';
+          else if (/Invalid API key|No API key|401|Unauthorized|apikey/i.test(msg)) friendly = 'المفتاح غير صحيح — انسخ الـanon public key كامل من Supabase';
+          else if (/Invalid login credentials/i.test(msg)) friendly = 'رقم الدخول أو كلمة المرور غير صحيحة على السيرفر';
+          errEl.textContent = 'فشل الدخول: ' + friendly;
           errEl.hidden = false;
         } finally {
           srvGo.disabled = false; srvGo.textContent = 'دخول وتنزيل البيانات';
