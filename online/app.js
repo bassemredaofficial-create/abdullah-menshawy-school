@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٥-ح-أونلاين١١';
+const APP_VERSION = '٢٠٢٦.١٢.١٥-ح-أونلاين١٢';
 
 const App = (function () {
   const PERMS = {
@@ -397,7 +397,7 @@ const App = (function () {
   }
 
   async function serverLoginAndCreate(username, pass) {
-    await Sync.signIn(username, pass);
+    await Sync.signIn(username, pass, { allowSignup: false });
     const prof = Sync.state.profile || {};
     const { hash, salt } = await U.hashPassword(pass);
     const created = {

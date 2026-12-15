@@ -81,7 +81,9 @@ window.Sync = (function () {
 
   /* ---------------- المصادقة ---------------- */
   function emailFor(username) {
-    const u = String(username || '').trim().toLowerCase();
+    let u = String(username == null ? '' : username).trim();
+    if (typeof U !== 'undefined' && U.toLatin) u = U.toLatin(u);
+    u = u.replace(/\s+/g, '').toLowerCase();
     return u.includes('@') ? u : (u + EMAIL_DOMAIN);
   }
 
@@ -107,8 +109,9 @@ window.Sync = (function () {
     return data;
   }
 
-  async function signIn(username, password) {
+  async function signIn(username, password, opts) {
     if (!state.configured) throw new Error('إعدادات السيرفر غير مكتملة');
+    const allowSignup = !(opts && opts.allowSignup === false);
     const email = emailFor(username);
     let data = null;
     try {
@@ -119,6 +122,9 @@ window.Sync = (function () {
     } catch (e) {
       // الحساب مش موجود على السيرفر: نعمل حساب جديد بنفس رقم الدخول وكلمة المرور
       const msg = String(e.message || '');
+      if (/invalid|credentials|not found|does not exist/i.test(msg) && !allowSignup) {
+        throw new Error('رقم الدخول أو كلمة المرور غير صحيحة على السيرفر');
+      }
       if (/invalid|credentials|not found|does not exist/i.test(msg)) {
         let up = null;
         try {
@@ -127,7 +133,7 @@ window.Sync = (function () {
           throw new Error('تعذر إنشاء حساب على السيرفر: ' + e2.message);
         }
         if (!up || !up.access_token) {
-          throw new Error('الحساب اتعمل لكن محتاج تأكيد الإيميل. من لوحة Supabase: Authentication ← Sign In / Providers ← Email ← اقفل «Confirm email»، أو اعمل المستخدم من Users ← Add user مع Auto Confirm.');
+          throw new Error('رقم الدخول أو كلمة المرور غير صحيحة على السيرفر (الحساب موجود بكلمة مرور مختلفة)');
         }
         data = up;
       } else {
