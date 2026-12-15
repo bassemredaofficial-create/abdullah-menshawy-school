@@ -1,5 +1,5 @@
 /* عامل الخدمة — تحديث تلقائي + عمل بدون إنترنت */
-const VERSION = '2026.12.16-b';
+const VERSION = '2026.12.16-c';
 const CACHE = 'menshawy-control-' + VERSION;
 const ASSETS = [
   './', './index.html', './app.css', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './icon-maskable-192.png', './icon-maskable-512.png',

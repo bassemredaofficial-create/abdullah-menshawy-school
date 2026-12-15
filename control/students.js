@@ -49,7 +49,7 @@ window.Actions = window.Actions || {};
         <td class="num">${s.nationalId ? U.ar(s.nationalId) : UI.badge('ناقص', 'warn')}</td>
         <td>${U.esc(s.gender || '—')}</td>
         <td>${U.esc(cls ? cls.name : '—')}</td>
-        <td><select class="inline mini" data-religion-for="${s.id}" title="تعديل الديانة">${UI.options(RELIGIONS, s.religion || '', '—')}</select></td>
+        <td><select class="inline mini" data-religion-for="${s.id}" title="تعديل الديانة">${UI.options(RELIGIONS.map(r => ({ value: r, label: U.relLabel(r, s.gender) })), s.religion || '', '—')}</select></td>
         <td>${U.esc(s.enrollmentStatus || '—')}</td>
         <td class="num">${s.seatNumber ? U.ar(s.seatNumber) : '—'}</td>
         <td class="num">${com ? U.ar(com.number) : '—'}</td>
@@ -206,7 +206,7 @@ window.Actions = window.Actions || {};
           ${UI.field('النوع', `<select id="sfGender">${UI.options(['ذكر', 'أنثى'], v.gender)}</select>`)}
           ${UI.field('تاريخ الميلاد', `<input id="sfBirth" type="date" data-no-future value="${U.esc(v.birthDate || '')}">`)}
           ${UI.field('السن في ' + (st.ageDate ? U.fmtDateShort(st.ageDate) : ''), `<input id="sfAge" value="" disabled>`)}
-          ${UI.field('الديانة', `<select id="sfRel">${UI.options(RELIGIONS, v.religion)}</select>`)}
+          ${UI.field('الديانة', `<select id="sfRel">${UI.options(RELIGIONS.map(r => ({ value: r, label: U.relLabel(r, v.gender) })), v.religion)}</select>`)}
         </div>
         <hr>
         <h4 style="color:var(--maroon);margin-bottom:10px">بيانات القيد</h4>
@@ -413,7 +413,7 @@ window.Actions = window.Actions || {};
     const lines = [head.join(',')];
     list.forEach((s, i) => {
       const cls = classOf(s), com = committeeOf(s);
-      const row = [i + 1, s.name, s.nationalId || '', s.gender || '', s.birthDate || '', s.religion || '',
+      const row = [i + 1, s.name, s.nationalId || '', s.gender || '', s.birthDate || '', U.relLabel(s.religion, s.gender),
         s.enrollmentStatus || '', cls ? cls.name : '', s.seatNumber || '', com ? com.number : '', s.status || 'مقيد', s.inclusion ? 'نعم' : 'لا'];
       lines.push(row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
     });

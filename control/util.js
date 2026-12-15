@@ -428,9 +428,18 @@ const U = (function () {
     return null;
   }
 
+  /** صيغة عرض الديانة حسب النوع: «مسلمة/مسيحية» للطالبات — القيمة المخزنة تفضل زي ما هي */
+  function relLabel(v, gender) {
+    const val = String(v == null ? '' : v).trim();
+    const fem = /أنثى|انثى|^بنت$|female/i.test(String(gender == null ? '' : gender));
+    if (val === 'مسلم') return fem ? 'مسلمة' : 'مسلم';
+    if (val === 'مسيحي') return fem ? 'مسيحية' : 'مسيحي';
+    return val;
+  }
+
   return {
     ar, toLatin, num, esc, uid, todayISO, parseISO, fmtDate, fmtDateShort, fmtDateTime,
     ageAt, parseNID, compareNames, compareStudents, collator, pct, pctAr, download,
-    readFileText, readFileBuffer, sha256Hex, hashPassword, debounce, plural, parseAnyDate, GOVS, arabizeInputs, enhanceDates, arDigits
+    readFileText, readFileBuffer, sha256Hex, hashPassword, debounce, plural, parseAnyDate, GOVS, arabizeInputs, enhanceDates, arDigits, relLabel
   };
 })();

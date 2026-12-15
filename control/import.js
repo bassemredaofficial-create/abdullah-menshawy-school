@@ -385,7 +385,7 @@ window.Actions = window.Actions || {};
           <td class="num">${p.nid ? U.ar(p.nid) : '—'}</td>
           <td>${U.esc(p.gender || '—')}</td>
           <td>${U.esc(p.className || '—')}</td>
-          <td>${U.esc(p.religion || '—')}</td>
+          <td>${U.esc(U.relLabel(p.religion, p.gender) || '—')}</td>
           <td class="small">${p.errs.length ? U.esc(p.errs.join(' · ')) : (p.warns.length ? U.esc(p.warns.join(' · ')) : '<span style="color:var(--ok)">جاهز</span>')}</td>
         </tr>`).join('');
 
