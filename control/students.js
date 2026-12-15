@@ -1,0 +1,383 @@
+/* ================= شاشة التلاميذ ================= */
+window.Screens = window.Screens || {};
+window.Actions = window.Actions || {};
+
+(function () {
+  const RELIGIONS = ['مسلم', 'مسيحي'];
+  const STATUSES = ['مستجد', 'منقول', 'معيد', 'منازل'];
+  const STUDENT_STATUS = ['مقيد', 'محوَّل خارجاً', 'موقوف'];
+
+  App.studentFilters = { q: '', grade: '', classId: '', status: '' };
+
+  function classOf(s) { return App.state.classes.find(c => c.id === s.classId); }
+  function committeeOf(s) { return App.state.committees.find(c => c.id === s.committeeId); }
+
+  function filtered() {
+    const f = App.studentFilters;
+    let list = App.state.students.slice();
+    if (f.status) list = list.filter(s => (s.status || 'مقيد') === f.status);
+    else list = list.filter(s => (s.status || 'مقيد') !== 'محوَّل خارجاً' || f.status === 'محوَّل خارجاً');
+    if (f.classId) list = list.filter(s => s.classId === f.classId);
+    if (f.grade) {
+      const ids = App.state.classes.filter(c => c.grade === f.grade).map(c => c.id);
+      list = list.filter(s => ids.includes(s.classId));
+    }
+    if (f.q) {
+      const q = f.q.trim();
+      list = list.filter(s => (s.name || '').includes(q) || String(s.nationalId || '').includes(U.toLatin(q)) || String(s.seatNumber || '') === U.toLatin(q));
+    }
+    return list.sort((a, b) => (a.sequence || 0) - (b.sequence || 0) || U.compareStudents(a, b));
+  }
+
+  Screens.students = function () {
+    const st = App.state.settings;
+    const grades = st.grades || [];
+    const list = filtered();
+    const total = App.state.students.filter(s => (s.status || 'مقيد') !== 'محوَّل خارجاً').length;
+
+    const rows = list.map((s, i) => {
+      const cls = classOf(s), com = committeeOf(s);
+      const archived = (s.status || 'مقيد') !== 'مقيد';
+      return `<tr class="${archived ? 'muted' : ''}">
+        <td class="num">${U.ar(i + 1)}</td>
+        <td><b>${U.esc(s.name)}</b>${s.inclusion ? ' ' + UI.badge('دمج', 'info') : ''}${s.isTransferred ? ' ' + UI.badge('محوَّل', 'gold') : ''}</td>
+        <td class="num">${s.nationalId ? U.ar(s.nationalId) : UI.badge('ناقص', 'warn')}</td>
+        <td>${U.esc(s.gender || '—')}</td>
+        <td>${U.esc(cls ? cls.name : '—')}</td>
+        <td>${U.esc(s.religion || '—')}</td>
+        <td>${U.esc(s.enrollmentStatus || '—')}</td>
+        <td class="num">${s.seatNumber ? U.ar(s.seatNumber) : '—'}</td>
+        <td class="num">${com ? U.ar(com.number) : '—'}</td>
+        <td>${archived ? UI.badge(s.status, 'mute') : UI.badge('مقيد', 'ok')}</td>
+        <td class="num">
+          <button class="btn btn-sm" data-action="student-edit" data-id="${s.id}">تعديل</button>
+          <button class="btn btn-sm btn-ghost" data-action="student-transfer" data-id="${s.id}" title="تحويل خارج المدرسة">تحويل</button>
+        </td>
+      </tr>`;
+    }).join('');
+
+    return `
+    <div class="stats">
+      ${UI.stat('إجمالي التلاميذ', U.ar(total), `${U.ar(App.state.students.filter(s => s.gender === 'ذكر' && (s.status || 'مقيد') === 'مقيد').length)} بنين · ${U.ar(App.state.students.filter(s => s.gender === 'أنثى' && (s.status || 'مقيد') === 'مقيد').length)} بنات`)}
+      ${UI.stat('عدد الفصول', U.ar(App.state.classes.length), `${U.ar(grades.length)} صفوف`)}
+      ${UI.stat('بدون رقم قومي', U.ar(App.state.students.filter(s => !s.nationalId).length), 'تحتاج استكمال', 'warn')}
+      ${UI.stat('بدون رقم جلوس', U.ar(App.state.students.filter(s => !s.seatNumber && (s.status || 'مقيد') === 'مقيد').length), 'من شاشة الجلوس', 'warn')}
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div><h3>قائمة التلاميذ</h3><div class="sub">${U.ar(list.length)} تلميذاً معروضاً من ${U.ar(App.state.students.length)}</div></div>
+        <div class="row">
+          <button class="btn btn-primary" data-action="student-add">إضافة تلميذ</button>
+          <button class="btn" data-action="students-import">استيراد من Excel</button>
+          <button class="btn" data-action="students-sort">ترتيب بنين ثم بنات</button>
+          <button class="btn" data-action="students-quality">تقرير جودة البيانات</button>
+          <button class="btn" data-action="students-export">تصدير CSV</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="toolbar">
+          <div class="search-box"><input id="stSearch" placeholder="بحث بالاسم أو الرقم القومي أو رقم الجلوس" value="${U.esc(App.studentFilters.q)}"></div>
+          <select class="inline" id="stGrade">
+            ${UI.options(grades, App.studentFilters.grade, 'كل الصفوف')}
+          </select>
+          <select class="inline" id="stClass">
+            ${UI.options(App.state.classes.filter(c => !App.studentFilters.grade || c.grade === App.studentFilters.grade).map(c => ({ value: c.id, label: c.name })), App.studentFilters.classId, 'كل الفصول')}
+          </select>
+          <select class="inline" id="stStatus">
+            ${UI.options(STUDENT_STATUS, App.studentFilters.status, 'المقيدون')}
+          </select>
+          <span class="spacer"></span>
+          <span class="pill-count">الترتيب: بنين أولاً ثم بنات أبجدياً</span>
+        </div>
+        ${list.length ? `<div class="table-wrap"><table class="tbl">
+          <thead><tr><th class="num">م</th><th>اسم التلميذ</th><th class="num">الرقم القومي</th><th>النوع</th><th>الفصل</th>
+          <th>الديانة</th><th>حالة القيد</th><th class="num">رقم الجلوس</th><th class="num">اللجنة</th><th>الحالة</th><th class="num">أدوات</th></tr></thead>
+          <tbody>${rows}</tbody></table></div>` : UI.emptyState('لا يوجد تلاميذ', 'أضف تلميذاً يدوياً أو استورد ملف Excel')}
+      </div>
+    </div>`;
+  };
+
+  App.bindStudents = function () {
+    const q = document.getElementById('stSearch');
+    const grade = document.getElementById('stGrade');
+    const cls = document.getElementById('stClass');
+    const status = document.getElementById('stStatus');
+    const redraw = () => { App.render(); };
+    if (q) q.addEventListener('input', U.debounce(e => { App.studentFilters.q = e.target.value; redraw(); }, 220));
+    if (grade) grade.addEventListener('change', e => {
+      App.studentFilters.grade = e.target.value;
+      App.studentFilters.classId = '';
+      redraw();
+    });
+    if (cls) cls.addEventListener('change', e => { App.studentFilters.classId = e.target.value; redraw(); });
+    if (status) status.addEventListener('change', e => { App.studentFilters.status = e.target.value; redraw(); });
+  };
+
+  /* ---------------- نموذج التلميذ ---------------- */
+  function studentForm(s) {
+    const isNew = !s;
+    const st = App.state.settings;
+    const v = s || {
+      name: '', nationalId: '', gender: 'ذكر', birthDate: '', religion: 'مسلم', enrollmentStatus: 'مستجد',
+      classId: '', seatNumber: '', committeeId: '', secretCode1: '', secretCode2: '', code: '',
+      inclusion: false, inclusionType: '', inclusionDegree: '', transferredFrom: '', isTransferred: false, status: 'مقيد', notes: ''
+    };
+    const grades = st.grades || [];
+    const m = UI.modal({
+      title: isNew ? 'إضافة تلميذ' : 'تعديل بيانات التلميذ',
+      wide: true,
+      body: `
+        <h4 style="color:var(--maroon);margin-bottom:10px">البيانات الأساسية</h4>
+        <div class="grid-3">
+          ${UI.field('اسم التلميذ (رباعي)', `<input id="sfName" value="${U.esc(v.name)}" required>`)}
+          ${UI.field('الرقم القومي', `<input id="sfNid" inputmode="numeric" maxlength="14" value="${U.esc(v.nationalId || '')}" placeholder="١٤ رقماً">`, '<span id="nidMsg">يُستخرج منه النوع وتاريخ الميلاد والسن</span>')}
+          ${UI.field('النوع', `<select id="sfGender">${UI.options(['ذكر', 'أنثى'], v.gender)}</select>`)}
+          ${UI.field('تاريخ الميلاد', `<input id="sfBirth" type="date" value="${U.esc(v.birthDate || '')}">`)}
+          ${UI.field('السن في ' + (st.ageDate ? U.fmtDateShort(st.ageDate) : ''), `<input id="sfAge" value="" disabled>`)}
+          ${UI.field('الديانة', `<select id="sfRel">${UI.options(RELIGIONS, v.religion)}</select>`)}
+        </div>
+        <hr>
+        <h4 style="color:var(--maroon);margin-bottom:10px">بيانات القيد</h4>
+        <div class="grid-3">
+          ${UI.field('الصف', `<select id="sfGrade">${UI.options(grades, (App.state.classes.find(c => c.id === v.classId) || {}).grade || '', 'اختر الصف')}</select>`)}
+          ${UI.field('الفصل', `<select id="sfClass"></select>`)}
+          ${UI.field('حالة القيد', `<select id="sfEnroll">${UI.options(STATUSES, v.enrollmentStatus)}</select>`)}
+          ${UI.field('محوَّل من مدرسة (اسم المدرسة)', `<input id="sfFrom" value="${U.esc(v.transferredFrom || '')}">`)}
+          <label class="check" style="margin-top:22px"><input type="checkbox" id="sfTransferred" ${v.isTransferred ? 'checked' : ''}> محوَّل من مدرسة أخرى</label>
+          ${UI.field('حالة التلميذ', `<select id="sfStatus">${UI.options(STUDENT_STATUS, v.status || 'مقيد')}</select>`)}
+          ${UI.field('الكود', `<input id="sfCode" value="${U.esc(v.code || '')}">`)}
+        </div>
+        <hr>
+        <h4 style="color:var(--maroon);margin-bottom:10px">الجلوس والدمج</h4>
+        <div class="grid-3">
+          ${UI.field('رقم الجلوس', `<input id="sfSeat" inputmode="numeric" value="${U.esc(v.seatNumber || '')}">`)}
+          ${UI.field('اللجنة', `<select id="sfCom">${UI.options(App.state.committees.slice().sort((a, b) => a.number - b.number).map(c => ({ value: c.id, label: 'لجنة ' + U.ar(c.number) })), v.committeeId, 'بدون لجنة')}</select>`)}
+          ${UI.field('الرقم السري نصف العام', `<input id="sfS1" value="${U.esc(v.secretCode1 || '')}">`)}
+          ${UI.field('الرقم السري آخر العام', `<input id="sfS2" value="${U.esc(v.secretCode2 || '')}">`)}
+          <label class="check" style="margin-top:22px"><input type="checkbox" id="sfInc" ${v.inclusion ? 'checked' : ''}> تلميذ دمج</label>
+        </div>
+        <div class="grid-3" id="incBox" style="display:${v.inclusion ? 'grid' : 'none'}">
+          ${UI.field('نوع الإعاقة', `<select id="sfIncType">${UI.options(['بطء تعلم', 'ذهنية بسيطة', 'أخرى'], v.inclusionType, 'اختر')}</select>`)}
+          ${UI.field('درجة الإعاقة', `<input id="sfIncDegree" value="${U.esc(v.inclusionDegree || '')}">`)}
+        </div>
+        <hr>
+        ${UI.field('ملاحظات', `<textarea id="sfNotes" rows="2">${U.esc(v.notes || '')}</textarea>`)}`,
+      footer: `<button class="btn btn-primary" data-save>حفظ</button>
+               ${isNew ? '' : '<button class="btn btn-danger" data-del>حذف نهائي</button>'}
+               <button class="btn" data-cancel>إلغاء</button>`
+    });
+
+    const body = m.body;
+    const gSel = body.querySelector('#sfGrade');
+    const cSel = body.querySelector('#sfClass');
+    const nidInput = body.querySelector('#sfNid');
+    const genderSel = body.querySelector('#sfGender');
+    const birthInput = body.querySelector('#sfBirth');
+    const ageInput = body.querySelector('#sfAge');
+    const nidMsg = body.querySelector('#nidMsg');
+
+    function fillClasses() {
+      const g = gSel.value;
+      const list = App.state.classes.filter(c => !g || c.grade === g);
+      cSel.innerHTML = UI.options(list.map(c => ({ value: c.id, label: c.name })), v.classId, 'بدون فصل');
+    }
+    gSel.addEventListener('change', () => { v.classId = ''; fillClasses(); });
+    fillClasses();
+    cSel.value = v.classId || '';
+
+    function updateAge() {
+      const a = U.ageAt(birthInput.value, App.state.settings.ageDate);
+      ageInput.value = a ? `${U.ar(a.years)} سنة و${U.ar(a.months)} شهر` : '';
+    }
+    birthInput.addEventListener('change', updateAge);
+    updateAge();
+
+    function checkNid(showError) {
+      const raw = nidInput.value.trim();
+      if (!raw) {
+        nidMsg.innerHTML = '<span style="color:var(--warn)">بدون رقم قومي — سيظهر في تقرير النواقص</span>';
+        return { ok: true, empty: true };
+      }
+      const r = U.parseNID(raw);
+      if (!r.ok) {
+        nidMsg.innerHTML = `<span style="color:var(--bad)">${U.esc(r.error)}</span>`;
+        if (showError) UI.toast(r.error, 'bad');
+        return r;
+      }
+      nidMsg.innerHTML = `<span style="color:var(--ok)">${U.esc(r.gender)} · مولود ${U.fmtDateShort(r.birthDate)} · ${U.esc(r.governorate)}</span>`;
+      genderSel.value = r.gender;
+      birthInput.value = r.birthDate;
+      updateAge();
+      return r;
+    }
+    nidInput.addEventListener('input', () => {
+      nidInput.value = U.toLatin(nidInput.value).replace(/[^\d]/g, '').slice(0, 14);
+      checkNid(false);
+    });
+    body.querySelector('#sfInc').addEventListener('change', e => {
+      body.querySelector('#incBox').style.display = e.target.checked ? 'grid' : 'none';
+    });
+
+    m.foot.querySelector('[data-cancel]').addEventListener('click', () => m.close());
+    const delBtn = m.foot.querySelector('[data-del]');
+    if (delBtn) delBtn.addEventListener('click', async () => {
+      const ok = await UI.confirm({
+        title: 'حذف تلميذ',
+        message: `حذف ${U.esc(v.name)} نهائياً من القاعدة؟`,
+        detail: 'الحذف النهائي لا يمكن التراجع عنه. للتحويل خارج المدرسة استخدم زر «تحويل» من القائمة.',
+        danger: true, okText: 'حذف نهائي'
+      });
+      if (!ok) return;
+      await App.snapshot('قبل حذف تلميذ');
+      await DB.del('students', v.id);
+      App.log('حذف تلميذ', 'students', v.id, v.name, JSON.stringify({ name: v.name, nid: v.nationalId }), '');
+      await App.reload();
+      m.close();
+      UI.toast('تم الحذف', 'ok');
+      App.render();
+    });
+
+    m.foot.querySelector('[data-save]').addEventListener('click', async () => {
+      const name = body.querySelector('#sfName').value.trim().replace(/\s+/g, ' ');
+      if (name.length < 6) return UI.toast('أدخل اسم التلميذ كاملاً (ثلاثي على الأقل)', 'bad');
+      const nidCheck = checkNid(true);
+      if (!nidCheck.ok) return;
+      const nid = nidInput.value.trim();
+      if (nid) {
+        const dup = App.state.students.find(x => x.nationalId === nid && x.id !== v.id);
+        if (dup) return UI.toast(`الرقم القومي مسجل بالفعل للتلميذ: ${dup.name}`, 'bad', 5000);
+      }
+      const seat = U.num(body.querySelector('#sfSeat').value);
+      if (seat != null) {
+        const dupSeat = App.state.students.find(x => Number(x.seatNumber) === Number(seat) && x.id !== v.id && (x.status || 'مقيد') === 'مقيد');
+        if (dupSeat) return UI.toast(`رقم الجلوس ${U.ar(seat)} مستخدم للتلميذ: ${dupSeat.name}`, 'bad', 5000);
+      }
+      const obj = {
+        id: v.id || U.uid('std'),
+        name,
+        nationalId: nid,
+        gender: genderSel.value,
+        birthDate: birthInput.value,
+        religion: body.querySelector('#sfRel').value,
+        enrollmentStatus: body.querySelector('#sfEnroll').value,
+        classId: cSel.value,
+        seatNumber: seat,
+        committeeId: body.querySelector('#sfCom').value,
+        secretCode1: body.querySelector('#sfS1').value.trim(),
+        secretCode2: body.querySelector('#sfS2').value.trim(),
+        code: body.querySelector('#sfCode').value.trim(),
+        inclusion: body.querySelector('#sfInc').checked,
+        inclusionType: body.querySelector('#sfIncType').value,
+        inclusionDegree: body.querySelector('#sfIncDegree').value.trim(),
+        transferredFrom: body.querySelector('#sfFrom').value.trim(),
+        isTransferred: body.querySelector('#sfTransferred').checked,
+        status: body.querySelector('#sfStatus').value,
+        notes: body.querySelector('#sfNotes').value.trim(),
+        sequence: v.sequence || (App.state.students.length + 1),
+        createdAt: v.createdAt || new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      await DB.put('students', obj);
+      await App.reload();
+      if (isNew) App.log('إضافة تلميذ', 'students', obj.id, obj.name, '', JSON.stringify({ name: obj.name, nid: obj.nationalId, class: obj.classId }));
+      else App.log('تعديل تلميذ', 'students', obj.id, obj.name, JSON.stringify({ name: v.name, nid: v.nationalId, class: v.classId, religion: v.religion, status: v.status }).slice(0, 300), JSON.stringify({ name: obj.name, nid: obj.nationalId, class: obj.classId, religion: obj.religion, status: obj.status }).slice(0, 300));
+      m.close();
+      UI.toast(isNew ? 'تم إضافة التلميذ' : 'تم حفظ التعديلات', 'ok');
+      App.render();
+    });
+  }
+
+  Actions['student-add'] = () => {
+    if (!App.state.classes.length) return UI.toast('أضف الفصول أولاً من شاشة «الصفوف والفصول»', 'warn', 4000);
+    studentForm(null);
+  };
+  Actions['student-edit'] = el => {
+    const s = App.state.students.find(x => x.id === el.dataset.id);
+    if (s) studentForm(s);
+  };
+  Actions['student-transfer'] = async el => {
+    const s = App.state.students.find(x => x.id === el.dataset.id);
+    if (!s) return;
+    const ok = await UI.confirm({
+      title: 'تحويل خارج المدرسة',
+      message: `تحويل ${U.esc(s.name)} خارج المدرسة؟`,
+      detail: 'سيتم أرشفة التلميذ وإلغاء رقم جلوسه ولجنته، ويظل محفوظاً في الأرشيف.'
+    });
+    if (!ok) return;
+    await App.snapshot('قبل تحويل تلميذ');
+    s.status = 'محوَّل خارجاً';
+    s.seatNumber = null;
+    s.committeeId = '';
+    s.updatedAt = new Date().toISOString();
+    await DB.put('students', s);
+    await App.reload();
+    App.log('تحويل تلميذ خارج المدرسة', 'students', s.id, s.name, 'مقيد', 'محوَّل خارجاً');
+    UI.toast('تم أرشفة التلميذ', 'ok');
+    App.render();
+  };
+
+  Actions['students-sort'] = async function () {
+    const list = App.state.students.slice();
+    if (!list.length) return UI.toast('لا يوجد تلاميذ', 'warn');
+    const ok = await UI.confirm({
+      title: 'ترتيب التلاميذ',
+      message: 'سيتم ترتيب التلاميذ: بنين أولاً ثم بنات، وكلاهما أبجدياً. هذا يغيّر ترتيب أرقام الجلوس إن أعدت توزيعها.',
+      detail: 'سيتم أخذ نسخة احتياطية قبل الترتيب.'
+    });
+    if (!ok) return;
+    await App.snapshot('قبل ترتيب التلاميذ');
+    list.sort(U.compareStudents);
+    list.forEach((s, i) => { s.sequence = i + 1; });
+    await DB.bulkPut('students', list);
+    await App.reload();
+    App.log('ترتيب التلاميذ', 'students', '', '', '', 'بنين ثم بنات أبجدياً');
+    UI.toast('تم الترتيب', 'ok');
+    App.render();
+  };
+
+  Actions['students-export'] = function () {
+    const list = App.state.students.slice().sort((a, b) => (a.sequence || 0) - (b.sequence || 0));
+    const head = ['م', 'اسم التلميذ', 'الرقم القومي', 'النوع', 'تاريخ الميلاد', 'الديانة', 'حالة القيد', 'الفصل', 'رقم الجلوس', 'اللجنة', 'الحالة', 'دمج'];
+    const lines = [head.join(',')];
+    list.forEach((s, i) => {
+      const cls = classOf(s), com = committeeOf(s);
+      const row = [i + 1, s.name, s.nationalId || '', s.gender || '', s.birthDate || '', s.religion || '',
+        s.enrollmentStatus || '', cls ? cls.name : '', s.seatNumber || '', com ? com.number : '', s.status || 'مقيد', s.inclusion ? 'نعم' : 'لا'];
+      lines.push(row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
+    });
+    U.download(`تلاميذ-${App.state.settings.academicYear.replace('/', '-')}.csv`, '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8');
+    UI.toast('تم تصدير الملف', 'ok');
+  };
+
+  Actions['students-quality'] = function () {
+    const list = App.state.students.filter(s => (s.status || 'مقيد') !== 'محوَّل خارجاً');
+    const noNid = list.filter(s => !s.nationalId);
+    const noClass = list.filter(s => !s.classId);
+    const noRel = list.filter(s => !s.religion);
+    const noEnroll = list.filter(s => !s.enrollmentStatus);
+    const noSeat = list.filter(s => !s.seatNumber);
+    const names = {};
+    list.forEach(s => { names[s.name] = (names[s.name] || 0) + 1; });
+    const dupNames = Object.keys(names).filter(n => names[n] > 1);
+
+    const section = (title, arr, kind) => `
+      <div class="alert alert-${kind}"><b>${title}: ${U.ar(arr.length)}</b>
+      ${arr.length ? `<div class="small" style="margin-top:6px">${arr.slice(0, 15).map(s => U.esc(s.name)).join(' · ')}${arr.length > 15 ? ' …' : ''}</div>` : ''}</div>`;
+
+    UI.modal({
+      title: 'تقرير جودة البيانات',
+      wide: true,
+      body: `
+        <p class="muted">فحص ${U.ar(list.length)} تلميذاً مقيداً. الأعداد التالية تحتاج استكمالاً قبل الرصد والنتائج.</p>
+        ${section('بدون رقم قومي', noNid, noNid.length ? 'warn' : 'ok')}
+        ${section('بدون فصل', noClass, noClass.length ? 'warn' : 'ok')}
+        ${section('بدون ديانة', noRel, noRel.length ? 'warn' : 'ok')}
+        ${section('بدون حالة قيد', noEnroll, noEnroll.length ? 'warn' : 'ok')}
+        ${section('بدون رقم جلوس', noSeat, noSeat.length ? 'warn' : 'ok')}
+        ${section('أسماء مكررة', dupNames.map(n => ({ name: n })), dupNames.length ? 'warn' : 'ok')}
+        <div class="small muted">الأسماء المكررة ليست خطأ بالضرورة (قد يكون توأماً أو تشابهاً)، لكنها تحتاج مراجعة.</div>`,
+      footer: `<button class="btn" data-close>إغلاق</button>`
+    }).foot.querySelector('[data-close]').addEventListener('click', e => e.target.closest('.modal-back').remove());
+  };
+})();
