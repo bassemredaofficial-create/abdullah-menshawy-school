@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٥-ح-أونلاين٩';
+const APP_VERSION = '٢٠٢٦.١٢.١٥-ح-أونلاين١٠';
 
 const App = (function () {
   const PERMS = {
@@ -414,6 +414,10 @@ const App = (function () {
   function bindSetup() {
     const form = document.getElementById('setupForm');
     // الدخول بحساب موجود على السيرفر من شاشة الإعداد الأولى (جهاز جديد)
+    if (!window.Sync) {
+      const box = document.getElementById('srvBox');
+      if (box) box.insertAdjacentHTML('beforebegin', '<div class="alert alert-bad">النسخة المحمّلة قديمة (ملف المزامنة مش موجود). اعمل تحديث للصفحة مرة أو مرتين، أو افتح تاب خاص (Private).</div>');
+    }
     const srvToggle = document.getElementById('srvToggle');
     if (srvToggle && window.Sync) {
       srvToggle.addEventListener('click', () => {
