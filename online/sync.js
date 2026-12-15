@@ -461,6 +461,37 @@ window.Sync = (function () {
     return state.configured;
   }
 
+  /** رفع كل البيانات الموجودة على الجهاز إلى السيرفر (يُستخدم بعد الاسترجاع أو أول تشغيل) */
+  async function pushAll() {
+    if (!canSync()) throw new Error('سجّل الدخول للسيرفر الأول');
+    await ensureToken();
+    const tables = ['settings', 'classes', 'students', 'subjects', 'committees', 'schedule', 'grades', 'locks'];
+    let total = 0;
+    for (const t of tables) {
+      let rows = [];
+      if (t === 'settings') {
+        const st = await DB.getMeta('settings', null);
+        if (st) rows = [Object.assign({ id: 'settings' }, st)];
+      } else {
+        rows = await DB.getAll(t);
+      }
+      if (!rows.length) continue;
+      for (let i = 0; i < rows.length; i += 200) {
+        const batch = rows.slice(i, i + 200).map(r => toServer(t, r));
+        await api(`/rest/v1/${t}?on_conflict=id`, {
+          method: 'POST',
+          headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify(batch)
+        });
+        total += batch.length;
+      }
+    }
+    state.lastSync = new Date().toISOString();
+    saveJSON('mc_sync_last', state.lastSync);
+    renderChip();
+    return total;
+  }
+
   /* ---------------- النسخ الاحتياطي على السيرفر ---------------- */
   async function backupToServer(label) {
     if (!canSync()) throw new Error('المزامنة غير متصلة');
@@ -504,7 +535,7 @@ window.Sync = (function () {
   }
 
   return {
-    init, configure, signIn, signOut, syncNow, backupToServer, updatePassword, state, renderChip, emailFor,
+    init, configure, signIn, signOut, syncNow, pushAll, backupToServer, updatePassword, state, renderChip, emailFor,
     get cfg() { return cfg; }, get session() { return session; }
   };
 })();

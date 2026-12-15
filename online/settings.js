@@ -54,6 +54,7 @@ window.Actions = window.Actions || {};
           <button class="btn btn-primary" type="button" id="syncSave">حفظ الإعدادات</button>
           <button class="btn" type="button" id="syncSignIn">تسجيل الدخول للسيرفر</button>
           <button class="btn" type="button" id="syncNowBtn">مزامنة الآن</button>
+          <button class="btn btn-primary" type="button" id="syncAllBtn">رفع كل البيانات للسيرفر</button>
           <button class="btn btn-gold" type="button" id="syncBackup">نسخة احتياطية على السيرفر</button>
           <button class="btn btn-ghost" type="button" id="syncOut">خروج من السيرفر</button>
         </div>
@@ -185,6 +186,26 @@ window.Actions = window.Actions || {};
         else if (r && r.skipped) UI.toast('المزامنة غير متاحة دلوقتي', 'warn');
         else UI.toast(`تم التزامن: رفع ${U.ar(r.sent || 0)} وسحب ${U.ar(r.got || 0)}`, 'ok', 4000);
         paint();
+      });
+      const allBtn = document.getElementById('syncAllBtn');
+      if (allBtn) allBtn.addEventListener('click', async () => {
+        if (!Sync.state.signedIn) return UI.toast('سجّل الدخول للسيرفر الأول', 'warn');
+        const ok = await UI.confirm({
+          title: 'رفع كل البيانات للسيرفر',
+          message: 'هيتم رفع كل التلاميذ والفصول والمواد والدرجات والإعدادات الموجودة على الجهاز إلى السيرفر.',
+          detail: 'استخدمه بعد استرجاع نسخة احتياطية أو أول تشغيل. لو فيه نفس البيانات على السيرفر هتتحدث بالأحدث.'
+        });
+        if (!ok) return;
+        allBtn.disabled = true; allBtn.textContent = 'جارٍ الرفع…';
+        try {
+          const n = await Sync.pushAll();
+          UI.toast('تم رفع ' + U.ar(n) + ' صفاً للسيرفر', 'ok', 5000);
+        } catch (e) {
+          UI.toast('فشل الرفع: ' + e.message, 'bad', 6000);
+        } finally {
+          allBtn.disabled = false; allBtn.textContent = 'رفع كل البيانات للسيرفر';
+          paint();
+        }
       });
       const bk = document.getElementById('syncBackup');
       if (bk) bk.addEventListener('click', async () => {
