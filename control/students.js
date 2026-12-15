@@ -131,7 +131,7 @@ window.Actions = window.Actions || {};
         <h4 style="color:var(--maroon);margin-bottom:10px">البيانات الأساسية</h4>
         <div class="grid-3">
           ${UI.field('اسم التلميذ (رباعي)', `<input id="sfName" value="${U.esc(v.name)}" required>`)}
-          ${UI.field('الرقم القومي', `<input id="sfNid" inputmode="numeric" maxlength="14" value="${U.esc(v.nationalId || '')}" placeholder="١٤ رقماً">`, '<span id="nidMsg">يُستخرج منه النوع وتاريخ الميلاد والسن</span>')}
+          ${UI.field('الرقم القومي', `<input id="sfNid" inputmode="numeric" data-latin="1" maxlength="14" value="${U.esc(v.nationalId || '')}" placeholder="١٤ رقماً">`, '<span id="nidMsg">يُستخرج منه النوع وتاريخ الميلاد والسن</span>')}
           ${UI.field('النوع', `<select id="sfGender">${UI.options(['ذكر', 'أنثى'], v.gender)}</select>`)}
           ${UI.field('تاريخ الميلاد', `<input id="sfBirth" type="date" value="${U.esc(v.birthDate || '')}">`)}
           ${UI.field('السن في ' + (st.ageDate ? U.fmtDateShort(st.ageDate) : ''), `<input id="sfAge" value="" disabled>`)}
@@ -151,7 +151,7 @@ window.Actions = window.Actions || {};
         <hr>
         <h4 style="color:var(--maroon);margin-bottom:10px">الجلوس والدمج</h4>
         <div class="grid-3">
-          ${UI.field('رقم الجلوس', `<input id="sfSeat" inputmode="numeric" value="${U.esc(v.seatNumber || '')}">`)}
+          ${UI.field('رقم الجلوس', `<input id="sfSeat" inputmode="numeric" value="${U.ar(v.seatNumber || '')}">`)}
           ${UI.field('اللجنة', `<select id="sfCom">${UI.options(App.state.committees.slice().sort((a, b) => a.number - b.number).map(c => ({ value: c.id, label: 'لجنة ' + U.ar(c.number) })), v.committeeId, 'بدون لجنة')}</select>`)}
           ${UI.field('الرقم السري نصف العام', `<input id="sfS1" value="${U.esc(v.secretCode1 || '')}">`)}
           ${UI.field('الرقم السري آخر العام', `<input id="sfS2" value="${U.esc(v.secretCode2 || '')}">`)}

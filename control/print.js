@@ -10,7 +10,7 @@ const Print = (function () {
     return `<div class="p-head">
       <div class="p-gov">مديرية التربية والتعليم بمحافظة ${U.esc(s.governorate)} — إدارة ${U.esc(s.administration)} التعليمية</div>
       <div class="p-school">${U.esc(s.schoolName)}</div>
-      <div class="p-gov">العام الدراسي ${U.esc(s.academicYear)}</div>
+      <div class="p-gov">العام الدراسي ${U.esc(U.ar(s.academicYear))}</div>
       <div class="p-title">${U.esc(title)}</div>
       ${extra ? `<div class="p-gov">${extra}</div>` : ''}
     </div>`;
@@ -62,7 +62,7 @@ const Print = (function () {
     const c = App.state.committees.find(x => x.id === s.committeeId);
     const cls = App.state.classes.find(x => x.id === s.classId);
     return `<div class="seat-card">
-      <div class="sc-school">${U.esc(st().schoolName)}<br>العام الدراسي ${U.esc(st().academicYear)}</div>
+      <div class="sc-school">${U.esc(st().schoolName)}<br>العام الدراسي ${U.esc(U.ar(st().academicYear))}</div>
       <div class="sc-name">${U.esc(s.name)}</div>
       <div class="sc-row"><span>الفصل: ${U.esc(cls ? cls.name : '—')}</span><span>اللجنة: ${c ? U.ar(c.number) : '—'}</span></div>
       <div class="sc-big">${s.seatNumber ? U.ar(s.seatNumber) : '—'}</div>
@@ -92,7 +92,7 @@ const Print = (function () {
       return `<tr><td>${U.esc(r.day || '')}</td><td>${r.date ? U.fmtDateShort(r.date) : ''}</td><td>${U.esc(sub ? sub.name : '')}</td><td>${U.esc(r.from || '')}</td><td>${U.esc(r.to || '')}</td></tr>`;
     }).join('') || '<tr><td colspan="5">لم يُدخل الجدول بعد</td></tr>';
     return `<div class="exam-card">
-      <div class="ec-head">${U.esc(st().schoolName)} — ${U.esc(st().academicYear)}<br><b>كارت الجلوس والجدول</b></div>
+      <div class="ec-head">${U.esc(st().schoolName)} — ${U.esc(U.ar(st().academicYear))}<br><b>كارت الجلوس والجدول</b></div>
       <div class="ec-name">${U.esc(s.name)}</div>
       <div class="sc-row" style="display:flex;justify-content:space-between;font-size:9px;margin-bottom:2mm">
         <span>الفصل: ${U.esc(cls ? cls.name : '—')}</span>

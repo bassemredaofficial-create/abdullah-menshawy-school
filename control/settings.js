@@ -19,7 +19,7 @@ window.Actions = window.Actions || {};
             ${UI.field('اسم المدرسة', `<input name="schoolName" required value="${U.esc(st.schoolName)}" ${canEdit ? '' : 'disabled'}>`)}
             ${UI.field('المحافظة', `<input name="governorate" required value="${U.esc(st.governorate)}" ${canEdit ? '' : 'disabled'}>`)}
             ${UI.field('الإدارة التعليمية', `<input name="administration" required value="${U.esc(st.administration)}" ${canEdit ? '' : 'disabled'}>`)}
-            ${UI.field('العام الدراسي', `<input name="academicYear" required value="${U.esc(st.academicYear)}" ${canEdit ? '' : 'disabled'}>`)}
+            ${UI.field('العام الدراسي', `<input name="academicYear" required value="${U.esc(U.ar(st.academicYear))}" ${canEdit ? '' : 'disabled'}>`)}
             ${UI.field('مدير المدرسة', `<input name="principal" required value="${U.esc(st.principal)}" ${canEdit ? '' : 'disabled'}>`)}
             ${UI.field('رئيس الكنترول', `<input name="controlHead" required value="${U.esc(st.controlHead)}" ${canEdit ? '' : 'disabled'}>`)}
             ${UI.field('مسئول الحاسب', `<input name="computerOfficer" required value="${U.esc(st.computerOfficer)}" ${canEdit ? '' : 'disabled'}>`)}
@@ -197,7 +197,7 @@ window.Actions = window.Actions || {};
         ${UI.field('الصف', `<select id="clGrade">${UI.options(grades, v.grade)}</select>`)}
         ${UI.field('اسم الفصل', `<input id="clName" value="${U.esc(v.name)}" placeholder="مثال: ١/١">`, 'نفس الاسم المستخدم في كشوف المدرسة')}
         <div class="grid-2">
-          ${UI.field('السعة', `<input id="clCap" inputmode="numeric" value="${U.esc(v.capacity || '')}">`)}
+          ${UI.field('السعة', `<input id="clCap" inputmode="numeric" value="${U.ar(v.capacity || '')}">`)}
           ${UI.field('الحجرة', `<input id="clRoom" value="${U.esc(v.room || '')}">`)}
         </div>`,
       footer: `<button class="btn btn-primary" data-save>حفظ</button><button class="btn" data-cancel>إلغاء</button>`

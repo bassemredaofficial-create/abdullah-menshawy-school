@@ -1,7 +1,7 @@
 /* ================= قاعدة البيانات المحلية (IndexedDB) ================= */
 const DB = (function () {
   const NAME = 'menshawy_control';
-  const VERSION = 1;
+  const VERSION = 2;
   const STORES = {
     meta: { keyPath: 'key' },
     students: { keyPath: 'id', indexes: [['classId', 'classId'], ['seatNumber', 'seatNumber'], ['nationalId', 'nationalId'], ['sequence', 'sequence']] },
@@ -11,7 +11,9 @@ const DB = (function () {
     schedule: { keyPath: 'id' },
     users: { keyPath: 'id' },
     audit: { keyPath: 'id', auto: true, indexes: [['ts', 'ts']] },
-    snapshots: { keyPath: 'id', auto: true, indexes: [['ts', 'ts']] }
+    snapshots: { keyPath: 'id', auto: true, indexes: [['ts', 'ts']] },
+    grades: { keyPath: 'id', indexes: [['studentId', 'studentId'], ['subjectId', 'subjectId'], ['classId', 'classId'], ['term', 'term']] },
+    locks: { keyPath: 'id', indexes: [['subjectId', 'subjectId']] }
   };
 
   let dbPromise = null;
@@ -93,12 +95,12 @@ const DB = (function () {
 
   /** تصدير كل البيانات */
   async function dumpAll() {
-    const [students, classes, subjects, committees, schedule, users] = await Promise.all([
+    const [students, classes, subjects, committees, schedule, users, grades, locks] = await Promise.all([
       getAll('students'), getAll('classes'), getAll('subjects'),
-      getAll('committees'), getAll('schedule'), getAll('users')
+      getAll('committees'), getAll('schedule'), getAll('users'), getAll('grades'), getAll('locks')
     ]);
     return {
-      students, classes, subjects, committees, schedule,
+      students, classes, subjects, committees, schedule, grades, locks,
       users: users.map(u => ({ ...u })),
       settings: await getMeta('settings', null)
     };

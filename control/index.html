@@ -20,13 +20,14 @@
     <p class="auth-sub" id="loginSub">برنامج الكنترول</p>
     <form id="loginForm" autocomplete="off">
       <label class="field">
-        <span>اسم المستخدم</span>
-        <input id="loginUser" type="text" required autocomplete="username" value="admin">
+        <span>رقم الدخول</span>
+        <input id="loginUser" type="text" class="keep-latin" required autocomplete="username" placeholder="رقم الدخول أو اسم المستخدم">
       </label>
       <label class="field">
         <span>كلمة المرور</span>
-        <input id="loginPass" type="password" required autocomplete="current-password">
+        <input id="loginPass" type="password" autocomplete="current-password">
       </label>
+      <div class="small muted" style="margin:-6px 0 10px">أول دخول؟ اكتب رقم الدخول وسيب كلمة المرور فاضية، ولو معاك كود لمرة واحدة اكتبه في الشاشة اللي بعدها.</div>
       <div id="loginError" class="form-error" hidden></div>
       <button class="btn btn-primary btn-block" type="submit">دخول</button>
     </form>
@@ -49,7 +50,7 @@
         <label class="field"><span>اسم المدرسة</span><input name="schoolName" required value="مدرسة عبد الله المنشاوي الإعدادية"></label>
         <label class="field"><span>المحافظة</span><input name="governorate" required value="الغربية"></label>
         <label class="field"><span>الإدارة التعليمية</span><input name="administration" required value="شرق المحلة الكبرى"></label>
-        <label class="field"><span>العام الدراسي</span><input name="academicYear" required value="2026/2027"></label>
+        <label class="field"><span>العام الدراسي</span><input name="academicYear" required value="٢٠٢٦/٢٠٢٧"></label>
         <label class="field"><span>مدير المدرسة</span><input name="principal" required></label>
         <label class="field"><span>رئيس الكنترول</span><input name="controlHead" required></label>
         <label class="field"><span>مسئول الحاسب</span><input name="computerOfficer" required></label>
@@ -63,14 +64,34 @@
       </div>
       <hr>
       <div class="grid-2">
-        <label class="field"><span>اسم المستخدم (رئيس الكنترول)</span><input name="username" value="admin" required></label>
-        <label class="field"><span>اسم المستخدم الكامل</span><input name="displayName" placeholder="مثال: أ. محمد أحمد" required></label>
-        <label class="field"><span>كلمة المرور</span><input name="password" type="password" required minlength="4"></label>
-        <label class="field"><span>تأكيد كلمة المرور</span><input name="password2" type="password" required minlength="4"></label>
+        <label class="field"><span>اسم مسئول الحاسب</span><input name="displayName" placeholder="مثال: باسم رضا" value="باسم رضا" required></label>
+        <label class="field"><span>رقم الدخول</span><input name="username" class="keep-latin" value="01028138022" required></label>
       </div>
+      <div class="alert alert-info">كلمة السر مش بتتكتب هنا: بعد الإعداد هتفتح شاشة «تعيين كلمة السر» وتحددها بنفسك، والبرنامج بيخزّنها مشفّرة بس.</div>
       <div id="setupError" class="form-error" hidden></div>
       <button class="btn btn-primary btn-block" type="submit">إنشاء البرنامج</button>
     </form>
+  </div>
+</div>
+
+<!-- تعيين كلمة السر أول مرة -->
+<div id="setpassScreen" class="auth-screen" hidden>
+  <div class="auth-card">
+    <h1>تعيين كلمة السر</h1>
+    <p class="auth-sub">أول دخول لـ <b id="spName"></b></p>
+    <form id="setpassForm" autocomplete="off">
+      <input type="hidden" id="spUser">
+      <label class="field" id="spCodeField"><span>الكود لمرة واحدة</span>
+        <input id="spCode" class="keep-latin" autocomplete="one-time-code" placeholder="الكود اللي استلمته من مسئول الحاسب"></label>
+      <label class="field"><span>كلمة السر الجديدة</span>
+        <input id="spPass" type="password" minlength="6" autocomplete="new-password"></label>
+      <label class="field"><span>تأكيد كلمة السر</span>
+        <input id="spPass2" type="password" minlength="6" autocomplete="new-password"></label>
+      <div id="spError" class="form-error" hidden></div>
+      <button class="btn btn-primary btn-block" type="submit">حفظ كلمة السر والدخول</button>
+      <button class="btn btn-ghost btn-block" type="button" id="spBack" style="margin-top:8px">رجوع</button>
+    </form>
+    <div class="auth-foot">كلمة السر بتتخزن مشفّرة — مفيش حد يقدر يشوفها، ولا حتى مسئول الحاسب</div>
   </div>
 </div>
 
@@ -89,6 +110,8 @@
       <div class="nav-group">البيانات</div>
       <button data-nav="students" class="nav-item"><i>☰</i><span>التلاميذ</span></button>
       <button data-nav="seating" class="nav-item"><i>▦</i><span>الجلوس واللجان</span></button>
+      <div class="nav-group">الرصد</div>
+      <button data-nav="grades" class="nav-item"><i>✎</i><span>الرصد والدرجات</span></button>
       <div class="nav-group">الإعداد</div>
       <button data-nav="settings" class="nav-item"><i>⚙</i><span>بيانات المدرسة والعام</span></button>
       <button data-nav="subjects" class="nav-item"><i>◫</i><span>المواد والنهايات</span></button>
@@ -103,15 +126,19 @@
     </nav>
     <div class="side-foot">
       <span id="offlineBadge" class="badge badge-ok">يعمل بدون إنترنت</span>
-      <span class="ver">الإصدار ١٫٠ — المرحلة الأولى</span>
+      <span class="ver">الإصدار ١٫٢ — المرحلة الثانية: الرصد</span>
     </div>
   </aside>
 
   <div class="main">
     <header id="topbar">
       <div class="tb-right">
-        <h2 id="pageTitle">الرئيسية</h2>
-        <span id="pageSub" class="muted"></span>
+        <button class="tb-menu" id="tbMenu" type="button" aria-label="القائمة">☰</button>
+        <div class="tb-titles">
+          <div class="tb-school" id="tbSchool"></div>
+          <h2 id="pageTitle">الرئيسية</h2>
+          <span id="pageSub" class="muted"></span>
+        </div>
       </div>
       <div class="tb-left">
         <span id="clock" class="clock"></span>
@@ -139,6 +166,10 @@
 <script src="./settings.js"></script>
 <script src="./subjects.js"></script>
 <script src="./print.js"></script>
+<script src="./grades.js"></script>
+<script src="./gradeprint.js"></script>
+<script src="./gradeimport.js"></script>
 <script src="./system.js"></script>
+<script src="./users.js"></script>
 </body>
 </html>

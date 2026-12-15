@@ -99,25 +99,25 @@ window.Actions = window.Actions || {};
       body: `
         <div class="grid-2">
           ${UI.field('اسم المادة', `<input id="sjName" value="${U.esc(v.name)}" required>`)}
-          ${UI.field('الدرجة الفعلية للترم', `<input id="sjTerm" inputmode="numeric" value="${U.esc(v.termActual)}">`, 'مثال: العربي ٤٠، الإنجليزي ٣٠')}
+          ${UI.field('الدرجة الفعلية للترم', `<input id="sjTerm" inputmode="numeric" value="${U.ar(v.termActual)}">`, 'مثال: العربي ٤٠، الإنجليزي ٣٠')}
         </div>
         <div class="grid-3">
-          ${UI.field('أعمال السنة', `<input id="sjYW" inputmode="numeric" value="${U.esc(v.yearWork)}">`)}
-          ${UI.field('التحريري', `<input id="sjExam" inputmode="numeric" value="${U.esc(v.exam)}">`)}
-          ${UI.field('العملي', `<input id="sjPrac" inputmode="numeric" value="${U.esc(v.practical || 0)}">`)}
+          ${UI.field('أعمال السنة', `<input id="sjYW" inputmode="numeric" value="${U.ar(v.yearWork)}">`)}
+          ${UI.field('التحريري', `<input id="sjExam" inputmode="numeric" value="${U.ar(v.exam)}">`)}
+          ${UI.field('العملي', `<input id="sjPrac" inputmode="numeric" value="${U.ar(v.practical || 0)}">`)}
         </div>
         <div class="grid-3">
-          ${UI.field('النهاية العظمى آخر العام', `<input id="sjMax" inputmode="numeric" value="${U.esc(v.annualMax)}">`)}
-          ${UI.field('النهاية الصغرى', `<input id="sjMin" inputmode="numeric" value="${U.esc(v.annualMin)}">`)}
-          ${UI.field('نسبة النجاح ٪', `<input id="sjPass" inputmode="numeric" value="${U.esc(v.passPct)}">`)}
+          ${UI.field('النهاية العظمى آخر العام', `<input id="sjMax" inputmode="numeric" value="${U.ar(v.annualMax)}">`)}
+          ${UI.field('النهاية الصغرى', `<input id="sjMin" inputmode="numeric" value="${U.ar(v.annualMin)}">`)}
+          ${UI.field('نسبة النجاح ٪', `<input id="sjPass" inputmode="numeric" value="${U.ar(v.passPct)}">`)}
         </div>
         <hr>
         <h4 style="margin-bottom:8px">توزيع أعمال السنة</h4>
         <div class="grid-4">
-          ${UI.field('الاختبارات الشهرية', `<input id="sjM1" inputmode="numeric" value="${U.esc(comp.monthly)}">`)}
-          ${UI.field('السلوك والمواظبة', `<input id="sjM2" inputmode="numeric" value="${U.esc(comp.behavior)}">`)}
-          ${UI.field('الواجب', `<input id="sjM3" inputmode="numeric" value="${U.esc(comp.homework)}">`)}
-          ${UI.field('التقييم الأسبوعي', `<input id="sjM4" inputmode="numeric" value="${U.esc(comp.weekly)}">`)}
+          ${UI.field('الاختبارات الشهرية', `<input id="sjM1" inputmode="numeric" value="${U.ar(comp.monthly)}">`)}
+          ${UI.field('السلوك والمواظبة', `<input id="sjM2" inputmode="numeric" value="${U.ar(comp.behavior)}">`)}
+          ${UI.field('الواجب', `<input id="sjM3" inputmode="numeric" value="${U.ar(comp.homework)}">`)}
+          ${UI.field('التقييم الأسبوعي', `<input id="sjM4" inputmode="numeric" value="${U.ar(comp.weekly)}">`)}
         </div>
         <div id="sjCompSum" class="small muted"></div>
         <hr>

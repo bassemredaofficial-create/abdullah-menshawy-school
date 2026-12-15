@@ -1,10 +1,11 @@
 /* عامل الخدمة — العمل بدون إنترنت */
-const CACHE = 'menshawy-control-v1';
+const CACHE = 'menshawy-control-v4';
 const ASSETS = [
   './', './index.html', './app.css', './manifest.webmanifest', './icon.svg',
   './util.js', './db.js', './xlsx.js', './ui.js', './app.js',
   './students.js', './import.js', './seating.js', './settings.js',
-  './subjects.js', './print.js', './system.js'
+  './subjects.js', './print.js', './system.js',
+  './grades.js', './gradeprint.js', './gradeimport.js', './users.js'
 ];
 
 self.addEventListener('install', event => {

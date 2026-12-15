@@ -219,13 +219,13 @@ window.Actions = window.Actions || {};
       title: isNew ? 'إضافة لجنة' : 'تعديل لجنة',
       narrow: true,
       body: `
-        ${UI.field('رقم اللجنة', `<input id="cmNum" inputmode="numeric" value="${U.esc(v.number)}">`)}
+        ${UI.field('رقم اللجنة', `<input id="cmNum" inputmode="numeric" value="${U.ar(v.number)}">`)}
         ${UI.field('مقر اللجنة', `<input id="cmLoc" value="${U.esc(v.location || '')}" placeholder="مثال: الدور الأول - حجرة ٣">`)}
         <div class="grid-2">
-          ${UI.field('من رقم جلوس', `<input id="cmFrom" inputmode="numeric" value="${U.esc(v.fromSeat || '')}">`)}
-          ${UI.field('إلى رقم جلوس', `<input id="cmTo" inputmode="numeric" value="${U.esc(v.toSeat || '')}">`)}
+          ${UI.field('من رقم جلوس', `<input id="cmFrom" inputmode="numeric" value="${U.ar(v.fromSeat || '')}">`)}
+          ${UI.field('إلى رقم جلوس', `<input id="cmTo" inputmode="numeric" value="${U.ar(v.toSeat || '')}">`)}
         </div>
-        ${UI.field('السعة', `<input id="cmCap" inputmode="numeric" value="${U.esc(v.capacity || '')}">`)}
+        ${UI.field('السعة', `<input id="cmCap" inputmode="numeric" value="${U.ar(v.capacity || '')}">`)}
         <div class="small muted">بعد الحفظ يمكن توزيع التلاميذ على النطاقات من زر «تطبيق النطاقات على التلاميذ».</div>`,
       footer: `<button class="btn btn-primary" data-save>حفظ</button><button class="btn" data-cancel>إلغاء</button>`
     });

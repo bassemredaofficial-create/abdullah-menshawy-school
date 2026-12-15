@@ -4,19 +4,19 @@ window.Actions = window.Actions || {};
 
 const App = (function () {
   const PERMS = {
-    admin: ['settings', 'users', 'edit', 'print', 'backup'],
-    data: ['edit', 'print', 'backup'],
-    view: ['print'],
-    teacher: ['print']
+    admin: ['settings', 'users', 'edit', 'print', 'backup', 'grades', 'lock', 'unlock'],
+    control: ['grades', 'lock', 'unlock', 'print'],
+    teacher: ['grades', 'print'],
+    viewer: ['print']
   };
 
   const state = {
     settings: null, students: [], classes: [], subjects: [], committees: [],
-    schedule: [], users: [], audit: [], user: null, view: 'dashboard'
+    schedule: [], users: [], audit: [], grades: [], locks: [], user: null, view: 'dashboard'
   };
 
   const VIEW_TITLES = {
-    dashboard: 'الرئيسية', students: 'التلاميذ', seating: 'الجلوس واللجان', settings: 'بيانات المدرسة والعام',
+    dashboard: 'الرئيسية', students: 'التلاميذ', seating: 'الجلوس واللجان', grades: 'الرصد والدرجات', settings: 'بيانات المدرسة والعام',
     subjects: 'المواد والنهايات', classes: 'الصفوف والفصول', schedule: 'الجدول الامتحاني',
     print: 'الطباعة', users: 'المستخدمون', audit: 'سجل التعديلات', backup: 'النسخ الاحتياطي'
   };
@@ -55,10 +55,13 @@ const App = (function () {
 
   /* ---------------- تحميل البيانات ---------------- */
   async function reload() {
-    const [students, classes, subjects, committees, schedule, users, audit] = await Promise.all([
+    const [students, classes, subjects, committees, schedule, users, audit, grades, locks] = await Promise.all([
       DB.getAll('students'), DB.getAll('classes'), DB.getAll('subjects'),
-      DB.getAll('committees'), DB.getAll('schedule'), DB.getAll('users'), DB.getAll('audit')
+      DB.getAll('committees'), DB.getAll('schedule'), DB.getAll('users'), DB.getAll('audit'),
+      DB.getAll('grades'), DB.getAll('locks')
     ]);
+    state.grades = grades || [];
+    state.locks = locks || [];
     state.students = students || [];
     state.classes = classes || [];
     state.subjects = subjects || [];
@@ -70,7 +73,7 @@ const App = (function () {
   }
 
   async function restoreData(data) {
-    for (const store of ['students', 'classes', 'subjects', 'committees', 'schedule', 'users']) {
+    for (const store of ['students', 'classes', 'subjects', 'committees', 'schedule', 'users', 'grades', 'locks']) {
       await DB.clear(store);
       const rows = data[store] || [];
       if (rows.length) await DB.bulkPut(store, rows);
@@ -150,6 +153,14 @@ const App = (function () {
     </div>
 
     <div class="card">
+      <div class="card-head"><div><h3>الرصد</h3><div class="sub">حالة رصد المواد للترم الأول</div></div>
+        <button class="btn btn-sm btn-primary" data-nav="grades">فتح الرصد</button></div>
+      <div class="card-body">
+        ${gradeCard()}
+      </div>
+    </div>
+
+    <div class="card">
       <div class="card-head"><div><h3>خطوات البدء</h3><div class="sub">من إعداد المدرسة إلى طباعة الكشوف</div></div></div>
       <div class="card-body">
         <div class="row">
@@ -170,6 +181,31 @@ const App = (function () {
         ${recent ? `<ul class="list-plain">${recent}</ul>` : '<div class="muted">لا توجد تعديلات بعد.</div>'}
       </div>
     </div>`;
+  }
+
+  function gradeCard() {
+    if (typeof Grades === 'undefined') return '<div class="muted">وحدة الرصد غير محمّلة.</div>';
+    const act = state.students.filter(s => (s.status || 'مقيد') !== 'محوَّل خارجاً');
+    const subs = state.subjects.filter(s => s.active);
+    if (!act.length || !subs.length || !state.classes.length) {
+      return '<div class="alert alert-info">أدخل التلاميذ والفصول والمواد أولاً، وبعدها يبدأ الرصد.</div>';
+    }
+    const rows = subs.slice(0, 6).map(s => {
+      let total = 0, yw = 0, ex = 0;
+      state.classes.forEach(c => {
+        const list = act.filter(x => x.classId === c.id);
+        if (!list.length) return;
+        total += list.length;
+        list.forEach(st => {
+          const rec = state.grades.find(g => g.id === Grades.recId(st.id, s.id, 1));
+          if (Grades.ywDone(rec)) yw++;
+          if (Grades.examDone(rec, s)) ex++;
+        });
+      });
+      const p = total ? Math.round((yw / total) * 100) : 0;
+      return `<li><span>${U.esc(s.name)}</span><span class="small muted">أعمال السنة ${U.ar(yw)}/${U.ar(total)} · الامتحان ${U.ar(ex)}/${U.ar(total)}</span></li>`;
+    }).join('');
+    return `<ul class="list-plain">${rows}</ul>`;
   }
 
   Screens.dashboard = dashboard;
@@ -199,7 +235,7 @@ const App = (function () {
     const sub = document.getElementById('pageSub');
     if (!sub) return;
     const st = state.settings;
-    sub.textContent = st ? `${st.schoolName} — ${st.academicYear}` : '';
+    sub.textContent = st ? `${st.schoolName} — ${U.ar(st.academicYear)}` : '';
   }
 
   function go(view) {
@@ -214,8 +250,21 @@ const App = (function () {
     const st = state.settings || {};
     const bn = document.getElementById('brandName');
     const by = document.getElementById('brandYear');
-    if (bn) bn.textContent = st.schoolName || 'مدرسة عبد الله المنشاوي';
-    if (by) by.textContent = st.academicYear || '';
+    const tbs = document.getElementById('tbSchool');
+    const name = st.schoolName || 'مدرسة عبد الله المنشاوي';
+    if (bn) {
+      bn.textContent = name;
+      // تصغير الخط تدريجياً حتى يظهر الاسم كامل في سطرين بدون قطع
+      let fs = 13;
+      bn.style.fontSize = fs + 'px';
+      let guard = 0;
+      while (bn.scrollHeight > bn.clientHeight + 1 && fs > 9.5 && guard++ < 20) {
+        fs -= 0.5;
+        bn.style.fontSize = fs + 'px';
+      }
+    }
+    if (tbs) tbs.textContent = name;
+    if (by) by.textContent = U.ar(st.academicYear || '');
     const ls = document.getElementById('loginSchool');
     if (ls) ls.textContent = st.schoolName || 'مدرسة عبد الله المنشاوي الإعدادية';
     document.title = 'كنترول ' + (st.schoolName || 'مدرسة عبد الله المنشاوي');
@@ -223,14 +272,16 @@ const App = (function () {
     const role = document.getElementById('userRole');
     if (chip && state.user) chip.textContent = state.user.displayName || state.user.username;
     if (role && state.user) role.textContent = App.roleLabel(state.user.role);
-    document.querySelectorAll('[data-nav="settings"],[data-nav="users"]').forEach(b => {
-      b.style.display = can(b.dataset.nav === 'settings' ? 'settings' : 'users') ? '' : 'none';
+    document.querySelectorAll('[data-nav="settings"],[data-nav="users"],[data-nav="backup"]').forEach(b => {
+      const perm = b.dataset.nav === 'settings' ? 'settings' : b.dataset.nav === 'users' ? 'users' : 'backup';
+      b.style.display = can(perm) ? '' : 'none';
     });
+
   }
 
   /* ---------------- الدخول ---------------- */
   function show(el) {
-    ['loginScreen', 'setupScreen', 'app'].forEach(id => {
+    ['loginScreen', 'setupScreen', 'setpassScreen', 'app'].forEach(id => {
       document.getElementById(id).hidden = (id !== el);
     });
   }
@@ -266,9 +317,11 @@ const App = (function () {
       const err = document.getElementById('loginError');
       err.hidden = true;
       const users = await DB.getAll('users');
-      const user = users.find(u => u.username === username);
-      if (!user) { err.textContent = 'اسم المستخدم غير موجود'; err.hidden = false; return; }
+      const user = users.find(u => String(u.username).trim() === username);
+      if (!user) { err.textContent = 'رقم الدخول غير موجود'; err.hidden = false; return; }
       if (user.active === false) { err.textContent = 'هذا الحساب موقوف'; err.hidden = false; return; }
+      if (user.mustSetPassword) { App.Auth.openSetPassword(user); return; }
+      if (!pass) { err.textContent = 'اكتب كلمة المرور'; err.hidden = false; return; }
       const { hash } = await U.hashPassword(pass, user.salt);
       if (hash !== user.passHash) { err.textContent = 'كلمة المرور غير صحيحة'; err.hidden = false; return; }
       await afterLogin(user);
@@ -282,9 +335,6 @@ const App = (function () {
       const f = new FormData(form);
       const err = document.getElementById('setupError');
       err.hidden = true;
-      const pass = String(f.get('password'));
-      if (pass !== String(f.get('password2'))) { err.textContent = 'تأكيد كلمة المرور غير مطابق'; err.hidden = false; return; }
-      if (pass.length < 4) { err.textContent = 'كلمة المرور قصيرة (٤ أحرف على الأقل)'; err.hidden = false; return; }
       const settings = {
         schoolName: String(f.get('schoolName')).trim(),
         governorate: String(f.get('governorate')).trim(),
@@ -318,20 +368,22 @@ const App = (function () {
       };
       await DB.setMeta('settings', settings);
       await DB.bulkPut('subjects', defaultSubjects());
-      const { hash, salt } = await U.hashPassword(pass);
       const user = {
         id: U.uid('usr'),
-        username: String(f.get('username')).trim() || 'admin',
-        displayName: String(f.get('displayName')).trim(),
+        username: String(f.get('username')).trim() || '01028138022',
+        displayName: String(f.get('displayName')).trim() || 'مسئول الحاسب',
+        job: 'مسئول الحاسب',
         role: 'admin',
         active: true,
-        passHash: hash, salt,
+        allowedSubjects: [],
+        mustSetPassword: true,
+        otp: null,
         createdAt: new Date().toISOString()
       };
       await DB.put('users', user);
-      await afterLogin(user);
       await log('إعداد البرنامج لأول مرة', 'settings', 'settings', settings.schoolName, '', settings.academicYear);
-      UI.toast('تم إنشاء البرنامج بنجاح', 'ok', 4000);
+      UI.toast('تم إنشاء البرنامج — حدد كلمة السر دلوقتي', 'ok', 4000);
+      App.Auth.openSetPassword(user);
     });
   }
 
@@ -365,6 +417,9 @@ const App = (function () {
     await DB.open();
     bindLogin();
     bindSetup();
+    if (App.bindSetPassword) App.bindSetPassword();
+    const spBack = document.getElementById('spBack');
+    if (spBack) spBack.addEventListener('click', () => { App.Auth.hide(); document.getElementById('loginScreen').hidden = false; });
     const settings = await DB.getMeta('settings', null);
     const users = await DB.getAll('users');
     if (!settings || !users.length) {
@@ -377,13 +432,33 @@ const App = (function () {
       if (user) await afterLogin(user);
       else show('loginScreen');
     }
+    // توحيد الأرقام المعروضة إلى أرقام عربية-هندية في خانات الإدخال (ما عدا الرقم القومي والتليفون والسري)
+    document.addEventListener('change', e => {
+      const el = e.target;
+      if (!el || el.tagName !== 'INPUT') return;
+      if (el.type === 'date' || el.type === 'time' || el.type === 'file' || el.type === 'checkbox') return;
+      if (el.dataset.latin === '1' || el.classList.contains('keep-latin')) return;
+      const im = (el.getAttribute('inputmode') || '');
+      if (im !== 'numeric' && im !== 'decimal') return;
+      const v = U.toLatin(el.value).trim();
+      if (v !== '' && /^-?\d+(\.\d+)?$/.test(v)) el.value = U.ar(v);
+    }, true);
+
     netStatus();
     window.addEventListener('online', netStatus);
     window.addEventListener('offline', netStatus);
 
     document.getElementById('nav').addEventListener('click', e => {
       const b = e.target.closest('[data-nav]');
-      if (b) go(b.dataset.nav);
+      if (b) { document.getElementById('app').classList.remove('side-open'); go(b.dataset.nav); }
+    });
+    const tbMenu = document.getElementById('tbMenu');
+    if (tbMenu) tbMenu.addEventListener('click', () => document.getElementById('app').classList.toggle('side-open'));
+    document.addEventListener('click', e => {
+      const app = document.getElementById('app');
+      if (!app.classList.contains('side-open')) return;
+      if (e.target.closest('#sidebar') || e.target.closest('#tbMenu')) return;
+      app.classList.remove('side-open');
     });
     document.addEventListener('click', e => {
       const nav = e.target.closest('[data-nav]');
@@ -392,7 +467,7 @@ const App = (function () {
       if (!el) return;
       const action = el.dataset.action;
       if (action === 'logout') { logout(); return; }
-      const editActions = ['student-add', 'student-edit', 'student-transfer', 'students-import', 'students-sort', 'subject-add', 'subject-edit', 'subject-toggle', 'subject-up', 'subject-down', 'class-add', 'class-edit', 'class-del', 'grade-del', 'committee-add', 'committee-edit', 'committee-del', 'seating-auto-seats', 'seating-auto-committees', 'seating-apply-ranges', 'schedule-add', 'schedule-edit', 'schedule-del', 'backup-import', 'snapshot-restore', 'snapshot-del'];
+      const editActions = ['grades-import', 'grade-export', 'student-add', 'student-edit', 'student-transfer', 'students-import', 'students-sort', 'subject-add', 'subject-edit', 'subject-toggle', 'subject-up', 'subject-down', 'class-add', 'class-edit', 'class-del', 'grade-del', 'committee-add', 'committee-edit', 'committee-del', 'seating-auto-seats', 'seating-auto-committees', 'seating-apply-ranges', 'schedule-add', 'schedule-edit', 'schedule-del', 'backup-import', 'snapshot-restore', 'snapshot-del'];
       if (editActions.includes(action) && !can('edit')) { UI.toast('غير مسموح لك بتعديل البيانات', 'bad'); return; }
       const fn = Actions[action];
       if (fn) { try { fn(el, e); } catch (err) { console.error(err); UI.toast('حدث خطأ: ' + err.message, 'bad'); } }
@@ -415,7 +490,7 @@ const App = (function () {
   }
 
   const api = {
-    state, can, reload, render, go, applyBrand, snapshot, log, restoreData, boot, logout,
+    state, can, reload, render, go, applyBrand, snapshot, log, restoreData, boot, logout, afterLogin,
     roleLabel: v => v, ROLE_LABELS: {}
   };
   return api;
