@@ -10,7 +10,7 @@ window.Sync = (function () {
   const PULL_KEY = 'mc_sync_lastpull';
   const EMAIL_DOMAIN = '@menshawy.local';
 
-  let cfg = null, session = null, busy = false, timer = null, pulling = false;
+  let cfg = null, session = null, busy = false, timer = null, applyingRemote = false;
   const state = { configured: false, signedIn: false, online: navigator.onLine, pending: 0, lastSync: null, error: '', running: false };
 
   function loadJSON(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
@@ -44,7 +44,7 @@ window.Sync = (function () {
 
   /* ---------------- الطابور ---------------- */
   async function enqueue(table, op, rows) {
-    if (pulling) return;
+    if (applyingRemote) return;
     if (!TABLES.includes(table) || !rows || !rows.length) return;
     try {
       const existing = await DB.getAll('outbox');
@@ -318,8 +318,7 @@ window.Sync = (function () {
   async function pull() {
     await ensureToken();
     let changed = 0;
-    pulling = true;
-    try {
+    {
       for (const table of TABLES) {
         const since = lastPull(table);
         let rows = [];
@@ -337,7 +336,8 @@ window.Sync = (function () {
           const localTs = (localSettings && localSettings.updatedAt) || '';
           if (!localTs || new Date(remote.updated_at) > new Date(localTs)) {
             const obj = fromServer('settings', remote);
-            await DB.setMeta('settings', obj);
+            applyingRemote = true;
+            try { await DB.setMeta('settings', obj); } finally { applyingRemote = false; }
             changed++;
           }
         } else {
@@ -350,7 +350,8 @@ window.Sync = (function () {
             const cur = localMap[r.id];
             const curTs = (cur && cur.updatedAt) || '';
             if (!curTs || new Date(r.updated_at) > new Date(curTs)) {
-              await DB.put(table, obj);
+              applyingRemote = true;
+              try { await DB.put(table, obj); } finally { applyingRemote = false; }
               changed++;
             }
           }
@@ -358,8 +359,6 @@ window.Sync = (function () {
         setLastPull(table, maxTs);
         } catch (err) { console.warn('pull ' + table, err); }
       }
-    } finally {
-      pulling = false;
     }
     return changed;
   }
