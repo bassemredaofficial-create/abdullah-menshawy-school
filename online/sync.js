@@ -108,16 +108,37 @@ window.Sync = (function () {
 
   async function signIn(username, password) {
     if (!state.configured) throw new Error('إعدادات السيرفر غير مكتملة');
-    const data = await api('/auth/v1/token?grant_type=password', {
-      method: 'POST', noAuth: true,
-      body: JSON.stringify({ email: emailFor(username), password: String(password || '') })
-    });
+    const email = emailFor(username);
+    let data = null;
+    try {
+      data = await api('/auth/v1/token?grant_type=password', {
+        method: 'POST', noAuth: true,
+        body: JSON.stringify({ email, password: String(password || '') })
+      });
+    } catch (e) {
+      // الحساب مش موجود على السيرفر: نعمل حساب جديد بنفس رقم الدخول وكلمة المرور
+      const msg = String(e.message || '');
+      if (/invalid|credentials|not found|does not exist/i.test(msg)) {
+        let up = null;
+        try {
+          up = await api('/auth/v1/signup', { method: 'POST', noAuth: true, body: JSON.stringify({ email, password: String(password || '') }) });
+        } catch (e2) {
+          throw new Error('تعذر إنشاء حساب على السيرفر: ' + e2.message);
+        }
+        if (!up || !up.access_token) {
+          throw new Error('الحساب اتعمل لكن محتاج تأكيد الإيميل. من لوحة Supabase: Authentication ← Sign In / Providers ← Email ← اقفل «Confirm email»، أو اعمل المستخدم من Users ← Add user مع Auto Confirm.');
+        }
+        data = up;
+      } else {
+        throw e;
+      }
+    }
     session = {
       access_token: data.access_token,
       refresh_token: data.refresh_token,
       expires_at: Date.now() + ((data.expires_in || 3600) * 1000),
       user_id: data.user && data.user.id,
-      email: (data.user && data.user.email) || emailFor(username)
+      email: (data.user && data.user.email) || email
     };
     saveJSON(SESSION_KEY, session);
     state.signedIn = true;
