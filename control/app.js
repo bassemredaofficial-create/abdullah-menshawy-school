@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٨';
+const APP_VERSION = '٢٠٢٦.١٢.١٩';
 
 const App = (function () {
   const PERMS = {
@@ -705,7 +705,7 @@ const App = (function () {
         reloading = true;
         location.reload();
       });
-      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
+      navigator.serviceWorker.register('./sw.js?v=' + encodeURIComponent(APP_VERSION), { updateViaCache: 'none' }).then(reg => {
         const check = () => reg.update().catch(() => {});
         check();
         setTimeout(check, 3000);
