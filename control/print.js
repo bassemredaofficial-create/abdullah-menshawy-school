@@ -44,7 +44,7 @@ const Print = (function () {
           <td>${U.ar(start + i)}</td>
           <td class="name">${U.esc(s.name)}</td>
           <td>${s.seatNumber ? U.ar(s.seatNumber) : ''}</td>
-          <td>${U.esc(U.relLabel(s.religion, s.gender))}</td>
+          <td>${U.esc(s.religion || '')}</td>
           <td>${U.esc(s.enrollmentStatus || '')}</td>
           <td>${s.inclusion ? '✓' : ''}</td>
           <td></td>
@@ -126,7 +126,7 @@ const Print = (function () {
     const half = Math.ceil(students.length / 2);
     const col = (arr, start) => `<table class="p-tbl">
       <thead><tr><th style="width:8%">م</th><th>اسم التلميذ</th><th style="width:14%">رقم الجلوس</th><th style="width:10%">النوع</th><th style="width:12%">الديانة</th></tr></thead>
-      <tbody>${arr.map((s, i) => `<tr><td>${U.ar(start + i)}</td><td class="name">${U.esc(s.name)}</td><td>${s.seatNumber ? U.ar(s.seatNumber) : ''}</td><td>${U.esc(s.gender || '')}</td><td>${U.esc(U.relLabel(s.religion, s.gender))}</td></tr>`).join('')}</tbody></table>`;
+      <tbody>${arr.map((s, i) => `<tr><td>${U.ar(start + i)}</td><td class="name">${U.esc(s.name)}</td><td>${s.seatNumber ? U.ar(s.seatNumber) : ''}</td><td>${U.esc(s.gender || '')}</td><td>${U.esc(s.religion || '')}</td></tr>`).join('')}</tbody></table>`;
     return `<div class="page">
       ${head('كشف تلاميذ الفصل ' + cls.name, `عدد التلاميذ: ${U.ar(students.length)}`)}
       <div class="p-cols"><div>${col(students.slice(0, half), 1)}</div><div>${col(students.slice(half), half + 1)}</div></div>
@@ -134,257 +134,37 @@ const Print = (function () {
     </div>`;
   }
 
-  /* ================= توزيع المحتوى على صفحات A4 =================
-     كل صفحة مقاسها A4 بالظبط، فلو الجدول أطول من الصفحة لازم يتقسم:
-     رأس المدرسة واسم الجدول يتكرروا في كل صفحة، صف العناوين يتكرر،
-     ومفيش صف بيتقطع نصّه بين صفحتين.
-  */
-  function pageBox(p) {
-    const cs = getComputedStyle(p);
-    return {
-      w: p.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0),
-      h: p.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0)
-    };
-  }
-  function outerH(el) {
-    const cs = getComputedStyle(el);
-    return el.offsetHeight + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0);
-  }
-  function sumH(list) { return list.reduce((a, k) => a + outerH(k), 0); }
-  function rowH(r) { return r.getBoundingClientRect().height || r.offsetHeight; }
-  function overflows(p) {
-    const b = pageBox(p);
-    return sumH([...p.children]) > b.h + 0.5;
-  }
-  function topBlock(p, el) { let n = el; while (n && n.parentElement !== p) n = n.parentElement; return n; }
-  function markCont(c) {
-    const t = c.querySelector('.p-title');
-    if (t) t.textContent = t.textContent.trim() + ' — تابع';
-  }
-  function stripAfter(c, idx) {
-    const kids = [...c.children];
-    for (let i = kids.length - 1; i > idx; i--) kids[i].remove();
-  }
-
-  /** لو الجدول أعرض من الصفحة: نجرّب الورقة العرضية ثم تصغير الخط */
-  function fitWidth(p) {
-    if (p.scrollWidth <= p.clientWidth + 1) return;
-    p.classList.add('landscape');
-    if (p.scrollWidth <= p.clientWidth + 1) return;
-    p.classList.add('tight');
-  }
-
-  function splitTable(p, table) {
-    const b = pageBox(p);
-    const block = topBlock(p, table);
-    if (!block) return;
-    const kids = [...p.children];
-    const idx = kids.indexOf(block);
-    const topH = sumH(kids.slice(0, idx));
-    const botH = sumH(kids.slice(idx + 1));
-    const thead = table.querySelector('thead');
-    const headH = thead ? thead.offsetHeight : 0;
-    const tfoot = table.querySelector('tfoot');
-    const footH = tfoot ? tfoot.offsetHeight : 0;
-    const tbody = table.querySelector('tbody');
-    if (!tbody) return;
-    const rows = [...tbody.rows];
-    if (rows.length < 2) return;
-    const avail = b.h - topH - headH;
-    if (avail <= 0) return;
-    const heights = rows.map(rowH);
-    const n = rows.length;
-    const limitLast = avail - botH - footH;
-    const chunks = [];
-    let i = 0, guard = 0;
-    while (i < n && guard++ < 500) {
-      let restH = 0;
-      for (let k = i; k < n; k++) restH += heights[k];
-      const limit = restH <= limitLast ? limitLast : avail;
-      const cur = [];
-      let hh = 0;
-      while (i < n) {
-        if (cur.length && hh + heights[i] > limit) break;
-        cur.push(rows[i]); hh += heights[i]; i++;
-      }
-      chunks.push(cur);
-    }
-    if (!chunks || chunks.length < 2) return;
-    const out = chunks.map((chunk, i) => {
-      const c = p.cloneNode(true);
-      if (i > 0) markCont(c);
-      const cTable = c.querySelector('table');
-      const cBody = cTable.querySelector('tbody');
-      cBody.replaceChildren(...chunk.map(r => r.cloneNode(true)));
-      if (i < chunks.length - 1) {
-        const tf = cTable.querySelector('tfoot');
-        if (tf) tf.remove();
-        stripAfter(c, idx);
-      }
-      return c;
-    });
-    p.replaceWith(...out);
-  }
-
-  function splitCols(p, cols) {
-    const b = pageBox(p);
-    const block = topBlock(p, cols);
-    if (!block) return;
-    const kids = [...p.children];
-    const idx = kids.indexOf(block);
-    const topH = sumH(kids.slice(0, idx));
-    const botH = sumH(kids.slice(idx + 1));
-    const ts = cols.querySelectorAll('table');
-    const tA = ts[0], tB = ts[1];
-    if (!tA || !tB) return;
-    const thead = tA.querySelector('thead');
-    const headH = thead ? thead.offsetHeight : 0;
-    const bA = tA.querySelector('tbody'), bB = tB.querySelector('tbody');
-    if (!bA || !bB) return;
-    const rows = [...bA.rows, ...bB.rows];
-    if (rows.length < 3) return;
-    const rh = Math.max.apply(null, rows.slice(0, 8).map(rowH)) || 18;
-    const avail = b.h - topH - headH;
-    if (avail <= 0) return;
-    const perCol = Math.max(1, Math.floor((avail - botH) / rh));
-    const perPage = perCol * 2;
-    if (rows.length <= perPage) return;
-    const out = [];
-    for (let i = 0; i < rows.length; i += perPage) {
-      const chunk = rows.slice(i, i + perPage);
-      const half = chunk.length <= perPage ? Math.ceil(chunk.length / 2) : perCol;
-      const a = chunk.slice(0, half), bb = chunk.slice(half);
-      const c = p.cloneNode(true);
-      if (i > 0) markCont(c);
-      const cCols = c.querySelector('.p-cols');
-      const cs = cCols.querySelectorAll('table');
-      cs[0].querySelector('tbody').replaceChildren(...a.map(r => r.cloneNode(true)));
-      cs[1].querySelector('tbody').replaceChildren(...bb.map(r => r.cloneNode(true)));
-      let n = i + 1;
-      cCols.querySelectorAll('tbody tr').forEach(tr => {
-        const td = tr.cells[0];
-        if (td) td.textContent = U.ar(n++);
-      });
-      if (i + perPage < rows.length) stripAfter(c, idx);
-      out.push(c);
-    }
-    p.replaceWith(...out);
-  }
-
-  function splitGrid(p, grid) {
-    const b = pageBox(p);
-    const block = topBlock(p, grid);
-    if (!block) return;
-    const kids = [...p.children];
-    const idx = kids.indexOf(block);
-    const topH = sumH(kids.slice(0, idx));
-    const botH = sumH(kids.slice(idx + 1));
-    const cs = getComputedStyle(grid);
-    const colCount = (cs.gridTemplateColumns || '').split(/\s+/).filter(Boolean).length || 1;
-    const gap = parseFloat(cs.rowGap) || 0;
-    const cards = [...grid.children];
-    if (cards.length <= colCount) return;
-    const cardH = Math.max.apply(null, cards.slice(0, colCount * 2).map(c => c.offsetHeight)) || 60;
-    const avail = b.h - topH - botH;
-    const rowsFit = Math.max(1, Math.floor((avail + gap) / (cardH + gap)));
-    const perPage = rowsFit * colCount;
-    if (perPage >= cards.length) return;
-    const out = [];
-    for (let i = 0; i < cards.length; i += perPage) {
-      const chunk = cards.slice(i, i + perPage);
-      const c = p.cloneNode(true);
-      if (i > 0) markCont(c);
-      c.querySelector('.card-grid').replaceChildren(...chunk.map(k => k.cloneNode(true)));
-      if (i + perPage < cards.length) stripAfter(c, idx);
-      out.push(c);
-    }
-    p.replaceWith(...out);
-  }
-
-  /* تجميع/توزيع كروت نفس النوع على صفحات A4 بالكامل */
-  function gridKey(p) {
-    const g = p.querySelector('.card-grid');
-    if (!g) return null;
-    const t = p.querySelector('.p-title');
-    return (g.className || '') + '|' + ((t && t.textContent) || '').replace(/ — تابع$/, '').trim();
-  }
-
-  function mergeGrid(group) {
-    const first = group[0];
-    const b = pageBox(first);
-    const kids = [...first.children];
-    const idx = kids.indexOf(topBlock(first, first.querySelector('.card-grid')));
-    if (idx < 0) return;
-    const topH = sumH(kids.slice(0, idx));
-    const botH = sumH(kids.slice(idx + 1));
-    const grid = first.querySelector('.card-grid');
-    const cs = getComputedStyle(grid);
-    const colCount = (cs.gridTemplateColumns || '').split(/\s+/).filter(Boolean).length || 1;
-    const gap = parseFloat(cs.rowGap) || 0;
-    const cards = [];
-    group.forEach(p => p.querySelectorAll('.card-grid > *').forEach(c => cards.push(c)));
-    if (!cards.length) return;
-    const cardH = Math.max.apply(null, cards.map(c => c.offsetHeight)) || 60;
-    const avail = b.h - topH - botH;
-    const rowsFit = Math.max(1, Math.floor((avail + gap) / (cardH + gap)));
-    const perPage = Math.max(1, rowsFit * colCount);
-    const out = [];
-    for (let i = 0; i < cards.length; i += perPage) {
-      const chunk = cards.slice(i, i + perPage);
-      const c = first.cloneNode(true);
-      if (i > 0) markCont(c);
-      c.querySelector('.card-grid').replaceChildren(...chunk.map(k => k.cloneNode(true)));
-      out.push(c);
-    }
-    if (out.length === group.length) return;
-    group[0].replaceWith(...out);
-    group.slice(1).forEach(p => p.remove());
-  }
-
-  function reflowGrids(root) {
-    const pages = [...root.querySelectorAll('.page')];
-    let group = [], key = null;
-    const flush = () => {
-      if (group.length) mergeGrid(group);
-      group = [];
-    };
-    pages.forEach(p => {
-      const k = gridKey(p);
-      if (k && k === key) { group.push(p); return; }
-      flush();
-      key = k;
-      if (k) group.push(p);
-    });
-    flush();
-  }
-
-  function paginate(p) {
-    if (!overflows(p)) return;
-    const grid = p.querySelector('.card-grid');
-    const cols = p.querySelector('.p-cols');
-    const tables = [...p.querySelectorAll('table')];
-    if (grid) return splitGrid(p, grid);
-    if (cols && cols.querySelectorAll('table').length === 2) return splitCols(p, cols);
-    if (tables.length === 1) return splitTable(p, tables[0]);
-  }
-
-  function updateCount(root) {
-    const badge = root.querySelector('.print-bar .badge');
-    if (!badge) return;
-    const n = root.querySelectorAll('.page').length;
-    badge.textContent = 'معاينة قبل الطباعة — A4 · ' + U.ar(n) + ' صفحة';
-  }
-
-  function layout(root) {
-    if (!root) return;
-    [...root.querySelectorAll('.page')].forEach(fitWidth);
-    reflowGrids(root);
-    for (let pass = 0; pass < 3; pass++) {
-      const bad = [...root.querySelectorAll('.page')].filter(overflows);
-      if (!bad.length) break;
-      bad.forEach(paginate);
-    }
-    updateCount(root);
+  /* كشف طلاب الدمج: الصف/الفصل/الاسم/رقم الجلوس/النوع/نوع الإعاقة/ولي الأمر والتليفون */
+  function inclusionPages(list, classOf) {
+    const rows = list.map((s, i) => {
+      const c = classOf ? classOf(s) : null;
+      return `<tr>
+        <td>${U.ar(i + 1)}</td>
+        <td>${U.esc(c ? c.grade : '')}</td>
+        <td>${U.esc(c ? c.name : '')}</td>
+        <td class="name">${U.esc(s.name || '')}</td>
+        <td>${s.seatNumber ? U.ar(s.seatNumber) : '—'}</td>
+        <td>${U.esc(s.gender || '')}</td>
+        <td>${U.esc(s.inclusionType || '—')}</td>
+        <td>${U.esc(s.inclusionDegree || '—')}</td>
+        <td>${U.esc(s.guardianName || '—')}</td>
+        <td>${U.esc(s.guardianPhone || '—')}</td>
+      </tr>`;
+    }).join('');
+    return `<div class="page">
+      ${head('كشف طلاب الدمج', `العدد: ${U.ar(list.length)} تلميذاً`)}
+      <table class="p-tbl">
+        <thead><tr>
+          <th style="width:5%">م</th><th style="width:13%">الصف</th><th style="width:8%">الفصل</th>
+          <th>اسم التلميذ</th><th style="width:8%">رقم الجلوس</th><th style="width:7%">النوع</th>
+          <th style="width:12%">نوع الإعاقة</th><th style="width:8%">الدرجة</th>
+          <th style="width:13%">ولي الأمر</th><th style="width:12%">التليفون</th>
+        </tr></thead>
+        <tbody>${rows || '<tr><td colspan="10" style="text-align:center;padding:16px">لا يوجد تلاميذ دمج</td></tr>'}</tbody>
+      </table>
+      <div class="alert alert-info" style="margin-top:6mm;font-size:9pt">يفضَّل توزيع طلاب الدمج على لجان الدور الأرضي.</div>
+      ${sign()}
+    </div>`;
   }
 
   function open(html) {
@@ -396,10 +176,6 @@ const Print = (function () {
     </div>` + html;
     root.classList.add('on');
     root.scrollTop = 0;
-    layout(root);
-    if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(() => layout(root)).catch(() => {});
-    }
   }
 
   function close() {
@@ -408,7 +184,7 @@ const Print = (function () {
     root.innerHTML = '';
   }
 
-  return { open, close, layout, head, sign, attendancePages, seatCardPages, examCardPages, classListPage, studentsOfCommittee };
+  return { open, close, head, sign, attendancePages, seatCardPages, examCardPages, classListPage, inclusionPages, studentsOfCommittee };
 })();
 
 (function () {
@@ -423,7 +199,7 @@ const Print = (function () {
 
     <div class="stats">
       ${UI.stat('لجان جاهزة للطباعة', U.ar(committees.length), committees.length ? 'كشف مناداة لكل لجنة' : 'لا توجد لجان', committees.length ? 'ok' : 'warn')}
-      ${UI.stat('كروت أرقام الجلوس', U.ar(seated.length), 'الكروت بتتوزّع على صفحات A4')}
+      ${UI.stat('كروت أرقام الجلوس', U.ar(seated.length), '٦ كروت في الصفحة')}
       ${UI.stat('كروت الجلوس والجدول', U.ar(seated.length), App.state.schedule.length ? 'الجدول مُدخل' : 'أدخل الجدول الامتحاني', App.state.schedule.length ? 'ok' : 'warn')}
       ${UI.stat('كشوف الفصول', U.ar(classes.length), 'كشف تلاميذ لكل فصل')}
     </div>
@@ -442,7 +218,7 @@ const Print = (function () {
     </div>
 
     <div class="card">
-      <div class="card-head"><div><h3>كروت أرقام الجلوس</h3><div class="sub">الكروت بحجمها الكامل، وتتوزّع على صفحات A4</div></div></div>
+      <div class="card-head"><div><h3>كروت أرقام الجلوس</h3><div class="sub">٦ كروت في الصفحة الواحدة</div></div></div>
       <div class="card-body">
         <div class="row">
           <select class="inline" id="prSeatScope">
@@ -455,7 +231,7 @@ const Print = (function () {
     </div>
 
     <div class="card">
-      <div class="card-head"><div><h3>كارت الجلوس والجدول</h3><div class="sub">كارت لكل تلميذ بالجدول الامتحاني، على صفحات A4</div></div></div>
+      <div class="card-head"><div><h3>كارت الجلوس والجدول</h3><div class="sub">٤ كروت في الصفحة، ويظهر فيها الجدول الامتحاني</div></div></div>
       <div class="card-body">
         <div class="row">
           <select class="inline" id="prExamScope">

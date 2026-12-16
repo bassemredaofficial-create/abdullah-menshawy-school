@@ -41,6 +41,7 @@ window.Actions = window.Actions || {};
 
     const missingSeat = students.filter(s => s.seatNumber == null || s.seatNumber === '').length;
     const missingCommittee = students.filter(s => !s.committeeId).length;
+    const incCount = App.state.students.filter(x => x.inclusion && (x.status || 'مقيد') !== 'محوَّل خارجاً').length;
 
     return `
     <div class="stats">
@@ -79,6 +80,7 @@ window.Actions = window.Actions || {};
     ${(missingSeat || missingCommittee) ? `<div class="card"><div class="card-head"><h3>نواقص التوزيع</h3></div><div class="card-body">
       ${missingSeat ? `<div class="alert alert-warn">${U.ar(missingSeat)} تلميذاً بدون رقم جلوس. <button class="btn btn-sm" data-action="seating-auto-seats">توزيع تلقائي</button></div>` : ''}
       ${missingCommittee ? `<div class="alert alert-warn">${U.ar(missingCommittee)} تلميذاً بدون لجنة. <button class="btn btn-sm" data-action="seating-auto-committees">توزيع اللجان</button></div>` : ''}
+      ${incCount ? `<div class="alert alert-info">${U.ar(incCount)} تلميذاً من طلاب الدمج. يُفضَّل وضعهم في لجان الدور الأرضي (معلَّمون بشارة «دمج» في الجدول).</div>` : ''}
     </div></div>` : ''}
 
     <div class="card">
@@ -106,7 +108,7 @@ window.Actions = window.Actions || {};
       const cls = App.state.classes.find(c => c.id === s.classId);
       return `<tr>
         <td class="num">${U.ar(i + 1)}</td>
-        <td>${U.esc(s.name)}</td>
+        <td>${U.esc(s.name)}${s.inclusion ? ' ' + '<span style="font-size:9px;color:#7a1f2b;border:1px solid #7a1f2b;border-radius:3px;padding:0 3px;margin-inline-start:4px;white-space:nowrap">دمج</span>' : ''}</td>
         <td>${U.esc(cls ? cls.name : '—')}</td>
         <td class="num">${s.seatNumber ? U.ar(s.seatNumber) : UI.badge('بدون', 'warn')}</td>
         <td>${c ? U.ar(c.number) : '—'}</td>
