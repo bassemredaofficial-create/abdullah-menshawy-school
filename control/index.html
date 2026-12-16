@@ -29,6 +29,10 @@
       </label>
       <div class="small muted" style="margin:-6px 0 10px">أول دخول؟ اكتب رقم الدخول وسيب كلمة المرور فاضية، ولو معاك كود لمرة واحدة اكتبه في الشاشة اللي بعدها.</div>
       <div id="loginError" class="form-error" hidden></div>
+      <label class="row" style="gap:8px;align-items:center;margin:0 0 10px">
+        <input type="checkbox" id="loginRemember" checked>
+        <span class="small">البقاء متصلاً على هذا الجهاز (مش هيسألك كلمة المرور كل مرة)</span>
+      </label>
       <button class="btn btn-primary btn-block" type="submit">دخول</button>
     </form>
     <div class="auth-foot" id="loginFoot">البيانات محفوظة على هذا الجهاز فقط — يعمل بدون إنترنت</div>
@@ -137,7 +141,7 @@
     <div class="side-foot">
       <span id="offlineBadge" class="badge badge-ok">يعمل بدون إنترنت</span>
       <span id="syncChip" class="sync-chip off" hidden></span>
-      <span class="ver" id="appVersion">الإصدار ٢٠٢٦.١٢.١٧</span>
+      <span class="ver" id="appVersion">الإصدار ٢٠٢٦.١٢.١٨</span>
       <button class="btn btn-sm btn-gold" id="forceUpdate" type="button" style="margin-top:4px">تحديث البرنامج</button>
       <div class="copy" id="copyright"></div>
     </div>
@@ -185,5 +189,6 @@
 <script src="./gradeimport.js"></script>
 <script src="./system.js"></script>
 <script src="./users.js"></script>
+<script src="./committee.js"></script>
 </body>
 </html>

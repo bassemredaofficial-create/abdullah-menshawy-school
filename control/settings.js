@@ -41,6 +41,8 @@ window.Actions = window.Actions || {};
     </div>
 
 
+    ${window.Committee ? Committee.card() : ''}
+
     <div class="card">
       <div class="card-head"><div><h3>المزامنة مع السيرفر</h3><div class="sub">اتصال بقاعدة بيانات Supabase — البرنامج يفضل شغال أوفلاين والتغييرات تتزامن لما النت يرجع</div></div></div>
       <div class="card-body">
