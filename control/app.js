@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.٢٣';
+const APP_VERSION = '٢٠٢٦.١٢.٢٤';
 
 const App = (function () {
   const PERMS = {
