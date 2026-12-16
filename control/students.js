@@ -7,7 +7,7 @@ window.Actions = window.Actions || {};
   const STATUSES = ['مستجد', 'منقول', 'معيد', 'منازل'];
   const STUDENT_STATUS = ['مقيد', 'محوَّل خارجاً', 'موقوف'];
 
-  App.studentFilters = { q: '', grade: '', classId: '', status: '', religion: '', inclusion: '' };
+  App.studentFilters = { q: '', grade: '', classId: '', status: '', religion: '', inclusion: '', enroll: '' };
 
   function classOf(s) { return App.state.classes.find(c => c.id === s.classId); }
   function committeeOf(s) { return App.state.committees.find(c => c.id === s.committeeId); }
@@ -27,6 +27,8 @@ window.Actions = window.Actions || {};
       else list = list.filter(s => (s.religion || '') === f.religion);
     }
     if (f.inclusion === 'only') list = list.filter(s => !!s.inclusion);
+    if (f.inclusion === 'no') list = list.filter(s => !s.inclusion);
+    if (f.enroll) list = list.filter(s => U.enrollNorm(s.enrollmentStatus) === f.enroll);
     if (f.q) {
       const q = f.q.trim();
       list = list.filter(s => (s.name || '').includes(q) || String(s.nationalId || '').includes(U.toLatin(q)) || String(s.seatNumber || '') === U.toLatin(q));
@@ -102,9 +104,17 @@ window.Actions = window.Actions || {};
           <select class="inline" id="stReligion">
             ${UI.options(['مسلم', 'مسيحي', 'بدون'], App.studentFilters.religion, 'كل الديانات')}
           </select>
+          <select class="inline" id="stEnroll">
+            <option value=""${App.studentFilters.enroll === '' ? ' selected' : ''}>كل حالات القيد</option>
+            <option value="مستجد"${App.studentFilters.enroll === 'مستجد' ? ' selected' : ''}>مستجد</option>
+            <option value="معيد"${App.studentFilters.enroll === 'معيد' ? ' selected' : ''}>معيد</option>
+            <option value="منقول"${App.studentFilters.enroll === 'منقول' ? ' selected' : ''}>منقول</option>
+            <option value="منازل"${App.studentFilters.enroll === 'منازل' ? ' selected' : ''}>منازل</option>
+          </select>
           <select class="inline" id="stInclusion">
-            <option value=""${App.studentFilters.inclusion === '' ? ' selected' : ''}>كل التلاميذ</option>
-            <option value="only"${App.studentFilters.inclusion === 'only' ? ' selected' : ''}>طلاب الدمج فقط</option>
+            <option value=""${App.studentFilters.inclusion === '' ? ' selected' : ''}>الكل (دمج وغير دمج)</option>
+            <option value="only"${App.studentFilters.inclusion === 'only' ? ' selected' : ''}>دمج فقط</option>
+            <option value="no"${App.studentFilters.inclusion === 'no' ? ' selected' : ''}>غير دمج فقط</option>
           </select>
           <span class="spacer"></span>
           <span class="pill-count">الترتيب: بنين أولاً ثم بنات أبجدياً</span>
@@ -136,6 +146,8 @@ window.Actions = window.Actions || {};
     if (rel) rel.addEventListener('change', e => { App.studentFilters.religion = e.target.value; redraw(); });
     const inc = document.getElementById('stInclusion');
     if (inc) inc.addEventListener('change', e => { App.studentFilters.inclusion = e.target.value; redraw(); });
+    const enr = document.getElementById('stEnroll');
+    if (enr) enr.addEventListener('change', e => { App.studentFilters.enroll = e.target.value; redraw(); });
 
     // تعديل سريع لحالة القيد من الجدول
     document.querySelectorAll('[data-enroll-for]').forEach(sel => {
