@@ -3,6 +3,19 @@ const U = (function () {
   const AR = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
 
   /** يحوّل الأرقام في نص إلى أرقام عربية-هندية */
+  /* توحيد حالة القيد: «مُعيد» أو «معيدين» تُقارن كـ«معيد» من غير تغيير المخزّن */
+  const ENROLL_VALUES = ['مستجد', 'منقول', 'معيد', 'منازل'];
+  function enrollNorm(v) {
+    const s = String(v == null ? '' : v).replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+      .replace(/[\u064B-\u0652\u0640]/g, '').replace(/\s+/g, '').trim();
+    if (!s) return '';
+    if (s.includes('مستجد') || s.includes('جديد')) return 'مستجد';
+    if (s.includes('منقول') || s.includes('ناجح')) return 'منقول';
+    if (s.includes('معيد')) return 'معيد';
+    if (s.includes('منازل')) return 'منازل';
+    return '';
+  }
+
   function ar(v) {
     if (v === null || v === undefined || v === '') return '';
     return String(v).replace(/[0-9]/g, d => AR[+d]);
@@ -428,18 +441,9 @@ const U = (function () {
     return null;
   }
 
-  /** صيغة عرض الديانة حسب النوع: «مسلمة/مسيحية» للطالبات — القيمة المخزنة تفضل زي ما هي */
-  function relLabel(v, gender) {
-    const val = String(v == null ? '' : v).trim();
-    const fem = /أنثى|انثى|^بنت$|female/i.test(String(gender == null ? '' : gender));
-    if (val === 'مسلم') return fem ? 'مسلمة' : 'مسلم';
-    if (val === 'مسيحي') return fem ? 'مسيحية' : 'مسيحي';
-    return val;
-  }
-
   return {
     ar, toLatin, num, esc, uid, todayISO, parseISO, fmtDate, fmtDateShort, fmtDateTime,
-    ageAt, parseNID, compareNames, compareStudents, collator, pct, pctAr, download,
-    readFileText, readFileBuffer, sha256Hex, hashPassword, debounce, plural, parseAnyDate, GOVS, arabizeInputs, enhanceDates, arDigits, relLabel
+    ageAt, parseNID, compareNames, compareStudents, collator, pct, pctAr, download, enrollNorm, ENROLL_VALUES,
+    readFileText, readFileBuffer, sha256Hex, hashPassword, debounce, plural, parseAnyDate, GOVS, arabizeInputs, enhanceDates, arDigits
   };
 })();

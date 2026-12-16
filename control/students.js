@@ -53,7 +53,7 @@ window.Actions = window.Actions || {};
         <td>${U.esc(cls ? cls.name : '—')}</td>
         ${incMode ? `<td>${U.esc(s.inclusionType || '—')}</td><td>${U.esc(s.inclusionDegree || '—')}</td>` : ''}
         <td><select class="inline mini" data-religion-for="${s.id}" title="تعديل الديانة">${UI.options(RELIGIONS, s.religion || '', '—')}</select></td>
-        <td>${U.esc(s.enrollmentStatus || '—')}</td>
+        <td><select class="inline mini" data-enroll-for="${s.id}" title="تعديل حالة القيد">${UI.options(STATUSES, U.enrollNorm(s.enrollmentStatus), '—')}</select></td>
         <td class="num">${s.seatNumber ? U.ar(s.seatNumber) : '—'}</td>
         <td class="num">${com ? U.ar(com.number) : '—'}</td>
         <td>${archived ? UI.badge(s.status, 'mute') : UI.badge('مقيد', 'ok')}</td>
@@ -136,6 +136,23 @@ window.Actions = window.Actions || {};
     if (rel) rel.addEventListener('change', e => { App.studentFilters.religion = e.target.value; redraw(); });
     const inc = document.getElementById('stInclusion');
     if (inc) inc.addEventListener('change', e => { App.studentFilters.inclusion = e.target.value; redraw(); });
+
+    // تعديل سريع لحالة القيد من الجدول
+    document.querySelectorAll('[data-enroll-for]').forEach(sel => {
+      sel.addEventListener('change', async e => {
+        if (!App.can('edit')) { UI.toast('غير مسموح لك بتعديل البيانات', 'bad'); App.render(); return; }
+        const obj = App.state.students.find(x => x.id === e.target.dataset.enrollFor);
+        if (!obj) return;
+        const before = obj.enrollmentStatus || '';
+        const after = e.target.value;
+        if (U.enrollNorm(before) === after) { App.render(); return; }
+        await DB.put('students', Object.assign({}, obj, { enrollmentStatus: after, updatedAt: new Date().toISOString() }));
+        await App.reload();
+        App.log('تعديل حالة قيد تلميذ', 'students', obj.id, obj.name, before, after);
+        UI.toast('تم حفظ حالة القيد: ' + after, 'ok', 2200);
+        App.render();
+      });
+    });
 
     // تعديل سريع للديانة من الجدول
     document.querySelectorAll('[data-religion-for]').forEach(sel => {
@@ -228,7 +245,7 @@ window.Actions = window.Actions || {};
         <div class="grid-3">
           ${UI.field('الصف', `<select id="sfGrade">${UI.options(grades, (App.state.classes.find(c => c.id === v.classId) || {}).grade || '', 'اختر الصف')}</select>`)}
           ${UI.field('الفصل', `<select id="sfClass"></select>`)}
-          ${UI.field('حالة القيد', `<select id="sfEnroll">${UI.options(STATUSES, v.enrollmentStatus)}</select>`)}
+          ${UI.field('حالة القيد', `<select id="sfEnroll">${UI.options(STATUSES, U.enrollNorm(v.enrollmentStatus) || v.enrollmentStatus)}</select>`)}
           ${UI.field('محوَّل من مدرسة (اسم المدرسة)', `<input id="sfFrom" value="${U.esc(v.transferredFrom || '')}">`)}
           <label class="check" style="margin-top:22px"><input type="checkbox" id="sfTransferred" ${v.isTransferred ? 'checked' : ''}> محوَّل من مدرسة أخرى</label>
           ${UI.field('حالة التلميذ', `<select id="sfStatus">${UI.options(STUDENT_STATUS, v.status || 'مقيد')}</select>`)}
@@ -498,7 +515,7 @@ window.Actions = window.Actions || {};
     const noNid = list.filter(s => !s.nationalId);
     const noClass = list.filter(s => !s.classId);
     const noRel = list.filter(s => !s.religion);
-    const noEnroll = list.filter(s => !s.enrollmentStatus);
+    const noEnroll = list.filter(s => !U.enrollNorm(s.enrollmentStatus));
     const noSeat = list.filter(s => !s.seatNumber);
     const names = {};
     list.forEach(s => { names[s.name] = (names[s.name] || 0) + 1; });
