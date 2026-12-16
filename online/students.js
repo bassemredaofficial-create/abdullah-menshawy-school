@@ -87,6 +87,7 @@ window.Actions = window.Actions || {};
           <button class="btn" data-action="students-export">تصدير CSV</button>
           <button class="btn" data-action="students-inclusion-print">كشف طلاب الدمج</button>
           <button class="btn btn-ghost" data-action="students-inclusion-excel">كشف الدمج Excel</button>
+          ${Cols.buttonHTML('inclusion')}
         </div>
       </div>
       <div class="card-body">
@@ -181,6 +182,13 @@ window.Actions = window.Actions || {};
         UI.toast('تم حفظ ديانة ' + obj.name, 'ok', 2200);
       });
     });
+  };
+
+  /* ربط أزرار «أعمدة الطباعة» في شاشة التلاميذ */
+  const _bindStudentsOld = App.bindStudents;
+  App.bindStudents = function () {
+    _bindStudentsOld.apply(null, arguments);
+    Cols.bindAll({ inclusion: { cols: Print.INCLUSION_COLS, onChange: () => App.render() } });
   };
 
   /* ---------------- تعديل الديانة جماعياً حسب الفلتر ---------------- */
@@ -474,7 +482,7 @@ window.Actions = window.Actions || {};
   Actions['students-inclusion-print'] = function () {
     const list = inclusionList();
     if (!list.length) return UI.toast('مفيش تلاميذ معلَّمين كدمج', 'warn');
-    Print.open(Print.inclusionPages(list, classOf));
+    Print.open(Print.inclusionPages(list, classOf, Cols.enabled('inclusion', Print.INCLUSION_COLS)));
   };
 
   Actions['students-inclusion-excel'] = function () {
@@ -482,19 +490,31 @@ window.Actions = window.Actions || {};
     if (!list.length) return UI.toast('مفيش تلاميذ معلَّمين كدمج', 'warn');
     const st = App.state.settings || {};
     const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    const head = ['م', 'الصف', 'الفصل', 'اسم التلميذ', 'رقم الجلوس', 'النوع', 'نوع الإعاقة', 'درجة الإعاقة', 'ولي الأمر', 'تليفون ولي الأمر', 'اللجنة'];
-    const rows = list.map((s, i) => {
-      const c = classOf(s), com = committeeOf(s);
-      return [i + 1, c ? c.grade : '', c ? c.name : '', s.name || '', s.seatNumber || '', s.gender || '',
-        s.inclusionType || '', s.inclusionDegree || '', s.guardianName || '', s.guardianPhone || '', com ? com.number : ''];
-    });
-    const th = head.map(h => `<th style="border:1px solid #000;background:#e8e8e8">${esc(h)}</th>`).join('');
-    const tr = rows.map(r => `<tr>${r.map(v => `<td style="border:1px solid #000;text-align:center">${esc(v)}</td>`).join('')}</tr>`).join('');
+    const cols = Cols.active('inclusion', Print.INCLUSION_COLS);
+    const val = (s2, c, i) => {
+      const cl = classOf(s2), com = committeeOf(s2);
+      switch (c.key) {
+        case 'no': return i + 1;
+        case 'grade': return cl ? cl.grade : '';
+        case 'class': return cl ? cl.name : '';
+        case 'name': return s2.name || '';
+        case 'seat': return s2.seatNumber || '';
+        case 'gender': return s2.gender || '';
+        case 'type': return s2.inclusionType || '';
+        case 'degree': return s2.inclusionDegree || '';
+        case 'guardian': return s2.guardianName || '';
+        case 'phone': return s2.guardianPhone || '';
+        case 'committee': return com ? com.number : '';
+        default: return '';
+      }
+    };
+    const th = cols.map((c) => `<th style="border:1px solid #000;background:#e8e8e8">${esc(c.label)}</th>`).join('');
+    const tr = list.map((s2, i) => `<tr>${cols.map((c) => `<td style="border:1px solid #000;text-align:center">${esc(val(s2, c, i))}</td>`).join('')}</tr>`).join('');
     const html = `<html dir="rtl"><head><meta charset="utf-8"></head><body>
       <table cellspacing="0" cellpadding="4" style="font-family:Arial;font-size:10pt">
-        <tr><td colspan="${head.length}" style="text-align:center;font-size:13pt;font-weight:bold">كشف طلاب الدمج</td></tr>
-        <tr><td colspan="${head.length}" style="text-align:center">${esc(st.administration || '')} — ${esc(st.schoolName || '')} — العام الدراسي ${esc(U.ar(st.academicYear || ''))}م</td></tr>
-        <tr><td colspan="${head.length}" style="text-align:center">العدد: ${U.ar(list.length)}</td></tr>
+        <tr><td colspan="${cols.length}" style="text-align:center;font-size:13pt;font-weight:bold">كشف طلاب الدمج</td></tr>
+        <tr><td colspan="${cols.length}" style="text-align:center">${esc(st.administration || '')} — ${esc(st.schoolName || '')} — العام الدراسي ${esc(U.ar(st.academicYear || ''))}م</td></tr>
+        <tr><td colspan="${cols.length}" style="text-align:center">العدد: ${U.ar(list.length)}</td></tr>
         <tr>${th}</tr>${tr}
       </table></body></html>`;
     const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });

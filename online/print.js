@@ -135,32 +135,48 @@ const Print = (function () {
   }
 
   /* كشف طلاب الدمج: الصف/الفصل/الاسم/رقم الجلوس/النوع/نوع الإعاقة/ولي الأمر والتليفون */
-  function inclusionPages(list, classOf) {
-    const rows = list.map((s, i) => {
-      const c = classOf ? classOf(s) : null;
-      return `<tr>
-        <td>${U.ar(i + 1)}</td>
-        <td>${U.esc(c ? c.grade : '')}</td>
-        <td>${U.esc(c ? c.name : '')}</td>
-        <td class="name">${U.esc(s.name || '')}</td>
-        <td>${s.seatNumber ? U.ar(s.seatNumber) : '—'}</td>
-        <td>${U.esc(s.gender || '')}</td>
-        <td>${U.esc(s.inclusionType || '—')}</td>
-        <td>${U.esc(s.inclusionDegree || '—')}</td>
-        <td>${U.esc(s.guardianName || '—')}</td>
-        <td>${U.esc(s.guardianPhone || '—')}</td>
-      </tr>`;
-    }).join('');
+  /* أعمدة كشف طلاب الدمج — يقدر المستخدم يخفي/يظهر أي عمود غير إجباري */
+  const INCLUSION_COLS = [
+    { key: 'no', label: 'م' },
+    { key: 'grade', label: 'الصف' },
+    { key: 'class', label: 'الفصل' },
+    { key: 'name', label: 'اسم التلميذ', required: true },
+    { key: 'seat', label: 'رقم الجلوس' },
+    { key: 'gender', label: 'النوع' },
+    { key: 'type', label: 'نوع الإعاقة' },
+    { key: 'degree', label: 'الدرجة' },
+    { key: 'guardian', label: 'ولي الأمر' },
+    { key: 'phone', label: 'التليفون' }
+  ];
+
+  function inclusionPages(list, classOf, colKeys) {
+    const keys = (colKeys && colKeys.length) ? colKeys : INCLUSION_COLS.map((c) => c.key);
+    const cols = INCLUSION_COLS.filter((c) => keys.includes(c.key));
+    const cell = (r, i, c) => {
+      const s = r.s;
+      const cl = r.c;
+      switch (c.key) {
+        case 'no': return U.ar(i + 1);
+        case 'grade': return U.esc(cl ? cl.grade : '');
+        case 'class': return U.esc(cl ? cl.name : '');
+        case 'name': return U.esc(s.name || '');
+        case 'seat': return s.seatNumber ? U.ar(s.seatNumber) : '—';
+        case 'gender': return U.esc(s.gender || '');
+        case 'type': return U.esc(s.inclusionType || '—');
+        case 'degree': return U.esc(s.inclusionDegree || '—');
+        case 'guardian': return U.esc(s.guardianName || '—');
+        case 'phone': return U.esc(s.guardianPhone || '—');
+        default: return '';
+      }
+    };
+    const prepared = list.map((s) => ({ s, c: classOf ? classOf(s) : null }));
+    const head = cols.map((c) => `<th${c.key === 'no' ? ' style="width:5%"' : ''}>${U.esc(c.label)}</th>`).join('');
+    const body = prepared.map((r, i) => `<tr>${cols.map((c) => `<td${c.key === 'name' ? ' class="name"' : ''}>${cell(r, i, c)}</td>`).join('')}</tr>`).join('');
     return `<div class="page">
       ${head('كشف طلاب الدمج', `العدد: ${U.ar(list.length)} تلميذاً`)}
       <table class="p-tbl">
-        <thead><tr>
-          <th style="width:5%">م</th><th style="width:13%">الصف</th><th style="width:8%">الفصل</th>
-          <th>اسم التلميذ</th><th style="width:8%">رقم الجلوس</th><th style="width:7%">النوع</th>
-          <th style="width:12%">نوع الإعاقة</th><th style="width:8%">الدرجة</th>
-          <th style="width:13%">ولي الأمر</th><th style="width:12%">التليفون</th>
-        </tr></thead>
-        <tbody>${rows || '<tr><td colspan="10" style="text-align:center;padding:16px">لا يوجد تلاميذ دمج</td></tr>'}</tbody>
+        <thead><tr>${head}</tr></thead>
+        <tbody>${body || `<tr><td colspan="${cols.length}" style="text-align:center;padding:16px">لا يوجد تلاميذ دمج</td></tr>`}</tbody>
       </table>
       <div class="alert alert-info" style="margin-top:6mm;font-size:9pt">يفضَّل توزيع طلاب الدمج على لجان الدور الأرضي.</div>
       ${sign()}
@@ -184,7 +200,7 @@ const Print = (function () {
     root.innerHTML = '';
   }
 
-  return { open, close, head, sign, attendancePages, seatCardPages, examCardPages, classListPage, inclusionPages, studentsOfCommittee };
+  return { open, close, head, sign, attendancePages, seatCardPages, examCardPages, classListPage, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
 })();
 
 (function () {
