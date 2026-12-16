@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.٢٨';
+const APP_VERSION = '٢٠٢٦.١٢.٢٩';
 
 const App = (function () {
   const PERMS = {
@@ -534,8 +534,8 @@ const App = (function () {
         studentAffairs: String(f.get('studentAffairs')).trim(),
         seatStart: U.num(f.get('seatStart')) || 1,
         ageDate: f.get('ageDate'),
-        term1Days: U.num(f.get('term1Days')) || 106,
-        term2Days: U.num(f.get('term2Days')) || 65,
+        term1Days: U.num(f.get('term1Days')) || 93,
+        term2Days: U.num(f.get('term2Days')) || 90,
         studentsPerCommittee: U.num(f.get('studentsPerCommittee')) || 20,
         term2Start: f.get('term2Start') || '',
         grades: ['الصف الأول الإعدادي', 'الصف الثاني الإعدادي'],

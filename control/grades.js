@@ -28,7 +28,7 @@ const Grades = (function () {
   function cls(id) { return App.state.classes.find(c => c.id === id); }
   function termDays(term) {
     const s = App.state.settings || {};
-    return term === 2 ? (Number(s.term2Days) || 65) : (Number(s.term1Days) || 106);
+    return term === 2 ? (Number(s.term2Days) || 90) : (Number(s.term1Days) || 93);
   }
   function activeStudents() {
     return App.state.students.filter(s => (s.status || 'مقيد') !== 'محوَّل خارجاً');
