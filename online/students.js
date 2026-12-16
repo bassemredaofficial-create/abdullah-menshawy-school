@@ -124,7 +124,7 @@ window.Actions = window.Actions || {};
     const cls = document.getElementById('stClass');
     const status = document.getElementById('stStatus');
     const redraw = () => { App.render(); };
-    if (q) q.addEventListener('input', U.debounce(e => { App.studentFilters.q = e.target.value; redraw(); }, 220));
+    if (q) q.addEventListener('input', U.debounce(e => { App.studentFilters.q = e.target.value; redraw(); }, 180));
     if (grade) grade.addEventListener('change', e => {
       App.studentFilters.grade = e.target.value;
       App.studentFilters.classId = '';
