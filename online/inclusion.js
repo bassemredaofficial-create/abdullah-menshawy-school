@@ -205,7 +205,7 @@ window.Inclusion = (function () {
   function repeatersList() {
     const all = (App.state.students || []).filter((s) => (s.status || 'مقيد') !== 'محوَّل خارجاً')
       .filter((s) => !clsOutOfScope((App.state.classes || []).find((c) => c.id === s.classId)));
-    return all.filter((s) => txt(s.enrollmentStatus) === 'معيد')
+    return all.filter((s) => U.enrollNorm(s.enrollmentStatus) === 'معيد')
       .map((s) => {
         const cls = (App.state.classes || []).find((c) => c.id === s.classId);
         return { student: s, cls };
@@ -222,7 +222,7 @@ window.Inclusion = (function () {
   function fileRepeaters() {
     const st = ui();
     if (!st.studentsRows) return null;
-    return st.studentsRows.filter((r) => /معيد/.test(txt(r.enrollment)));
+    return st.studentsRows.filter((r) => U.enrollNorm(r.enrollment) === 'معيد');
   }
 
   function compareRepeaters() {
