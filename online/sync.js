@@ -3,6 +3,10 @@
    طابور «للرفع». لما النت يبقى موجود الطابور يترفع، وبعدها بنسحب أي تغييرات
    جديدة من السيرفر. التعارض: الأحدث يفوز على مستوى الصف الواحد. */
 window.Sync = (function () {
+  // إعدادات السيرفر مثبتة جوه البرنامج — مفيش خانات للمستخدم يكتبها
+  const SUPABASE_URL = 'https://vfmkmpgwvbevtkcmmjew.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_SjsR9IoipVHOilSQCpAbeA_76E24ppz';
+
   const TABLES = ['settings', 'classes', 'students', 'subjects', 'committees', 'schedule', 'grades', 'locks'];
   const SYNCED = TABLES.concat(['audit']);
   const CFG_KEY = 'mc_sync_cfg';
@@ -15,6 +19,7 @@ window.Sync = (function () {
   const state = { configured: false, signedIn: false, online: navigator.onLine, pending: 0, lastSync: null, error: '', running: false };
 
   function loadJSON(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+  function builtinCfg() { return { url: SUPABASE_URL, key: SUPABASE_KEY, locked: true }; }
   function saveJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 
   function deviceId() {
@@ -24,7 +29,8 @@ window.Sync = (function () {
   }
 
   function init() {
-    cfg = loadJSON(CFG_KEY) || null;
+    cfg = builtinCfg();
+    try { localStorage.removeItem(CFG_KEY); } catch (e) {}
     session = loadJSON(SESSION_KEY) || null;
     state.configured = !!(cfg && cfg.url && cfg.key);
     state.signedIn = !!(session && session.access_token);
@@ -459,12 +465,12 @@ window.Sync = (function () {
   }
 
   /* ---------------- إعدادات ---------------- */
-  function configure(url, key) {
-    saveJSON(CFG_KEY, { url: String(url || '').trim(), key: String(key || '').trim() });
-    cfg = loadJSON(CFG_KEY);
-    state.configured = !!(cfg && cfg.url && cfg.key);
+  // الإعدادات مثبتة جوه البرنامج: أي محاولة تعديل من الواجهة بتتجاهل
+  function configure() {
+    cfg = builtinCfg();
+    state.configured = true;
     renderChip();
-    return state.configured;
+    return true;
   }
 
   /** رفع كل البيانات الموجودة على الجهاز إلى السيرفر (يُستخدم بعد الاسترجاع أو أول تشغيل) */
