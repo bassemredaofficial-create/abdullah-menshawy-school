@@ -142,11 +142,17 @@ window.Statement = (function () {
       <th class="num">المجموع</th>
       ${otherSubs.map((s) => `<th>${U.esc(s.name)}</th>`).join('')}
       <th>النتيجة</th></tr>`;
-    const maxRow = `<tr class="stmt-limits">
-      <td colspan="4" class="muted">النهاية العظمى / الصغرى</td>
-      ${mainSubs.map((s) => `<td class="num"><b>${fmt(maxOf(s))}</b><div class="small muted">${fmt(minOf(s))}</div></td>`).join('')}
+    const maxRow = `<tr class="stmt-limits stmt-max">
+      <td colspan="4" class="muted">النهاية العظمى</td>
+      ${mainSubs.map((s) => `<td class="num"><b>${fmt(maxOf(s))}</b></td>`).join('')}
       <td class="num"><b>${fmt(rows.length ? rows[0].sumMax : 0)}</b></td>
-      ${otherSubs.map((s) => `<td class="num"><b>${fmt(maxOf(s))}</b><div class="small muted">${fmt(minOf(s))}</div></td>`).join('')}
+      ${otherSubs.map((s) => `<td class="num"><b>${fmt(maxOf(s))}</b></td>`).join('')}
+      <td></td></tr>
+    <tr class="stmt-limits stmt-min">
+      <td colspan="4" class="muted">النهاية الصغرى</td>
+      ${mainSubs.map((s) => `<td class="num">${fmt(minOf(s))}</td>`).join('')}
+      <td class="num">${fmt(rows.length ? rows[0].sumMin : 0)}</td>
+      ${otherSubs.map((s) => `<td class="num">${fmt(minOf(s))}</td>`).join('')}
       <td></td></tr>`;
 
     const body = rows.length ? rows.map((r, i) => `<tr>
@@ -209,9 +215,12 @@ window.Statement = (function () {
     const mainSubs = subs.filter((s) => s.countsInTotal);
     const otherSubs = subs.filter((s) => !s.countsInTotal);
     const th = mainSubs.map((s) => `<th>${U.esc(s.name)}</th>`).join('') + '<th>المجموع</th>' + otherSubs.map((s) => `<th>${U.esc(s.name)}</th>`).join('');
-    const limits = mainSubs.map((s) => `<td>${fmt(maxOf(s))}<div class="p-min">${fmt(minOf(s))}</div></td>`).join('')
+    const limitsMax = mainSubs.map((s) => `<td>${fmt(maxOf(s))}</td>`).join('')
       + `<td>${fmt(rows.length ? rows[0].sumMax : 0)}</td>`
-      + otherSubs.map((s) => `<td>${fmt(maxOf(s))}<div class="p-min">${fmt(minOf(s))}</div></td>`).join('');
+      + otherSubs.map((s) => `<td>${fmt(maxOf(s))}</td>`).join('');
+    const limitsMin = mainSubs.map((s) => `<td>${fmt(minOf(s))}</td>`).join('')
+      + `<td>${fmt(rows.length ? rows[0].sumMin : 0)}</td>`
+      + otherSubs.map((s) => `<td>${fmt(minOf(s))}</td>`).join('');
     const body = rows.map((r, i) => `<tr>
       <td>${U.ar(i + 1)}</td>
       <td class="name">${U.esc(r.student.name)}</td>
@@ -233,7 +242,8 @@ window.Statement = (function () {
       <table class="p-tbl stmt-print">
         <thead>
           <tr><th>م</th><th>الاســــــــــــــم</th><th>رقم الجلوس</th><th>الفصل</th>${th}<th>النتيجة</th></tr>
-          <tr class="limits"><td colspan="4">النهاية العظمى / الصغرى</td>${limits}<td></td></tr>
+          <tr class="limits limits-max"><td colspan="4">النهاية العظمى</td>${limitsMax}<td></td></tr>
+          <tr class="limits limits-min"><td colspan="4">النهاية الصغرى</td>${limitsMin}<td></td></tr>
         </thead>
         <tbody>${body}</tbody>
       </table>
@@ -265,7 +275,9 @@ window.Statement = (function () {
     const head = `<tr style="background:#d9d9d9;font-weight:bold">
       ${cells(['م', 'الاسم', 'رقم الجلوس', 'الفصل'].concat(subs.map((s) => s.name)).concat(['المجموع', 'النتيجة']))}</tr>`;
     const limits = `<tr style="background:#f2f2f2">
-      ${cells(['', 'النهاية العظمى', '', ''])}${subs.map((s) => `<td style="border:1px solid #000;text-align:center">${maxOf(s)}<br><span style="font-size:9pt">${minOf(s)}</span></td>`).join('')}${cells([rows.length ? rows[0].sumMax : 0, ''])}</tr>`;
+      ${cells(['', 'النهاية العظمى', '', ''])}${subs.map((s) => `<td style="border:1px solid #000;text-align:center">${maxOf(s)}</td>`).join('')}${cells([rows.length ? rows[0].sumMax : 0, ''])}</tr>
+      <tr style="background:#f2f2f2">
+      ${cells(['', 'النهاية الصغرى', '', ''])}${subs.map((s) => `<td style="border:1px solid #000;text-align:center">${minOf(s)}</td>`).join('')}${cells([rows.length ? rows[0].sumMin : 0, ''])}</tr>`;
     const body = rows.map((r, i) => `<tr>${cells([i + 1, r.student.name, r.student.seatNumber || '', cls.name].concat(r.cells.map((c) => (c === 'غ' ? 'غ' : c))).concat([r.total, r.verdict]))}</tr>`).join('');
     const html = `<html dir="rtl"><head><meta charset="utf-8"></head><body>
       <table cellspacing="0" cellpadding="3" style="font-family:Arial;font-size:10pt">
