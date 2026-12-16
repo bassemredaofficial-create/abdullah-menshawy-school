@@ -38,18 +38,18 @@ window.Committee = (function () {
       <td class="num">${U.esc(m.phone || '—')}</td>
       <td>${m.username ? UI.badge('عنده حساب', 'ok') : UI.badge('بدون حساب', 'mute')}</td>
       <td class="num">${canEdit ? `
-        <button class="btn btn-sm btn-ghost" data-action="committee-up" data-id="${U.esc(m.id)}" title="لأعلى">▲</button>
-        <button class="btn btn-sm btn-ghost" data-action="committee-down" data-id="${U.esc(m.id)}" title="لأسفل">▼</button>
-        <button class="btn btn-sm" data-action="committee-edit" data-id="${U.esc(m.id)}">تعديل</button>
-        <button class="btn btn-sm btn-danger" data-action="committee-del" data-id="${U.esc(m.id)}">حذف</button>` : ''}</td>
+        <button class="btn btn-sm btn-ghost" data-action="cm-member-up" data-id="${U.esc(m.id)}" title="لأعلى">▲</button>
+        <button class="btn btn-sm btn-ghost" data-action="cm-member-down" data-id="${U.esc(m.id)}" title="لأسفل">▼</button>
+        <button class="btn btn-sm" data-action="cm-member-edit" data-id="${U.esc(m.id)}">تعديل</button>
+        <button class="btn btn-sm btn-danger" data-action="cm-member-del" data-id="${U.esc(m.id)}">حذف</button>` : ''}</td>
     </tr>`).join('') : `<tr><td colspan="7" class="muted" style="text-align:center;padding:18px">لسه مفيش أعضاء. اضغط «+ إضافة عضو».</td></tr>`;
 
     return `<div class="card">
       <div class="card-head">
         <div><h3>أعضاء الكنترول</h3><div class="sub">الاسم والدور والمادة والتوقيع — كل الحقول اختيارية ما عدا الاسم</div></div>
         <div class="row" style="gap:8px">
-          ${canEdit ? `<button class="btn btn-primary" data-action="committee-add" type="button">+ إضافة عضو</button>` : UI.badge('للعرض فقط', 'mute')}
-          <button class="btn" data-action="committee-print" type="button">طباعة الكشف</button>
+          ${canEdit ? `<button class="btn btn-primary" data-action="cm-member-add" type="button">+ إضافة عضو</button>` : UI.badge('للعرض فقط', 'mute')}
+          <button class="btn" data-action="cm-member-print" type="button">طباعة الكشف</button>
         </div>
       </div>
       <div class="card-body tight">
@@ -183,12 +183,12 @@ window.Committee = (function () {
   }
 
   /* الأدوات */
-  Actions['committee-add'] = function () { form(null); };
-  Actions['committee-edit'] = function (el) {
+  Actions['cm-member-add'] = function () { form(null); };
+  Actions['cm-member-edit'] = function (el) {
     const id = el.dataset.id;
     form(all().find(x => x.id === id));
   };
-  Actions['committee-del'] = async function (el) {
+  Actions['cm-member-del'] = async function (el) {
     const id = el.dataset.id;
     const m = all().find(x => x.id === id);
     if (!m) return;
@@ -203,21 +203,21 @@ window.Committee = (function () {
     await persist(all().filter(x => x.id !== id), 'حذف عضو كنترول', m.name);
     UI.toast('تم حذف العضو', 'ok');
   };
-  Actions['committee-up'] = async function (el) {
+  Actions['cm-member-up'] = async function (el) {
     const list = all();
     const i = list.findIndex(x => x.id === el.dataset.id);
     if (i <= 0) return;
     [list[i - 1], list[i]] = [list[i], list[i - 1]];
     await persist(list, 'ترتيب أعضاء الكنترول', '');
   };
-  Actions['committee-down'] = async function (el) {
+  Actions['cm-member-down'] = async function (el) {
     const list = all();
     const i = list.findIndex(x => x.id === el.dataset.id);
     if (i < 0 || i >= list.length - 1) return;
     [list[i + 1], list[i]] = [list[i], list[i + 1]];
     await persist(list, 'ترتيب أعضاء الكنترول', '');
   };
-  Actions['committee-print'] = function () { printSheet(); };
+  Actions['cm-member-print'] = function () { printSheet(); };
 
   return { card, list: all, printSheet };
 })();
