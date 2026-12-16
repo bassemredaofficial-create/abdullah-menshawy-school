@@ -202,6 +202,30 @@ window.Inclusion = (function () {
   }
 
   /* ---- قسم المعيدين ---- */
+  const REP_COLS = [
+    { key: 'no', label: 'م' },
+    { key: 'grade', label: 'الصف' },
+    { key: 'class', label: 'الفصل' },
+    { key: 'name', label: 'اسم التلميذ', required: true },
+    { key: 'seat', label: 'رقم الجلوس' },
+    { key: 'nid', label: 'الرقم القومي' },
+    { key: 'enroll', label: 'حالة القيد' }
+  ];
+
+  function repVal(x, c, i) {
+    const st = x.student, cl = x.cls;
+    switch (c.key) {
+      case 'no': return U.ar(i + 1);
+      case 'grade': return U.esc(cl ? cl.grade : '');
+      case 'class': return U.esc(cl ? cl.name : '');
+      case 'name': return U.esc(st.name || '');
+      case 'seat': return st.seatNumber ? U.ar(st.seatNumber) : '—';
+      case 'nid': return st.nationalId ? U.ar(st.nationalId) : '—';
+      case 'enroll': return U.esc(st.enrollmentStatus || '');
+      default: return '';
+    }
+  }
+
   function repeatersList() {
     const all = (App.state.students || []).filter((s) => (s.status || 'مقيد') !== 'محوَّل خارجاً')
       .filter((s) => !clsOutOfScope((App.state.classes || []).find((c) => c.id === s.classId)));
@@ -280,6 +304,7 @@ window.Inclusion = (function () {
         <div class="row" style="gap:8px">
           <button class="btn" data-action="rep-print" type="button">طباعة الكشف</button>
           <button class="btn btn-ghost" data-action="rep-excel" type="button">تصدير Excel</button>
+          ${Cols.buttonHTML('repeaters')}
         </div>
       </div>
       <div class="card-body">
@@ -311,6 +336,7 @@ window.Inclusion = (function () {
   };
 
   App.bindInclusion = function () {
+    Cols.bindAll({ repeaters: { cols: REP_COLS, onChange: () => App.render() } });
     const f = document.getElementById('incFile');
     if (f) f.addEventListener('change', async () => {
       const file = f.files[0];
@@ -359,32 +385,27 @@ window.Inclusion = (function () {
   Actions['rep-print'] = function () {
     const list = repeatersList();
     if (!list.length) return UI.toast('مفيش معيدين', 'warn');
-    const s = App.state.settings || {};
-    const body = list.map((x, i) => `<tr>
-      <td>${U.ar(i + 1)}</td><td>${U.esc(x.cls ? x.cls.grade : '')}</td><td>${U.esc(x.cls ? x.cls.name : '')}</td>
-      <td class="name">${U.esc(x.student.name || '')}</td>
-      <td>${x.student.seatNumber ? U.ar(x.student.seatNumber) : '—'}</td>
-      <td>${x.student.nationalId ? U.ar(x.student.nationalId) : '—'}</td></tr>`).join('');
+    const cols = Cols.active('repeaters', REP_COLS);
+    const head = cols.map((c) => `<th>${U.esc(c.label)}</th>`).join('');
+    const body = list.map((x, i) => `<tr>${cols.map((c) => `<td${c.key === 'name' ? ' class="name"' : ''}>${repVal(x, c, i)}</td>`).join('')}</tr>`).join('');
     Print.open(`<div class="page">
       ${Print.head('كشف المعيدين', `العدد: ${U.ar(list.length)} تلميذاً`)}
-      <table class="p-tbl"><thead><tr><th style="width:6%">م</th><th style="width:22%">الصف</th><th style="width:10%">الفصل</th><th>اسم التلميذ</th><th style="width:12%">رقم الجلوس</th><th style="width:20%">الرقم القومي</th></tr></thead>
-      <tbody>${body}</tbody></table>
+      <table class="p-tbl"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
       ${Print.sign()}</div>`);
   };
 
   Actions['rep-excel'] = function () {
     const list = repeatersList();
     if (!list.length) return UI.toast('مفيش معيدين', 'warn');
-    const s = App.state.settings || {};
+    const s2 = App.state.settings || {};
     const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    const head = ['م', 'الصف', 'الفصل', 'اسم التلميذ', 'رقم الجلوس', 'الرقم القومي', 'حالة القيد'];
-    const rows = repeatersRows();
-    const th = head.map((h) => `<th style="border:1px solid #000;background:#e8e8e8">${esc(h)}</th>`).join('');
-    const tr = rows.map((r) => `<tr>${r.map((v) => `<td style="border:1px solid #000;text-align:center">${esc(v)}</td>`).join('')}</tr>`).join('');
+    const cols = Cols.active('repeaters', REP_COLS);
+    const th = cols.map((c) => `<th style="border:1px solid #000;background:#e8e8e8">${esc(c.label)}</th>`).join('');
+    const tr = list.map((x, i) => `<tr>${cols.map((c) => `<td style="border:1px solid #000;text-align:center">${repVal(x, c, i)}</td>`).join('')}</tr>`).join('');
     const html = `<html dir="rtl"><head><meta charset="utf-8"></head><body>
       <table cellspacing="0" cellpadding="4" style="font-family:Arial;font-size:10pt">
-        <tr><td colspan="${head.length}" style="text-align:center;font-size:13pt;font-weight:bold">كشف المعيدين</td></tr>
-        <tr><td colspan="${head.length}" style="text-align:center">${esc(s.administration || '')} — ${esc(s.schoolName || '')} — العام الدراسي ${esc(U.ar(s.academicYear || ''))}م</td></tr>
+        <tr><td colspan="${cols.length}" style="text-align:center;font-size:13pt;font-weight:bold">كشف المعيدين</td></tr>
+        <tr><td colspan="${cols.length}" style="text-align:center">${esc(s2.administration || '')} — ${esc(s2.schoolName || '')} — العام الدراسي ${esc(U.ar(s2.academicYear || ''))}م</td></tr>
         <tr>${th}</tr>${tr}
       </table></body></html>`;
     const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });
