@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'رقم النسخة (مثال: 1.0.0)'
+        description: 'رقم النسخة (مثال: 1.0.4)'
         required: true
-        default: '1.0.0'
+        default: '1.0.4'
   push:
     tags:
       - 'v*'
@@ -38,7 +38,7 @@ jobs:
         run: |
           $v = "${{ github.event.inputs.version }}"
           if (-not $v) { $v = "${{ github.ref_name }}".TrimStart('v') }
-          if (-not $v) { $v = "1.0.0" }
+          if (-not $v) { $v = "1.0.4" }
           Write-Host "Building version $v"
           $p = "desktop/package.json"
           $json = Get-Content $p -Raw | ConvertFrom-Json
@@ -56,13 +56,20 @@ jobs:
 
       - name: List output
         shell: pwsh
-        run: Get-ChildItem desktop/dist | Select-Object Name, Length
+        run: |
+          Get-ChildItem desktop/dist | Select-Object Name, Length
+          if (-not (Test-Path desktop/dist/latest.yml)) { throw "latest.yml مش موجود — التحديث التلقائي مش هيشتغل" }
+          Write-Host "==== latest.yml ===="
+          Get-Content desktop/dist/latest.yml
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: Menshawy-Control-Setup
-          path: desktop/dist/*.exe
+          path: |
+            desktop/dist/*.exe
+            desktop/dist/*.yml
+            desktop/dist/*.blockmap
           if-no-files-found: error
 
       - name: Publish release
@@ -75,8 +82,12 @@ jobs:
             نسخة الكمبيوتر من برنامج الكنترول — مدرسة عبد الله المنشاوي الإعدادية.
             - ملف تسطيب واحد (Windows 64-bit).
             - البرنامج يعمل بدون إنترنت، وبيتزامن مع السيرفر لما النت يبقى موجود.
+            - من النسخة 1.0.4: البرنامج بيحدّث نفسه تلقائيًا (بيقرأ latest.yml من الريليز ده).
             - الملف غير موقّع رقميًا، فوندوز هيطلع تحذير SmartScreen أول مرة (اضغط More info ثم Run anyway).
-          files: desktop/dist/*.exe
+          files: |
+            desktop/dist/*.exe
+            desktop/dist/*.yml
+            desktop/dist/*.blockmap
           draft: false
           prerelease: false
         env:
