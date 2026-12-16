@@ -79,6 +79,20 @@ window.PassCert = (function () {
   /* ---- بيانات الشاشة ---- */
   const ui = () => (App.passCertUI = App.passCertUI || { grade: '', classId: '', term: 1, studentId: 'all' });
 
+  /* أعمدة البيان: المواد إجبارية (ورقة رسمية)، والاختيار للزيادات بس */
+  const EXTRA_COLS = [
+    { key: 'birth', label: 'تاريخ الميلاد' },
+    { key: 'class', label: 'الفصل' },
+    { key: 'grade', label: 'الصف' },
+    { key: 'guardian', label: 'ولي الأمر' },
+    { key: 'phone', label: 'تليفون ولي الأمر' },
+    { key: 'inclusion', label: 'نوع ودرجة الدمج' }
+  ];
+  const extrasOn = () => {
+    const keys = (typeof Cols !== 'undefined' && Cols.enabled) ? Cols.enabled('passcert', EXTRA_COLS) : EXTRA_COLS.map((c) => c.key);
+    return { birth: keys.includes('birth'), class: keys.includes('class'), grade: keys.includes('grade'), guardian: keys.includes('guardian'), phone: keys.includes('phone'), inclusion: keys.includes('inclusion') };
+  };
+
   const subjects = () => (App.state.subjects || [])
     .filter((s) => s.active !== false)
     .sort((a, b) => (a.order || 0) - (b.order || 0));
@@ -141,6 +155,7 @@ window.PassCert = (function () {
     const st = App.state.settings || {};
     const subs = o.subs || subjects();
     const row = rowOf(student, term);
+    const ex = extrasOn();
     const gradeName = (cls && cls.grade) || ui().grade || '';
     const termName = term === 2 ? 'الفصل الدراسي الثاني' : 'الفصل الدراسي الأول';
     const year = U.ar(st.academicYear || '');
@@ -186,13 +201,16 @@ window.PassCert = (function () {
       <table class="cert-info">
         <tr>
           <th>اسم التلميذ</th><td class="wide">${esc(student.name || '')}${student.inclusion ? ' <span class="cert-inc">دمج</span>' : ''}</td>
-          <th>تاريخ الميلاد</th><td>${dateShort(student.birthDate)}</td>
+          ${ex.birth ? `<th>تاريخ الميلاد</th><td>${dateShort(student.birthDate)}</td>` : ''}
           <th>رقم الجلوس</th><td>${student.seatNumber ? ar(student.seatNumber) : '—'}</td>
         </tr>
-        <tr>
-          <th>الفصل</th><td>${esc(cls ? cls.name : '')}</td>
-          <th>الصف</th><td colspan="3">${esc(gradeName)}</td>
-        </tr>
+        ${(ex.class || ex.grade || ex.guardian || ex.phone || (ex.inclusion && student.inclusion)) ? `<tr>
+          ${ex.class ? `<th>الفصل</th><td>${esc(cls ? cls.name : '')}</td>` : ''}
+          ${ex.grade ? `<th>الصف</th><td colspan="${(ex.class ? 1 : 3)}">${esc(gradeName)}</td>` : ''}
+          ${ex.guardian ? `<th>ولي الأمر</th><td>${esc(student.guardianName || '—')}</td>` : ''}
+          ${ex.phone ? `<th>تليفون ولي الأمر</th><td>${esc(student.guardianPhone || '—')}</td>` : ''}
+          ${(ex.inclusion && student.inclusion) ? `<th>الدمج</th><td>${esc((student.inclusionType || '') + (student.inclusionDegree ? ' — ' + student.inclusionDegree : ''))}</td>` : ''}
+        </tr>` : ''}
       </table>
 
       <p class="cert-lead">بالكشف في سجلات المدرسة وجد أن التلميذ مقيد بالمدرسة بالصف <b>${esc(gradeName)}</b>
@@ -308,6 +326,7 @@ window.PassCert = (function () {
         <div class="card-head">
           <div><h3>بيان نجاح</h3><div class="sub">صفحة A4 لكل تلميذ بنفس هيكل النموذج الرسمي</div></div>
           <div class="row" style="gap:8px">
+            ${(typeof Cols !== 'undefined' && Cols.buttonHTML) ? Cols.buttonHTML('passcert') : ''}
             <button class="btn btn-primary" data-action="cert-print" type="button">طباعة البيان</button>
           </div>
         </div>
@@ -337,6 +356,7 @@ window.PassCert = (function () {
   };
 
   App.bindPasscert = function () {
+    if (typeof Cols !== 'undefined' && Cols.bindAll) Cols.bindAll({ passcert: { cols: EXTRA_COLS, onChange: () => App.render() } });
     const g = document.getElementById('pcGrade');
     const c = document.getElementById('pcClass');
     const t = document.getElementById('pcTerm');
@@ -356,5 +376,5 @@ window.PassCert = (function () {
 
   Actions['cert-print'] = printSelected;
 
-  return { studentPage, pagesHTML, printSelected, tafqeet, subjects, curClass, studentsOf };
+  return { studentPage, pagesHTML, printSelected, tafqeet, subjects, curClass, studentsOf, EXTRA_COLS };
 })();
