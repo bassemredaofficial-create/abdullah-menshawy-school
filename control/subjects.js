@@ -31,6 +31,7 @@ window.Actions = window.Actions || {};
         <td class="num">${U.ar(s.termActual)}</td>
         <td class="num">${U.ar(s.annualMax)}</td>
         <td class="num">${U.ar(s.annualMin)}</td>
+        <td class="num">${U.ar(s.passMark || 0)}</td>
         <td class="num">${U.ar(s.passPct)}٪</td>
         <td class="num">${s.countsInTotal ? UI.badge('نعم', 'ok') : UI.badge('لا', 'mute')}</td>
         <td class="num">${badComp ? UI.badge('توزيع غير مكتمل', 'warn') : UI.badge('مضبوط', 'ok')}</td>
@@ -78,7 +79,7 @@ window.Actions = window.Actions || {};
           <thead><tr>
             <th class="num">الترتيب</th><th>المادة</th><th class="num">أعمال السنة</th><th class="num">تحريري</th><th class="num">عملي</th>
             <th class="num">المجموع</th><th class="num">الدرجة الفعلية للترم</th><th class="num">ن.عظمى آخر العام</th><th class="num">ن.صغرى</th>
-            <th class="num">النجاح</th><th class="num">تضاف للمجموع</th><th class="num">توزيع الأعمال</th><th class="num">أدوات</th>
+            <th class="num">نسبة النجاح</th><th class="num">نجاح الترم ٢</th><th class="num">تضاف للمجموع</th><th class="num">توزيع الأعمال</th><th class="num">أدوات</th>
           </tr></thead>
           <tbody>${rows || `<tr><td colspan="13">${UI.emptyState('لا توجد مواد')}</td></tr>`}</tbody>
         </table></div>
@@ -110,6 +111,7 @@ window.Actions = window.Actions || {};
           ${UI.field('النهاية العظمى آخر العام', `<input id="sjMax" inputmode="numeric" value="${U.ar(v.annualMax)}">`)}
           ${UI.field('النهاية الصغرى', `<input id="sjMin" inputmode="numeric" value="${U.ar(v.annualMin)}">`)}
           ${UI.field('نسبة النجاح ٪', `<input id="sjPass" inputmode="numeric" value="${U.ar(v.passPct)}">`)}
+          ${UI.field('درجة النجاح في الترم الثاني', `<input id="sjPassMark" inputmode="numeric" value="${U.ar(v.passMark || 0)}">`, 'مثال: ٩ لكل المواد، والتربية الدينية ٤٨')}
         </div>
         <hr>
         <h4 style="margin-bottom:8px">توزيع أعمال السنة</h4>
@@ -163,6 +165,7 @@ window.Actions = window.Actions || {};
         annualMax: U.num(body.querySelector('#sjMax').value) || 0,
         annualMin: U.num(body.querySelector('#sjMin').value) || 0,
         passPct: U.num(body.querySelector('#sjPass').value) || 50,
+        passMark: U.num(body.querySelector('#sjPassMark').value) || 0,
         countsInTotal: body.querySelector('#sjCounts').checked,
         active: body.querySelector('#sjActive').checked,
         components,

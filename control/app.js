@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.٢٠';
+const APP_VERSION = '٢٠٢٦.١٢.٢١';
 
 const App = (function () {
   const PERMS = {
@@ -20,7 +20,7 @@ const App = (function () {
   const VIEW_TITLES = {
     dashboard: 'الرئيسية', students: 'التلاميذ', seating: 'الجلوس واللجان', grades: 'الرصد والدرجات', settings: 'بيانات المدرسة والعام',
     subjects: 'المواد والنهايات', classes: 'الصفوف والفصول', schedule: 'الجدول الامتحاني',
-    print: 'الطباعة', users: 'المستخدمون', audit: 'سجل التعديلات', backup: 'النسخ الاحتياطي'
+    print: 'الطباعة', statement: 'بيان الدرجات', users: 'المستخدمون', audit: 'سجل التعديلات', backup: 'النسخ الاحتياطي'
   };
 
   const COPYRIGHT = () => '© ' + U.ar(new Date().getFullYear()) + ' Mr. Bassem Reda — جميع الحقوق محفوظة';
@@ -41,14 +41,14 @@ const App = (function () {
   /* ---------------- الإعداد الافتراضي للمواد ---------------- */
   function defaultSubjects() {
     const base = [
-      { name: 'اللغة العربية والخط العربي', yearWork: 70, exam: 30, practical: 0, termActual: 40, annualMax: 80, annualMin: 40, passPct: 50, countsInTotal: true },
-      { name: 'اللغة الإنجليزية', yearWork: 70, exam: 30, practical: 0, termActual: 30, annualMax: 60, annualMin: 30, passPct: 50, countsInTotal: true },
-      { name: 'الدراسات الاجتماعية', yearWork: 70, exam: 30, practical: 0, termActual: 20, annualMax: 40, annualMin: 20, passPct: 50, countsInTotal: true },
-      { name: 'الرياضيات', yearWork: 70, exam: 30, practical: 0, termActual: 30, annualMax: 60, annualMin: 30, passPct: 50, countsInTotal: true },
-      { name: 'العلوم', yearWork: 70, exam: 24, practical: 6, termActual: 20, annualMax: 40, annualMin: 20, passPct: 50, countsInTotal: true },
-      { name: 'التربية الفنية', yearWork: 70, exam: 30, practical: 0, termActual: 10, annualMax: 20, annualMin: 10, passPct: 50, countsInTotal: false },
-      { name: 'الكمبيوتر وتكنولوجيا المعلومات', yearWork: 70, exam: 24, practical: 6, termActual: 10, annualMax: 20, annualMin: 10, passPct: 50, countsInTotal: false },
-      { name: 'التربية الدينية', yearWork: 70, exam: 30, practical: 0, termActual: 20, annualMax: 40, annualMin: 20, passPct: 50, countsInTotal: false },
+      { name: 'اللغة العربية والخط العربي', yearWork: 70, exam: 30, practical: 0, termActual: 40, annualMax: 80, annualMin: 40, passPct: 50, passMark: 9, countsInTotal: true },
+      { name: 'اللغة الإنجليزية', yearWork: 70, exam: 30, practical: 0, termActual: 30, annualMax: 60, annualMin: 30, passPct: 50, passMark: 9, countsInTotal: true },
+      { name: 'الدراسات الاجتماعية', yearWork: 70, exam: 30, practical: 0, termActual: 20, annualMax: 40, annualMin: 20, passPct: 50, passMark: 9, countsInTotal: true },
+      { name: 'الرياضيات', yearWork: 70, exam: 30, practical: 0, termActual: 30, annualMax: 60, annualMin: 30, passPct: 50, passMark: 9, countsInTotal: true },
+      { name: 'العلوم', yearWork: 70, exam: 24, practical: 6, termActual: 20, annualMax: 40, annualMin: 20, passPct: 50, passMark: 9, countsInTotal: true },
+      { name: 'التربية الفنية', yearWork: 70, exam: 30, practical: 0, termActual: 10, annualMax: 20, annualMin: 10, passPct: 50, passMark: 9, countsInTotal: false },
+      { name: 'الكمبيوتر وتكنولوجيا المعلومات', yearWork: 70, exam: 24, practical: 6, termActual: 10, annualMax: 20, annualMin: 10, passPct: 50, passMark: 9, countsInTotal: false },
+      { name: 'التربية الدينية', yearWork: 70, exam: 30, practical: 0, termActual: 20, annualMax: 40, annualMin: 28, passPct: 60, passMark: 48, countsInTotal: false },
       { name: 'نشاط اختياري ١', yearWork: 100, exam: 0, practical: 0, termActual: 10, annualMax: 20, annualMin: 10, passPct: 50, countsInTotal: false },
       { name: 'نشاط اختياري ٢', yearWork: 100, exam: 0, practical: 0, termActual: 10, annualMax: 20, annualMin: 10, passPct: 50, countsInTotal: false },
       { name: 'التربية الرياضية', yearWork: 100, exam: 0, practical: 0, termActual: 10, annualMax: 20, annualMin: 10, passPct: 50, countsInTotal: false },

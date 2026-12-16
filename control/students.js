@@ -49,7 +49,7 @@ window.Actions = window.Actions || {};
         <td class="num">${s.nationalId ? U.ar(s.nationalId) : UI.badge('ناقص', 'warn')}</td>
         <td>${U.esc(s.gender || '—')}</td>
         <td>${U.esc(cls ? cls.name : '—')}</td>
-        <td><select class="inline mini" data-religion-for="${s.id}" title="تعديل الديانة">${UI.options(RELIGIONS.map(r => ({ value: r, label: U.relLabel(r, s.gender) })), s.religion || '', '—')}</select></td>
+        <td><select class="inline mini" data-religion-for="${s.id}" title="تعديل الديانة">${UI.options(RELIGIONS, s.religion || '', '—')}</select></td>
         <td>${U.esc(s.enrollmentStatus || '—')}</td>
         <td class="num">${s.seatNumber ? U.ar(s.seatNumber) : '—'}</td>
         <td class="num">${com ? U.ar(com.number) : '—'}</td>
@@ -191,7 +191,7 @@ window.Actions = window.Actions || {};
     const st = App.state.settings;
     const v = s || {
       name: '', nationalId: '', gender: 'ذكر', birthDate: '', religion: 'مسلم', enrollmentStatus: 'مستجد',
-      classId: '', seatNumber: '', committeeId: '', secretCode1: '', secretCode2: '', code: '',
+      classId: '', seatNumber: '', secretNo: '', committeeId: '', secretCode1: '', secretCode2: '', code: '',
       inclusion: false, inclusionType: '', inclusionDegree: '', transferredFrom: '', isTransferred: false, status: 'مقيد', notes: ''
     };
     const grades = st.grades || [];
@@ -206,7 +206,7 @@ window.Actions = window.Actions || {};
           ${UI.field('النوع', `<select id="sfGender">${UI.options(['ذكر', 'أنثى'], v.gender)}</select>`)}
           ${UI.field('تاريخ الميلاد', `<input id="sfBirth" type="date" data-no-future value="${U.esc(v.birthDate || '')}">`)}
           ${UI.field('السن في ' + (st.ageDate ? U.fmtDateShort(st.ageDate) : ''), `<input id="sfAge" value="" disabled>`)}
-          ${UI.field('الديانة', `<select id="sfRel">${UI.options(RELIGIONS.map(r => ({ value: r, label: U.relLabel(r, v.gender) })), v.religion)}</select>`)}
+          ${UI.field('الديانة', `<select id="sfRel">${UI.options(RELIGIONS, v.religion)}</select>`)}
         </div>
         <hr>
         <h4 style="color:var(--maroon);margin-bottom:10px">بيانات القيد</h4>
@@ -223,6 +223,7 @@ window.Actions = window.Actions || {};
         <h4 style="color:var(--maroon);margin-bottom:10px">الجلوس والدمج</h4>
         <div class="grid-3">
           ${UI.field('رقم الجلوس', `<input id="sfSeat" inputmode="numeric" value="${U.ar(v.seatNumber || '')}">`)}
+          ${UI.field('رقم السر', `<input id="sfSecretNo" class="keep-latin" value="${U.esc(v.secretNo || '')}">`, 'رقم السر الخاص بالتلميذ (اختياري)')}
           ${UI.field('اللجنة', `<select id="sfCom">${UI.options(App.state.committees.slice().sort((a, b) => a.number - b.number).map(c => ({ value: c.id, label: 'لجنة ' + U.ar(c.number) })), v.committeeId, 'بدون لجنة')}</select>`)}
           ${UI.field('الرقم السري نصف العام', `<input id="sfS1" class="keep-latin" value="${U.esc(v.secretCode1 || '')}">`)}
           ${UI.field('الرقم السري آخر العام', `<input id="sfS2" class="keep-latin" value="${U.esc(v.secretCode2 || '')}">`)}
@@ -335,6 +336,7 @@ window.Actions = window.Actions || {};
         classId: cSel.value,
         seatNumber: seat,
         committeeId: body.querySelector('#sfCom').value,
+        secretNo: body.querySelector('#sfSecretNo').value.trim(),
         secretCode1: body.querySelector('#sfS1').value.trim(),
         secretCode2: body.querySelector('#sfS2').value.trim(),
         code: body.querySelector('#sfCode').value.trim(),
@@ -409,12 +411,13 @@ window.Actions = window.Actions || {};
 
   Actions['students-export'] = function () {
     const list = App.state.students.slice().sort((a, b) => (a.sequence || 0) - (b.sequence || 0));
-    const head = ['م', 'اسم التلميذ', 'الرقم القومي', 'النوع', 'تاريخ الميلاد', 'الديانة', 'حالة القيد', 'الفصل', 'رقم الجلوس', 'اللجنة', 'الحالة', 'دمج'];
+    const head = ['م', 'اسم التلميذ', 'الرقم القومي', 'النوع', 'تاريخ الميلاد', 'الديانة', 'حالة القيد', 'الفصل', 'رقم الجلوس', 'رقم السر', 'الرقم السري نصف العام', 'الرقم السري آخر العام', 'الكود', 'اللجنة', 'الحالة', 'دمج', 'محول من المدرسة'];
     const lines = [head.join(',')];
     list.forEach((s, i) => {
       const cls = classOf(s), com = committeeOf(s);
-      const row = [i + 1, s.name, s.nationalId || '', s.gender || '', s.birthDate || '', U.relLabel(s.religion, s.gender),
-        s.enrollmentStatus || '', cls ? cls.name : '', s.seatNumber || '', com ? com.number : '', s.status || 'مقيد', s.inclusion ? 'نعم' : 'لا'];
+      const row = [i + 1, s.name, s.nationalId || '', s.gender || '', s.birthDate || '', s.religion || '',
+        s.enrollmentStatus || '', cls ? cls.name : '', s.seatNumber || '', s.secretNo || '', s.secretCode1 || '', s.secretCode2 || '',
+        s.code || '', com ? com.number : '', s.status || 'مقيد', s.inclusion ? 'نعم' : 'لا', s.transferredFrom || ''];
       lines.push(row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
     });
     U.download(`تلاميذ-${App.state.settings.academicYear.replace('/', '-')}.csv`, '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8');
