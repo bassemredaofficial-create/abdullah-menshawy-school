@@ -24,8 +24,9 @@ const BASE_PORT = 41723;                 // بورت بيانات البرنام
 const PORT_TRIES = 8;                    // لو مشغول: 41723..41730
 const APP_TAG = 'menshawy-control-desktop';
 const ROOT = path.join(__dirname, 'app');
-const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;   // فحص التحديثات كل ٦ ساعات
-const FIRST_CHECK_MS = 8 * 1000;             // أول فحص بعد التشغيل بـ٨ ثواني
+const CHECK_EVERY_MS = 30 * 60 * 1000;        // فحص التحديثات كل نص ساعة
+const FOCUS_CHECK_GAP_MS = 5 * 60 * 1000;     // وفحص كمان لما النافذة تترجع للواجهة (بحد أدنى ٥ دقايق)
+const FIRST_CHECK_MS = 5 * 1000;             // أول فحص بعد التشغيل بـ٥ ثواني
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -187,8 +188,11 @@ function pushState(patch) {
   }
 }
 
+let lastCheckAt = 0;
+
 function setupUpdater() {
   autoUpdater.autoDownload = true;
+  autoUpdater.allowPrerelease = false;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.allowDowngrade = false;
   autoUpdater.logger = {
@@ -199,11 +203,15 @@ function setupUpdater() {
   };
 
   autoUpdater.on('checking-for-update', () => pushState({ status: 'checking', message: 'جاري البحث عن تحديث…' }));
+  autoUpdater.on('update-available', () => { lastCheckAt = Date.now(); });
   autoUpdater.on('update-available', (info) => {
     logLine('تحديث متاح: ' + (info && info.version));
     pushState({ status: 'available', version: (info && info.version) || '', percent: 0, message: 'تحديث متاح' });
   });
-  autoUpdater.on('update-not-available', () => pushState({ status: 'none', version: '', message: 'البرنامج محدّث' }));
+  autoUpdater.on('update-not-available', (info) => {
+    logLine('مفيش تحديث — النسخة الحالية ' + app.getVersion() + ' وآخر إصدار على السيرفر ' + ((info && info.version) || '؟'));
+    pushState({ status: 'none', version: '', message: 'البرنامج محدّث', lastCheck: new Date().toISOString(), latest: (info && info.version) || '' });
+  });
   autoUpdater.on('download-progress', (p) => pushState({
     status: 'downloading',
     percent: Math.round((p && p.percent) || 0),
@@ -218,12 +226,21 @@ function setupUpdater() {
     pushState({ status: 'error', message: String((err && err.message) || err) });
   });
 
-  const safeCheck = () => {
+  const safeCheck = (force) => {
     if (!app.isPackaged) return;
-    autoUpdater.checkForUpdates().catch((e) => logLine('فحص التحديث فشل: ' + e));
+    if (!force && lastCheckAt && (Date.now() - lastCheckAt) < FOCUS_CHECK_GAP_MS) return;
+    lastCheckAt = Date.now();
+    logLine('فحص التحديثات (النسخة الحالية ' + app.getVersion() + ')');
+    autoUpdater.checkForUpdates().catch((e) => {
+      logLine('فحص التحديث فشل: ' + e);
+      pushState({ status: 'error', message: String((e && e.message) || e) });
+    });
   };
-  setTimeout(safeCheck, FIRST_CHECK_MS);
-  setInterval(safeCheck, CHECK_EVERY_MS);
+  setTimeout(() => safeCheck(true), FIRST_CHECK_MS);
+  setInterval(() => safeCheck(true), CHECK_EVERY_MS);
+  // أول ما النافذة ترجع للواجهة (المستخدم بيفتح البرنامج) نعيد الفحص
+  app.on('browser-window-focus', () => safeCheck(false));
+  setupUpdater.safeCheck = safeCheck;
 }
 
 /* كاش الصفحة والـservice worker بيتمسح كل تشغيل، عشان أي نسخة جديدة من
@@ -360,24 +377,37 @@ async function checkUpdatesFromMenu() {
     return;
   }
   pushState({ status: 'checking', message: 'جاري البحث عن تحديث…' });
+  lastCheckAt = Date.now();
+  let r = null;
   try {
-    const r = await autoUpdater.checkForUpdates();
-    const v = (r && r.updateInfo && r.updateInfo.version) || '';
-    if (v && v !== app.getVersion()) return;                 // رسالة «تحديث متاح» هتظهر لوحدها
-    dialog.showMessageBox({
-      type: 'info',
-      title: 'التحديث التلقائي',
-      message: 'البرنامج محدّث',
-      detail: 'النسخة الحالية ' + app.getVersion() + ' وهي الأحدث.'
-    });
+    r = await autoUpdater.checkForUpdates();
   } catch (e) {
     dialog.showMessageBox({
       type: 'warning',
       title: 'التحديث التلقائي',
       message: 'تعذر البحث عن تحديث',
-      detail: String((e && e.message) || e)
+      detail: String((e && e.message) || e) + '\n\nالسجل: ' + LOG_FILE
     });
+    return;
   }
+  // لو فيه فحص أو تنزيل شغال بالفعل، electron-updater بيرجّع null — مش معناها إن البرنامج محدّث
+  if (!r) {
+    dialog.showMessageBox({
+      type: 'info',
+      title: 'التحديث التلقائي',
+      message: 'فيه فحص أو تنزيل للتحديث شغال بالفعل',
+      detail: 'استنى شوية وهتلاقي الإشعار ظهر في الشاشة.'
+    });
+    return;
+  }
+  const latest = (r.updateInfo && r.updateInfo.version) || '';
+  if (latest && latest !== app.getVersion()) return;   // رسالة «تحديث متاح» بتظهر لوحدها
+  dialog.showMessageBox({
+    type: 'info',
+    title: 'التحديث التلقائي',
+    message: 'البرنامج محدّث',
+    detail: 'النسخة الحالية ' + app.getVersion() + (latest ? ' وآخر إصدار على السيرفر ' + latest : '') + '.'
+  });
 }
 
 const gotLock = app.requestSingleInstanceLock();

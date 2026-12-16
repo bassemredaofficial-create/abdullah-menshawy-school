@@ -1,7 +1,7 @@
 {
   "name": "menshawy-control-desktop",
   "productName": "برنامج الكنترول — مدرسة عبد الله المنشاوي",
-  "version": "1.0.4",
+  "version": "1.0.9",
   "description": "برنامج كنترول مدرسة عبد الله المنشاوي الإعدادية — نسخة الكمبيوتر",
   "main": "main.js",
   "author": {

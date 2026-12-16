@@ -140,9 +140,18 @@
     if (st === 'idle' || st === 'none' || st === 'checking') {
       if (st === 'none') {
         titleEl.textContent = 'البرنامج محدّث';
-        textEl.textContent = 'مفيش نسخة أحدث من ' + ar(appVersion) + ' دلوقتي.';
+        var when = '';
+        if (state.lastCheck) {
+          try {
+            when = ' — آخر فحص ' + new Date(state.lastCheck).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+          } catch (e) { when = ''; }
+        }
+        textEl.textContent = 'مفيش نسخة أحدث من ' + ar(appVersion) + ' دلوقتي' + when + '.';
         bar.style.display = 'none';
-        setButtons([{ label: 'تمام', primary: true, onClick: function () { dismissed = true; hideCard(); } }]);
+        setButtons([
+          { label: 'تحقق تاني', primary: false, onClick: function () { manualCheck(); } },
+          { label: 'تمام', primary: true, onClick: function () { dismissed = true; hideCard(); } }
+        ]);
         showCard();
       }
       return;
