@@ -65,6 +65,26 @@ const App = (function () {
     }));
   }
 
+  /* ترقية ناعمة: ضبط درجة النجاح في الترم الثاني والنهاية الصغرى الرسمية
+     لأي مادة قديمة مش موجود فيها الحقل — من غير ما نلمس أي درجة أو إعداد تاني. */
+  const OFFICIAL_PASS = {
+    'التربية الدينية': { passMark: 48, annualMin: 28, passPct: 60 }
+  };
+  function migrateSubjects(list) {
+    let changed = false;
+    (list || []).forEach((s) => {
+      if (s.passMark === undefined || s.passMark === null || s.passMark === '') {
+        const off = OFFICIAL_PASS[s.name] || {};
+        s.passMark = off.passMark != null ? off.passMark : 9;
+        if (off.annualMin && !Number(s.annualMin)) s.annualMin = off.annualMin;
+        if (off.passPct) s.passPct = off.passPct;
+        s.updatedAt = s.updatedAt || new Date().toISOString();
+        changed = true;
+      }
+    });
+    return changed;
+  }
+
   /* ---------------- تحميل البيانات ---------------- */
   async function reload() {
     const [students, classes, subjects, committees, schedule, users, audit, grades, locks] = await Promise.all([
@@ -76,6 +96,7 @@ const App = (function () {
     state.locks = locks || [];
     state.students = students || [];
     state.classes = classes || [];
+    if (migrateSubjects(subjects)) { try { await DB.bulkPut('subjects', subjects); } catch (e) { console.warn('subject migrate', e); } }
     state.subjects = subjects || [];
     state.committees = committees || [];
     state.schedule = schedule || [];
