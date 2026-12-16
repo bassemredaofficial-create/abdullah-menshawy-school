@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.٢٦';
+const APP_VERSION = '٢٠٢٦.١٢.٢٧';
 
 const App = (function () {
   const PERMS = {
@@ -67,12 +67,33 @@ const App = (function () {
 
   /* ترقية ناعمة: ضبط درجة النجاح في الترم الثاني والنهاية الصغرى الرسمية
      لأي مادة قديمة مش موجود فيها الحقل — من غير ما نلمس أي درجة أو إعداد تاني. */
+  const OFFICIAL_LIMITS = {
+    'اللغة العربية والخط العربي': { max: 80, min: 40 },
+    'اللغة الإنجليزية': { max: 60, min: 30 },
+    'الدراسات الاجتماعية': { max: 40, min: 20 },
+    'الرياضيات': { max: 60, min: 30 },
+    'العلوم': { max: 40, min: 20 },
+    'التربية الفنية': { max: 20, min: 10 },
+    'الكمبيوتر وتكنولوجيا المعلومات': { max: 20, min: 10 },
+    'التربية الدينية': { max: 40, min: 28 },
+    'نشاط اختياري ١': { max: 20, min: 10 },
+    'نشاط اختياري ٢': { max: 20, min: 10 },
+    'التربية الرياضية': { max: 20, min: 10 },
+    'التربية الموسيقية': { max: 20, min: 10 }
+  };
   const OFFICIAL_PASS = {
     'التربية الدينية': { passMark: 9, annualMin: 28, passPct: 70, annualMax: 40, termActual: 40, termFull: true }
   };
   function migrateSubjects(list) {
     let changed = false;
     (list || []).forEach((s) => {
+      /* النهايات الرسمية: أي مادة نهايتها الصغرى أو العظمى مخزّنة صفر تتاخد من الرسمي */
+      const offMax = OFFICIAL_LIMITS[s.name];
+      if (offMax) {
+        if (!Number(s.annualMax)) { s.annualMax = offMax.max; changed = true; }
+        if (!Number(s.annualMin)) { s.annualMin = offMax.min; changed = true; }
+        if (!Number(s.termActual)) { s.termActual = s.termFull ? offMax.max : offMax.max / 2; changed = true; }
+      }
       const off2 = OFFICIAL_PASS[s.name];
       if (off2 && (Number(s.passMark) !== off2.passMark || Number(s.passPct) !== off2.passPct || Number(s.annualMin) !== off2.annualMin || Number(s.annualMax) !== off2.annualMax || Number(s.termActual) !== off2.termActual || !s.termFull)) {
         s.passMark = off2.passMark; s.passPct = off2.passPct; s.annualMin = off2.annualMin;
