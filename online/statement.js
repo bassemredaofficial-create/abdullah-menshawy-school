@@ -26,6 +26,24 @@ window.Statement = (function () {
     return ar(txt.replace('.', '٫'));
   }
 
+  /* أعمدة الكشف: أساسية + عمود لكل مادة + المجموع + النتيجة */
+  const BASE_COLS = [
+    { key: 'no', label: 'م' },
+    { key: 'name', label: 'الاسم', required: true },
+    { key: 'seat', label: 'رقم الجلوس' },
+    { key: 'class', label: 'الفصل' }
+  ];
+  function allCols(subs) {
+    return BASE_COLS
+      .concat((subs || []).map((s2) => ({ key: 'sub:' + s2.id, label: s2.name })))
+      .concat([{ key: 'sum', label: 'المجموع' }, { key: 'result', label: 'النتيجة' }]);
+  }
+  function chosenCols(subs) {
+    const cols = allCols(subs);
+    const keys = (typeof Cols !== 'undefined' && Cols.enabled) ? Cols.enabled('statement', cols) : cols.map((c) => c.key);
+    return { cols, keys, has: (k) => keys.includes(k) };
+  }
+
   function subjects() {
     return (App.state.subjects || [])
       .filter((s) => s.active !== false)
@@ -172,6 +190,7 @@ window.Statement = (function () {
     <div class="card">
       <div class="card-head"><div><h3>بيان الدرجات</h3><div class="sub">كشف رصد درجات الفصل — نفس شكل كشف المدرسة الرسمي</div></div>
         <div class="row" style="gap:8px">
+          ${(typeof Cols !== 'undefined' && Cols.buttonHTML) ? Cols.buttonHTML('statement') : ''}
           <button class="btn" data-action="stmt-print" type="button">طباعة الكشف</button>
           <button class="btn" data-action="stmt-excel" type="button">تصدير Excel</button>
         </div>
@@ -196,6 +215,9 @@ window.Statement = (function () {
   };
 
   App.bindStatement = function () {
+    if (typeof Cols !== 'undefined' && Cols.bindAll) {
+      Cols.bindAll({ statement: { cols: allCols(subjects()), onChange: () => App.render() } });
+    }
     const g = document.getElementById('stGrade');
     const c = document.getElementById('stClass');
     const t = document.getElementById('stTerm');
@@ -214,24 +236,36 @@ window.Statement = (function () {
     const termName = u.term === 2 ? 'الفصل الدراسى الثانى' : 'الفصل الدراسى الأول';
     const gradeName = (cls && cls.grade) || u.grade || '';
 
-    const mainSubs = subs.filter((s) => s.countsInTotal);
-    const otherSubs = subs.filter((s) => !s.countsInTotal);
-    const th = mainSubs.map((s) => `<th>${U.esc(s.name)}</th>`).join('') + '<th>المجموع</th>' + otherSubs.map((s) => `<th>${U.esc(s.name)}</th>`).join('');
-    const limitsMax = mainSubs.map((s) => `<td>${fmt(maxOf(s))}</td>`).join('')
-      + `<td>${fmt(rows.length ? rows[0].sumMax : 0)}</td>`
-      + otherSubs.map((s) => `<td>${fmt(maxOf(s))}</td>`).join('');
-    const limitsMin = mainSubs.map((s) => `<td>${fmt(minOf(s))}</td>`).join('')
-      + `<td>${fmt(rows.length ? rows[0].sumMin : 0)}</td>`
-      + otherSubs.map((s) => `<td>${fmt(minOf(s))}</td>`).join('');
-    const body = rows.map((r, i) => `<tr>
-      <td>${U.ar(i + 1)}</td>
-      <td class="name">${U.esc(r.student.name)}${r.student.inclusion ? ' <span style="font-size:7pt;color:#7a1f2b">(دمج)</span>' : ''}</td>
-      <td>${r.student.seatNumber ? U.ar(r.student.seatNumber) : ''}</td>
-      <td>${U.esc(cls ? cls.name : '')}</td>
-      ${mainSubs.map((s) => `<td>${fmt(r.cells[s.id])}</td>`).join('')}
-      <td><b>${fmt(r.total)}</b></td>
-      ${otherSubs.map((s) => `<td>${fmt(r.cells[s.id])}</td>`).join('')}
-      <td>${U.esc(r.verdict)}</td></tr>`).join('');
+    const pick = chosenCols(subs);
+    const showSub = subs.filter((s2) => pick.has('sub:' + s2.id));
+    const lead = BASE_COLS.filter((c) => pick.has(c.key));
+    const leadCount = lead.length;
+    const showSum = pick.has('sum');
+    const showResult = pick.has('result');
+
+    const th = lead.map((c) => `<th>${U.esc(c.label)}</th>`).join('')
+      + showSub.map((s2) => `<th>${U.esc(s2.name)}</th>`).join('')
+      + (showSum ? '<th>المجموع</th>' : '')
+      + (showResult ? '<th>النتيجة</th>' : '');
+    const limitsMax = `<tr class="limits limits-max"><td colspan="${leadCount}">النهاية العظمى</td>`
+      + showSub.map((s2) => `<td>${fmt(maxOf(s2))}</td>`).join('')
+      + (showSum ? `<td>${fmt(rows.length ? rows[0].sumMax : 0)}</td>` : '')
+      + (showResult ? '<td></td>' : '') + '</tr>';
+    const limitsMin = `<tr class="limits limits-min"><td colspan="${leadCount}">النهاية الصغرى</td>`
+      + showSub.map((s2) => `<td>${fmt(minOf(s2))}</td>`).join('')
+      + (showSum ? `<td>${fmt(rows.length ? rows[0].sumMin : 0)}</td>` : '')
+      + (showResult ? '<td></td>' : '') + '</tr>';
+    const body = rows.map((r, i) => `<tr>`
+      + lead.map((c) => {
+        if (c.key === 'no') return `<td>${U.ar(i + 1)}</td>`;
+        if (c.key === 'name') return `<td class="name">${U.esc(r.student.name)}${r.student.inclusion ? ' <span style="font-size:7pt;color:#7a1f2b">(دمج)</span>' : ''}</td>`;
+        if (c.key === 'seat') return `<td>${r.student.seatNumber ? U.ar(r.student.seatNumber) : ''}</td>`;
+        return `<td>${U.esc(cls ? cls.name : '')}</td>`;
+      }).join('')
+      + showSub.map((s2) => `<td>${fmt(r.cells[s2.id])}</td>`).join('')
+      + (showSum ? `<td><b>${fmt(r.total)}</b></td>` : '')
+      + (showResult ? `<td>${U.esc(r.verdict)}</td>` : '')
+      + '</tr>').join('');
 
     return `<div class="page stmt-page">
       <div class="stmt-head">
@@ -243,9 +277,9 @@ window.Statement = (function () {
       </div>
       <table class="p-tbl stmt-print">
         <thead>
-          <tr><th>م</th><th>الاســــــــــــــم</th><th>رقم الجلوس</th><th>الفصل</th>${th}<th>النتيجة</th></tr>
-          <tr class="limits limits-max"><td colspan="4">النهاية العظمى</td>${limitsMax}<td></td></tr>
-          <tr class="limits limits-min"><td colspan="4">النهاية الصغرى</td>${limitsMin}<td></td></tr>
+          <tr>${th}</tr>
+          ${limitsMax}
+          ${limitsMin}
         </thead>
         <tbody>${body}</tbody>
       </table>
@@ -300,5 +334,5 @@ window.Statement = (function () {
   Actions['stmt-print'] = printSheet;
   Actions['stmt-excel'] = exportExcel;
 
-  return { printSheet, exportExcel, sheetHTML, rowOf, subjects, curClass };
+  return { printSheet, exportExcel, sheetHTML, rowOf, subjects, curClass, allCols };
 })();
