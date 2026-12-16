@@ -7,7 +7,7 @@ window.Actions = window.Actions || {};
   const STATUSES = ['مستجد', 'منقول', 'معيد', 'منازل'];
   const STUDENT_STATUS = ['مقيد', 'محوَّل خارجاً', 'موقوف'];
 
-  App.studentFilters = { q: '', grade: '', classId: '', status: '', religion: '' };
+  App.studentFilters = { q: '', grade: '', classId: '', status: '', religion: '', inclusion: '' };
 
   function classOf(s) { return App.state.classes.find(c => c.id === s.classId); }
   function committeeOf(s) { return App.state.committees.find(c => c.id === s.committeeId); }
@@ -26,6 +26,7 @@ window.Actions = window.Actions || {};
       if (f.religion === 'بدون') list = list.filter(s => !s.religion);
       else list = list.filter(s => (s.religion || '') === f.religion);
     }
+    if (f.inclusion === 'only') list = list.filter(s => !!s.inclusion);
     if (f.q) {
       const q = f.q.trim();
       list = list.filter(s => (s.name || '').includes(q) || String(s.nationalId || '').includes(U.toLatin(q)) || String(s.seatNumber || '') === U.toLatin(q));
@@ -40,6 +41,7 @@ window.Actions = window.Actions || {};
     const list = filtered();
     const total = App.state.students.filter(s => (s.status || 'مقيد') !== 'محوَّل خارجاً').length;
 
+    const incMode = App.studentFilters.inclusion === 'only';
     const rows = list.map((s, i) => {
       const cls = classOf(s), com = committeeOf(s);
       const archived = (s.status || 'مقيد') !== 'مقيد';
@@ -49,6 +51,7 @@ window.Actions = window.Actions || {};
         <td class="num">${s.nationalId ? U.ar(s.nationalId) : UI.badge('ناقص', 'warn')}</td>
         <td>${U.esc(s.gender || '—')}</td>
         <td>${U.esc(cls ? cls.name : '—')}</td>
+        ${incMode ? `<td>${U.esc(s.inclusionType || '—')}</td><td>${U.esc(s.inclusionDegree || '—')}</td>` : ''}
         <td><select class="inline mini" data-religion-for="${s.id}" title="تعديل الديانة">${UI.options(RELIGIONS, s.religion || '', '—')}</select></td>
         <td>${U.esc(s.enrollmentStatus || '—')}</td>
         <td class="num">${s.seatNumber ? U.ar(s.seatNumber) : '—'}</td>
@@ -67,6 +70,7 @@ window.Actions = window.Actions || {};
       ${UI.stat('عدد الفصول', U.ar(App.state.classes.length), `${U.ar(grades.length)} صفوف`)}
       ${UI.stat('بدون رقم قومي', U.ar(App.state.students.filter(s => !s.nationalId).length), 'تحتاج استكمال', 'warn')}
       ${UI.stat('بدون رقم جلوس', U.ar(App.state.students.filter(s => !s.seatNumber && (s.status || 'مقيد') === 'مقيد').length), 'من شاشة الجلوس', 'warn')}
+      ${UI.stat('طلاب الدمج', U.ar(App.state.students.filter(s => s.inclusion && (s.status || 'مقيد') !== 'محوَّل خارجاً' && !(() => { const c = classOf(s); return c && /ثالث|تالت/.test(String(c.grade || '')); })()).length), 'معلَّمون بشارة «دمج»', 'info')}
     </div>
 
     <div class="card">
@@ -79,6 +83,8 @@ window.Actions = window.Actions || {};
           <button class="btn" data-action="students-bulk-religion">تعديل الديانة جماعياً</button>
           <button class="btn" data-action="students-quality">تقرير جودة البيانات</button>
           <button class="btn" data-action="students-export">تصدير CSV</button>
+          <button class="btn" data-action="students-inclusion-print">كشف طلاب الدمج</button>
+          <button class="btn btn-ghost" data-action="students-inclusion-excel">كشف الدمج Excel</button>
         </div>
       </div>
       <div class="card-body">
@@ -96,11 +102,16 @@ window.Actions = window.Actions || {};
           <select class="inline" id="stReligion">
             ${UI.options(['مسلم', 'مسيحي', 'بدون'], App.studentFilters.religion, 'كل الديانات')}
           </select>
+          <select class="inline" id="stInclusion">
+            <option value=""${App.studentFilters.inclusion === '' ? ' selected' : ''}>كل التلاميذ</option>
+            <option value="only"${App.studentFilters.inclusion === 'only' ? ' selected' : ''}>طلاب الدمج فقط</option>
+          </select>
           <span class="spacer"></span>
           <span class="pill-count">الترتيب: بنين أولاً ثم بنات أبجدياً</span>
         </div>
         ${list.length ? `<div class="table-wrap"><table class="tbl">
           <thead><tr><th class="num">م</th><th>اسم التلميذ</th><th class="num">الرقم القومي</th><th>النوع</th><th>الفصل</th>
+          ${incMode ? '<th>نوع الإعاقة</th><th>درجة الإعاقة</th>' : ''}
           <th>الديانة</th><th>حالة القيد</th><th class="num">رقم الجلوس</th><th class="num">اللجنة</th><th>الحالة</th><th class="num">أدوات</th></tr></thead>
           <tbody>${rows}</tbody></table></div>` : UI.emptyState('لا يوجد تلاميذ', 'أضف تلميذاً يدوياً أو استورد ملف Excel')}
       </div>
@@ -123,6 +134,8 @@ window.Actions = window.Actions || {};
     if (status) status.addEventListener('change', e => { App.studentFilters.status = e.target.value; redraw(); });
     const rel = document.getElementById('stReligion');
     if (rel) rel.addEventListener('change', e => { App.studentFilters.religion = e.target.value; redraw(); });
+    const inc = document.getElementById('stInclusion');
+    if (inc) inc.addEventListener('change', e => { App.studentFilters.inclusion = e.target.value; redraw(); });
 
     // تعديل سريع للديانة من الجدول
     document.querySelectorAll('[data-religion-for]').forEach(sel => {
@@ -192,7 +205,7 @@ window.Actions = window.Actions || {};
     const v = s || {
       name: '', nationalId: '', gender: 'ذكر', birthDate: '', religion: 'مسلم', enrollmentStatus: 'مستجد',
       classId: '', seatNumber: '', secretNo: '', committeeId: '', secretCode1: '', secretCode2: '', code: '',
-      inclusion: false, inclusionType: '', inclusionDegree: '', transferredFrom: '', isTransferred: false, status: 'مقيد', notes: ''
+      inclusion: false, inclusionType: '', inclusionDegree: '', guardianName: '', guardianPhone: '', transferredFrom: '', isTransferred: false, status: 'مقيد', notes: ''
     };
     const grades = st.grades || [];
     const m = UI.modal({
@@ -207,6 +220,8 @@ window.Actions = window.Actions || {};
           ${UI.field('تاريخ الميلاد', `<input id="sfBirth" type="date" data-no-future value="${U.esc(v.birthDate || '')}">`)}
           ${UI.field('السن في ' + (st.ageDate ? U.fmtDateShort(st.ageDate) : ''), `<input id="sfAge" value="" disabled>`)}
           ${UI.field('الديانة', `<select id="sfRel">${UI.options(RELIGIONS, v.religion)}</select>`)}
+          ${UI.field('ولي الأمر', `<input id="sfGuardian" value="${U.esc(v.guardianName || '')}">`)}
+          ${UI.field('تليفون ولي الأمر', `<input id="sfGuardianPhone" class="keep-latin" inputmode="tel" value="${U.esc(v.guardianPhone || '')}">`)}
         </div>
         <hr>
         <h4 style="color:var(--maroon);margin-bottom:10px">بيانات القيد</h4>
@@ -340,6 +355,8 @@ window.Actions = window.Actions || {};
         secretCode1: body.querySelector('#sfS1').value.trim(),
         secretCode2: body.querySelector('#sfS2').value.trim(),
         code: body.querySelector('#sfCode').value.trim(),
+        guardianName: (body.querySelector('#sfGuardian') || {}).value ? body.querySelector('#sfGuardian').value.trim() : '',
+        guardianPhone: (body.querySelector('#sfGuardianPhone') || {}).value ? body.querySelector('#sfGuardianPhone').value.trim() : '',
         inclusion: body.querySelector('#sfInc').checked,
         inclusionType: body.querySelector('#sfIncType').value,
         inclusionDegree: body.querySelector('#sfIncDegree').value.trim(),
@@ -407,6 +424,58 @@ window.Actions = window.Actions || {};
     App.log('ترتيب التلاميذ', 'students', '', '', '', 'بنين ثم بنات أبجدياً');
     UI.toast('تم الترتيب', 'ok');
     App.render();
+  };
+
+  /* ---------------- كشف طلاب الدمج ---------------- */
+  function inclusionList() {
+    return App.state.students
+      .filter(s => s.inclusion && (s.status || 'مقيد') !== 'محوَّل خارجاً')
+      .filter(s => { const c = classOf(s); return !(c && /ثالث|تالت/.test(String(c.grade || ''))); })
+      .sort((a, b) => {
+        const ca = classOf(a), cb = classOf(b);
+        const ga = String(ca ? ca.grade : ''), gb = String(cb ? cb.grade : '');
+        if (ga !== gb) return ga.localeCompare(gb, 'ar');
+        const na = String(ca ? ca.name : ''), nb = String(cb ? cb.name : '');
+        if (na !== nb) return na.localeCompare(nb, 'ar', { numeric: true });
+        return U.compareNames(a.name, b.name);
+      });
+  }
+  App.inclusionList = inclusionList;
+
+  Actions['students-inclusion-print'] = function () {
+    const list = inclusionList();
+    if (!list.length) return UI.toast('مفيش تلاميذ معلَّمين كدمج', 'warn');
+    Print.open(Print.inclusionPages(list, classOf));
+  };
+
+  Actions['students-inclusion-excel'] = function () {
+    const list = inclusionList();
+    if (!list.length) return UI.toast('مفيش تلاميذ معلَّمين كدمج', 'warn');
+    const st = App.state.settings || {};
+    const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const head = ['م', 'الصف', 'الفصل', 'اسم التلميذ', 'رقم الجلوس', 'النوع', 'نوع الإعاقة', 'درجة الإعاقة', 'ولي الأمر', 'تليفون ولي الأمر', 'اللجنة'];
+    const rows = list.map((s, i) => {
+      const c = classOf(s), com = committeeOf(s);
+      return [i + 1, c ? c.grade : '', c ? c.name : '', s.name || '', s.seatNumber || '', s.gender || '',
+        s.inclusionType || '', s.inclusionDegree || '', s.guardianName || '', s.guardianPhone || '', com ? com.number : ''];
+    });
+    const th = head.map(h => `<th style="border:1px solid #000;background:#e8e8e8">${esc(h)}</th>`).join('');
+    const tr = rows.map(r => `<tr>${r.map(v => `<td style="border:1px solid #000;text-align:center">${esc(v)}</td>`).join('')}</tr>`).join('');
+    const html = `<html dir="rtl"><head><meta charset="utf-8"></head><body>
+      <table cellspacing="0" cellpadding="4" style="font-family:Arial;font-size:10pt">
+        <tr><td colspan="${head.length}" style="text-align:center;font-size:13pt;font-weight:bold">كشف طلاب الدمج</td></tr>
+        <tr><td colspan="${head.length}" style="text-align:center">${esc(st.administration || '')} — ${esc(st.schoolName || '')} — العام الدراسي ${esc(U.ar(st.academicYear || ''))}م</td></tr>
+        <tr><td colspan="${head.length}" style="text-align:center">العدد: ${U.ar(list.length)}</td></tr>
+        <tr>${th}</tr>${tr}
+      </table></body></html>`;
+    const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'كشف طلاب الدمج.xls';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    UI.toast('تم تصدير الكشف', 'ok');
   };
 
   Actions['students-export'] = function () {

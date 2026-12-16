@@ -159,7 +159,7 @@ window.Statement = (function () {
 
     const body = rows.length ? rows.map((r, i) => `<tr>
       <td class="num">${U.ar(i + 1)}</td>
-      <td>${U.esc(r.student.name)}</td>
+      <td>${U.esc(r.student.name)}${r.student.inclusion ? ' ' + '<span style="font-size:9px;color:#7a1f2b;border:1px solid #7a1f2b;border-radius:3px;padding:0 3px;margin-inline-start:4px;white-space:nowrap">دمج</span>' : ''}</td>
       <td class="num">${r.student.seatNumber ? U.ar(r.student.seatNumber) : ''}</td>
       <td>${U.esc(cls ? cls.name : '')}</td>
       ${mainSubs.map((s) => `<td class="num${r.cells[s.id] === 'غ' ? ' stmt-absent' : ''}">${fmt(r.cells[s.id])}</td>`).join('')}
@@ -225,7 +225,7 @@ window.Statement = (function () {
       + otherSubs.map((s) => `<td>${fmt(minOf(s))}</td>`).join('');
     const body = rows.map((r, i) => `<tr>
       <td>${U.ar(i + 1)}</td>
-      <td class="name">${U.esc(r.student.name)}</td>
+      <td class="name">${U.esc(r.student.name)}${r.student.inclusion ? ' <span style="font-size:7pt;color:#7a1f2b">(دمج)</span>' : ''}</td>
       <td>${r.student.seatNumber ? U.ar(r.student.seatNumber) : ''}</td>
       <td>${U.esc(cls ? cls.name : '')}</td>
       ${mainSubs.map((s) => `<td>${fmt(r.cells[s.id])}</td>`).join('')}

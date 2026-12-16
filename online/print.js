@@ -134,6 +134,39 @@ const Print = (function () {
     </div>`;
   }
 
+  /* كشف طلاب الدمج: الصف/الفصل/الاسم/رقم الجلوس/النوع/نوع الإعاقة/ولي الأمر والتليفون */
+  function inclusionPages(list, classOf) {
+    const rows = list.map((s, i) => {
+      const c = classOf ? classOf(s) : null;
+      return `<tr>
+        <td>${U.ar(i + 1)}</td>
+        <td>${U.esc(c ? c.grade : '')}</td>
+        <td>${U.esc(c ? c.name : '')}</td>
+        <td class="name">${U.esc(s.name || '')}</td>
+        <td>${s.seatNumber ? U.ar(s.seatNumber) : '—'}</td>
+        <td>${U.esc(s.gender || '')}</td>
+        <td>${U.esc(s.inclusionType || '—')}</td>
+        <td>${U.esc(s.inclusionDegree || '—')}</td>
+        <td>${U.esc(s.guardianName || '—')}</td>
+        <td>${U.esc(s.guardianPhone || '—')}</td>
+      </tr>`;
+    }).join('');
+    return `<div class="page">
+      ${head('كشف طلاب الدمج', `العدد: ${U.ar(list.length)} تلميذاً`)}
+      <table class="p-tbl">
+        <thead><tr>
+          <th style="width:5%">م</th><th style="width:13%">الصف</th><th style="width:8%">الفصل</th>
+          <th>اسم التلميذ</th><th style="width:8%">رقم الجلوس</th><th style="width:7%">النوع</th>
+          <th style="width:12%">نوع الإعاقة</th><th style="width:8%">الدرجة</th>
+          <th style="width:13%">ولي الأمر</th><th style="width:12%">التليفون</th>
+        </tr></thead>
+        <tbody>${rows || '<tr><td colspan="10" style="text-align:center;padding:16px">لا يوجد تلاميذ دمج</td></tr>'}</tbody>
+      </table>
+      <div class="alert alert-info" style="margin-top:6mm;font-size:9pt">يفضَّل توزيع طلاب الدمج على لجان الدور الأرضي.</div>
+      ${sign()}
+    </div>`;
+  }
+
   function open(html) {
     const root = document.getElementById('printRoot');
     root.innerHTML = `<div class="print-bar">
@@ -151,7 +184,7 @@ const Print = (function () {
     root.innerHTML = '';
   }
 
-  return { open, close, head, sign, attendancePages, seatCardPages, examCardPages, classListPage, studentsOfCommittee };
+  return { open, close, head, sign, attendancePages, seatCardPages, examCardPages, classListPage, inclusionPages, studentsOfCommittee };
 })();
 
 (function () {

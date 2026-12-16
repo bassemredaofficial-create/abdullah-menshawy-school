@@ -185,7 +185,7 @@ window.PassCert = (function () {
 
       <table class="cert-info">
         <tr>
-          <th>اسم التلميذ</th><td class="wide">${esc(student.name || '')}</td>
+          <th>اسم التلميذ</th><td class="wide">${esc(student.name || '')}${student.inclusion ? ' <span class="cert-inc">دمج</span>' : ''}</td>
           <th>تاريخ الميلاد</th><td>${dateShort(student.birthDate)}</td>
           <th>رقم الجلوس</th><td>${student.seatNumber ? ar(student.seatNumber) : '—'}</td>
         </tr>
@@ -243,6 +243,7 @@ window.PassCert = (function () {
       .cert-page .cert-info th,.cert-page .cert-info td{border:1px solid #333;padding:7px 8px;font-size:13px;text-align:center}
       .cert-page .cert-info th{background:#f1f1f1;width:90px;font-weight:700}
       .cert-page .cert-info td.wide{text-align:right;font-weight:700}
+      .cert-page .cert-inc{font-size:9px;color:#7a1f2b;border:1px solid #7a1f2b;border-radius:3px;padding:0 4px;margin-inline-start:6px;font-weight:600}
       .cert-page .cert-lead{font-size:13.5px;line-height:2.1;margin:8px 0 12px;text-align:justify}
       .cert-page .cert-tbl th,.cert-page .cert-tbl td{border:1px solid #333;padding:6px 3px;font-size:11px;text-align:center}
       .cert-page .cert-tbl thead th{background:#e6efe9;font-weight:700;font-size:10.5px;line-height:1.35}
