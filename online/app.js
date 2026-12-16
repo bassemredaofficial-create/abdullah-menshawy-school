@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٧';
+const APP_VERSION = '٢٠٢٦.١٢.١٨';
 
 const App = (function () {
   const PERMS = {
@@ -335,9 +335,37 @@ const App = (function () {
     });
   }
 
-  async function afterLogin(user) {
+  /* الجلسة: لو «البقاء متصلاً» شغال بتتخزن في localStorage (بتفضل بعد قفل البرنامج)،
+     ولو مقفول بتتخزن في sessionStorage (بتنتهي مع قفل البرنامج). */
+  const SESSION_KEY_PERSIST = 'mc_session';
+  const SESSION_KEY_TEMP = 'mc_session_tmp';
+
+  function saveSession(userId, remember) {
+    try {
+      if (remember) {
+        localStorage.setItem(SESSION_KEY_PERSIST, userId);
+        sessionStorage.removeItem(SESSION_KEY_TEMP);
+      } else {
+        sessionStorage.setItem(SESSION_KEY_TEMP, userId);
+        localStorage.removeItem(SESSION_KEY_PERSIST);
+      }
+    } catch (e) {}
+  }
+
+  function readSession() {
+    try {
+      return sessionStorage.getItem(SESSION_KEY_TEMP) || localStorage.getItem(SESSION_KEY_PERSIST) || null;
+    } catch (e) { return null; }
+  }
+
+  function clearSession() {
+    try { sessionStorage.removeItem(SESSION_KEY_TEMP); } catch (e) {}
+    try { localStorage.removeItem(SESSION_KEY_PERSIST); } catch (e) {}
+  }
+
+  async function afterLogin(user, remember) {
     state.user = user;
-    sessionStorage.setItem('mc_session', user.id);
+    saveSession(user.id, remember !== false);
     user.lastLoginAt = new Date().toISOString();
     await DB.put('users', user);
     await reload();
@@ -349,7 +377,8 @@ const App = (function () {
   }
 
   function logout() {
-    sessionStorage.removeItem('mc_session');
+    clearSession();
+    if (window.Sync && Sync.signOut) { try { Sync.signOut(); } catch (e) {} }
     state.user = null;
     if (document.getElementById('printRoot').classList.contains('on')) Print.close();
     show('loginScreen');
@@ -369,7 +398,8 @@ const App = (function () {
       const user = users.find(u => String(u.username).trim() === username);
       if (!user && window.Sync && navigator.onLine && pass) {
         // جهاز جديد: الدخول من السيرفر ثم تنزيل البيانات وإنشاء الحساب محلياً
-        try { await serverLoginAndCreate(username, pass); return; }
+        const remEl = document.getElementById('loginRemember');
+        try { await serverLoginAndCreate(username, pass, !remEl || remEl.checked); return; }
         catch (e) { console.warn('server login', e.message); }
       }
       if (!user) {
@@ -389,14 +419,16 @@ const App = (function () {
       if (!pass) { err.textContent = 'اكتب كلمة المرور'; err.hidden = false; return; }
       const { hash } = await U.hashPassword(pass, user.salt);
       if (hash !== user.passHash) { err.textContent = 'كلمة المرور غير صحيحة'; err.hidden = false; return; }
+      const rememberEl = document.getElementById('loginRemember');
+      const remember = !rememberEl || rememberEl.checked;
       if (window.Sync && navigator.onLine) {
         try { await Sync.signIn(user.username, pass); } catch (e) { console.warn('sync signin', e.message); }
       }
-      await afterLogin(user);
+      await afterLogin(user, remember);
     });
   }
 
-  async function serverLoginAndCreate(username, pass) {
+  async function serverLoginAndCreate(username, pass, remember) {
     await Sync.signIn(username, pass, { allowSignup: false });
     const prof = Sync.state.profile || {};
     const { hash, salt } = await U.hashPassword(pass);
@@ -407,7 +439,7 @@ const App = (function () {
     };
     await DB.put('users', created);
     await Sync.syncNow('new-device');
-    await afterLogin(created);
+    await afterLogin(created, remember !== false);
     return created;
   }
 
@@ -567,7 +599,22 @@ const App = (function () {
   async function boot() {
     await DB.open();
     paintCopyright();
-    if (window.Sync) { try { Sync.init(); } catch (e) { console.warn('sync init', e); } }
+    if (window.Sync) {
+      try { Sync.init(); } catch (e) { console.warn('sync init', e); }
+      // لو جلسة السيرفر انتهت أو اتلغت: نرجّعه لشاشة الدخول برسالة مفهومة
+      if (Sync.onAuthLost) Sync.onAuthLost(function (reason) {
+        clearSession();
+        state.user = null;
+        show('loginScreen');
+        const err = document.getElementById('loginError');
+        if (err) {
+          err.textContent = reason || 'انتهت الجلسة — سجّل دخول تاني';
+          err.hidden = false;
+        }
+        const p = document.getElementById('loginPass');
+        if (p) p.value = '';
+      });
+    }
     bindLogin();
     bindSetup();
     if (App.bindSetPassword) App.bindSetPassword();
@@ -585,9 +632,9 @@ const App = (function () {
     } else {
       state.settings = settings;
       applyBrand();
-      const sid = sessionStorage.getItem('mc_session');
+      const sid = readSession();
       const user = users.find(u => u.id === sid && u.active !== false);
-      if (user) await afterLogin(user);
+      if (user) await afterLogin(user, localStorage.getItem(SESSION_KEY_PERSIST) === user.id);
       else show('loginScreen');
     }
     // تحويل الأرقام إلى عربية-هندية أثناء الكتابة نفسها (مع الحفاظ على مكان المؤشر)

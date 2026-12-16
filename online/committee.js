@@ -1,0 +1,223 @@
+/* ================= أعضاء الكنترول =================
+   قايمة أعضاء الكنترول بتتخزن جوه إعدادات البرنامج (settings.committee)
+   عشان تتزامن مع باقي البيانات من غير أي جدول جديد أو SQL يدوي.
+   كل الحقول اختيارية ما عدا الاسم.
+*/
+window.Committee = (function () {
+  const ROLE_PRESETS = ['رئيس الكنترول', 'عضو كنترول', 'مراجع', 'إداري'];
+  const OTHER = '__other__';
+
+  function all() {
+    const st = (App.state.settings && App.state.settings.committee) || [];
+    return st.slice().sort((a, b) => (a.order || 0) - (b.order || 0));
+  }
+
+  function roleText(m) {
+    if (!m) return '';
+    if (m.role === OTHER) return m.customRole || 'دور آخر';
+    return m.role || '';
+  }
+
+  async function persist(next, action, itemName) {
+    const st = App.state.settings;
+    st.committee = next.map((m, i) => Object.assign({}, m, { order: i }));
+    st.updatedAt = new Date().toISOString();
+    await DB.setMeta('settings', st);
+    App.log(action, 'settings', 'settings', itemName || '', '', '');
+    App.render();
+  }
+
+  function card() {
+    const canEdit = App.can('settings');
+    const rows = all();
+    const body = rows.length ? rows.map((m, i) => `<tr>
+      <td class="num">${U.ar(i + 1)}</td>
+      <td><b>${U.esc(m.name)}</b>${m.note ? `<div class="small muted">${U.esc(m.note)}</div>` : ''}</td>
+      <td>${U.esc(m.subject || '—')}</td>
+      <td>${U.esc(roleText(m))}</td>
+      <td class="num">${U.esc(m.phone || '—')}</td>
+      <td>${m.username ? UI.badge('عنده حساب', 'ok') : UI.badge('بدون حساب', 'mute')}</td>
+      <td class="num">${canEdit ? `
+        <button class="btn btn-sm btn-ghost" data-action="committee-up" data-id="${U.esc(m.id)}" title="لأعلى">▲</button>
+        <button class="btn btn-sm btn-ghost" data-action="committee-down" data-id="${U.esc(m.id)}" title="لأسفل">▼</button>
+        <button class="btn btn-sm" data-action="committee-edit" data-id="${U.esc(m.id)}">تعديل</button>
+        <button class="btn btn-sm btn-danger" data-action="committee-del" data-id="${U.esc(m.id)}">حذف</button>` : ''}</td>
+    </tr>`).join('') : `<tr><td colspan="7" class="muted" style="text-align:center;padding:18px">لسه مفيش أعضاء. اضغط «+ إضافة عضو».</td></tr>`;
+
+    return `<div class="card">
+      <div class="card-head">
+        <div><h3>أعضاء الكنترول</h3><div class="sub">الاسم والدور والمادة والتوقيع — كل الحقول اختيارية ما عدا الاسم</div></div>
+        <div class="row" style="gap:8px">
+          ${canEdit ? `<button class="btn btn-primary" data-action="committee-add" type="button">+ إضافة عضو</button>` : UI.badge('للعرض فقط', 'mute')}
+          <button class="btn" data-action="committee-print" type="button">طباعة الكشف</button>
+        </div>
+      </div>
+      <div class="card-body tight">
+        <table class="tbl">
+          <thead><tr><th class="num">م</th><th>الاسم</th><th>المادة</th><th>الدور</th><th class="num">الهاتف</th><th>الحساب</th><th class="num">أدوات</th></tr></thead>
+          <tbody>${body}</tbody>
+        </table>
+      </div>
+    </div>`;
+  }
+
+  function form(item) {
+    const isNew = !item;
+    const m = UI.modal({
+      title: isNew ? 'إضافة عضو كنترول' : 'تعديل عضو كنترول',
+      body: `
+        <div class="grid-2">
+          ${UI.field('الاسم *', `<input id="cmName" value="${U.esc(item ? item.name : '')}" required>`)}
+          ${UI.field('المادة (اختياري)', `<input id="cmSubject" value="${U.esc(item ? (item.subject || '') : '')}">`)}
+          ${UI.field('الدور', `<select id="cmRole">${ROLE_PRESETS.map(r => `<option value="${U.esc(r)}" ${item && item.role === r ? 'selected' : ''}>${U.esc(r)}</option>`).join('')}
+            <option value="${OTHER}" ${item && item.role === OTHER ? 'selected' : ''}>دور آخر (اكتبه)</option></select>`)}
+          ${UI.field('الدور الآخر', `<input id="cmCustom" value="${U.esc(item ? (item.customRole || '') : '')}" placeholder="اكتب الدور" ${item && item.role === OTHER ? '' : 'disabled'}>`)}
+          ${UI.field('رقم الهاتف (اختياري)', `<input id="cmPhone" inputmode="tel" class="keep-latin" value="${U.esc(item ? (item.phone || '') : '')}">`)}
+          ${UI.field('ملاحظة (اختياري)', `<input id="cmNote" value="${U.esc(item ? (item.note || '') : '')}">`)}
+        </div>
+        <hr>
+        <label class="row" style="gap:8px;align-items:center">
+          <input type="checkbox" id="cmMakeAccount" ${item && item.username ? 'checked disabled' : ''}>
+          <span>إنشاء حساب دخول للبرنامج (اختياري)</span>
+        </label>
+        <div id="cmAccountBox" style="display:${item && item.username ? 'block' : 'none'};margin-top:8px">
+          <div class="grid-3">
+            ${UI.field('رقم الدخول', `<input id="cmLogin" class="keep-latin" value="${U.esc(item ? (item.username || '') : '')}" ${item && item.username ? 'disabled' : ''}>`)}
+            ${UI.field('كلمة المرور', `<input id="cmPass" type="password" minlength="4" ${item && item.username ? 'disabled' : ''}>`)}
+            ${UI.field('الصلاحية', `<select id="cmLevel" ${item && item.username ? 'disabled' : ''}>
+              <option value="viewer">مشاهد — قراءة فقط</option>
+              <option value="teacher">مدرس — رصد مواده</option>
+              <option value="control">رئيس الكنترول — رصد وقفل وطباعة</option>
+              <option value="admin">مسئول الحاسب — كل الصلاحيات</option>
+            </select>`)}
+          </div>
+          <div class="small muted">لو الحساب اتعمل خلاص، تعديله من شاشة المستخدمين.</div>
+        </div>`,
+      footer: `<button class="btn btn-primary" data-save type="button">حفظ</button><button class="btn" data-cancel type="button">إلغاء</button>`
+    });
+
+    const roleSel = m.body.querySelector('#cmRole');
+    const custom = m.body.querySelector('#cmCustom');
+    roleSel.addEventListener('change', () => {
+      custom.disabled = roleSel.value !== OTHER;
+      if (custom.disabled) custom.value = '';
+    });
+    const chk = m.body.querySelector('#cmMakeAccount');
+    const box = m.body.querySelector('#cmAccountBox');
+    chk.addEventListener('change', () => { box.style.display = chk.checked ? 'block' : 'none'; });
+
+    m.foot.querySelector('[data-cancel]').addEventListener('click', () => m.close());
+    m.foot.querySelector('[data-save]').addEventListener('click', async () => {
+      const name = m.body.querySelector('#cmName').value.trim();
+      if (!name) return UI.toast('اكتب اسم العضو', 'bad');
+      const role = roleSel.value;
+      const customRole = role === OTHER ? custom.value.trim() : '';
+      if (role === OTHER && !customRole) return UI.toast('اكتب الدور', 'bad');
+
+      const rec = Object.assign({}, item || {}, {
+        id: (item && item.id) || ('cm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)),
+        name,
+        subject: m.body.querySelector('#cmSubject').value.trim(),
+        role,
+        customRole,
+        phone: m.body.querySelector('#cmPhone').value.trim(),
+        note: m.body.querySelector('#cmNote').value.trim()
+      });
+
+      const makeAccount = chk.checked && !(item && item.username);
+      let accountNote = '';
+      if (makeAccount) {
+        const login = m.body.querySelector('#cmLogin').value.trim();
+        const pass = m.body.querySelector('#cmPass').value;
+        const level = m.body.querySelector('#cmLevel').value;
+        if (!login || !pass) return UI.toast('اكتب رقم الدخول وكلمة المرور', 'bad');
+        try {
+          const created = await Sync.createAccount({ login, password: pass, name, role: level });
+          rec.username = login;
+          rec.level = level;
+          rec.userId = created && created.id ? created.id : '';
+        } catch (e) {
+          return UI.toast('تعذر إنشاء الحساب: ' + (e.message || e), 'bad', 6000);
+        }
+        accountNote = ' + حساب دخول';
+      }
+
+      const next = all().filter(x => x.id !== rec.id).concat([rec]);
+      if (item) next.sort((a, b) => (a.order || 0) - (b.order || 0));
+      await persist(next, item ? 'تعديل عضو كنترول' : 'إضافة عضو كنترول', name);
+      m.close();
+      UI.toast((item ? 'تم تعديل العضو' : 'تم إضافة العضو') + accountNote, 'ok');
+    });
+  }
+
+  /* كشف الطباعة */
+  function printSheet() {
+    const rows = all();
+    if (!rows.length) return UI.toast('مفيش أعضاء لتطبعهم', 'warn');
+    const st = App.state.settings || {};
+    const cells = rows.map((m, i) => `<tr>
+      <td>${U.ar(i + 1)}</td>
+      <td class="name">${U.esc(m.name)}</td>
+      <td>${U.esc(m.subject || '')}</td>
+      <td>${U.esc(roleText(m))}</td>
+      <td>${U.esc(m.phone || '')}</td>
+      <td style="width:26%"></td>
+    </tr>`).join('');
+    const html = `<div class="page">
+      <div class="p-head">
+        <div class="p-t">${U.esc(st.administration || '')} — ${U.esc(st.schoolName || '')}</div>
+        <div class="p-s">العام الدراسي ${U.esc(U.ar(st.academicYear || ''))}</div>
+        <div class="p-s"><b>كشف أعضاء الكنترول</b></div>
+      </div>
+      <table class="p-tbl">
+        <thead><tr><th style="width:6%">م</th><th>الاسم</th><th style="width:16%">المادة</th><th style="width:18%">الدور</th><th style="width:16%">الهاتف</th><th>التوقيع</th></tr></thead>
+        <tbody>${cells}</tbody>
+      </table>
+      <div class="p-sign" style="margin-top:26px">
+        <div>مدير المدرسة<br><b>${U.esc(st.principal || '')}</b></div>
+        <div>رئيس الكنترول<br><b>${U.esc(st.controlHead || '')}</b></div>
+        <div>مسئول الحاسب<br><b>${U.esc(st.computerOfficer || '')}</b></div>
+      </div>
+    </div>`;
+    Print.open(html);
+  }
+
+  /* الأدوات */
+  Actions['committee-add'] = function () { form(null); };
+  Actions['committee-edit'] = function (el) {
+    const id = el.dataset.id;
+    form(all().find(x => x.id === id));
+  };
+  Actions['committee-del'] = async function (el) {
+    const id = el.dataset.id;
+    const m = all().find(x => x.id === id);
+    if (!m) return;
+    const ok = await UI.confirm({
+      title: 'حذف عضو',
+      message: 'حذف العضو «' + m.name + '» من القايمة؟',
+      detail: m.username ? 'الحساب على السيرفر هيفضل موجود — امسحه من شاشة المستخدمين لو تحب.' : '',
+      danger: true,
+      okText: 'حذف'
+    });
+    if (!ok) return;
+    await persist(all().filter(x => x.id !== id), 'حذف عضو كنترول', m.name);
+    UI.toast('تم حذف العضو', 'ok');
+  };
+  Actions['committee-up'] = async function (el) {
+    const list = all();
+    const i = list.findIndex(x => x.id === el.dataset.id);
+    if (i <= 0) return;
+    [list[i - 1], list[i]] = [list[i], list[i - 1]];
+    await persist(list, 'ترتيب أعضاء الكنترول', '');
+  };
+  Actions['committee-down'] = async function (el) {
+    const list = all();
+    const i = list.findIndex(x => x.id === el.dataset.id);
+    if (i < 0 || i >= list.length - 1) return;
+    [list[i + 1], list[i]] = [list[i], list[i + 1]];
+    await persist(list, 'ترتيب أعضاء الكنترول', '');
+  };
+  Actions['committee-print'] = function () { printSheet(); };
+
+  return { card, list: all, printSheet };
+})();

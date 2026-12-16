@@ -16,6 +16,7 @@ window.Sync = (function () {
   const EMAIL_DOMAIN = '@menshawy.local';
 
   let cfg = null, session = null, busy = false, timer = null, applyingRemote = false;
+  let authLostHandler = null;
   const state = { configured: false, signedIn: false, online: navigator.onLine, pending: 0, lastSync: null, error: '', running: false };
 
   function loadJSON(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
@@ -39,6 +40,7 @@ window.Sync = (function () {
     window.addEventListener('offline', () => { state.online = false; renderChip(); });
     refreshPending();
     renderChip();
+    if (state.signedIn) { ensureFreshSession(); }
     if (canSync()) {
       if (timer) clearInterval(timer);
       timer = setInterval(() => { if (canSync()) syncNow('interval'); }, 30000);
@@ -115,6 +117,50 @@ window.Sync = (function () {
     return data;
   }
 
+
+  /* إنشاء حساب مستخدم جديد على السيرفر (من شاشة أعضاء الكنترول أو المستخدمين).
+     بيستخدم جلسة الأدمن الحالية، ومش بيغيّر جلسة اللي بيعمل الحساب. */
+  async function createAccount(opts) {
+    const o = opts || {};
+    if (!state.configured) throw new Error('إعدادات السيرفر غير مكتملة');
+    if (!session || !session.access_token) throw new Error('سجّل الدخول للسيرفر الأول');
+    const login = String(o.login == null ? '' : o.login).trim();
+    if (!login) throw new Error('اكتب رقم الدخول');
+    const pass = String(o.password || '');
+    if (pass.length < 4) throw new Error('كلمة المرور قصيرة');
+    const email = emailFor(login);
+    let up = null;
+    try {
+      up = await api('/auth/v1/signup', { method: 'POST', noAuth: true, body: JSON.stringify({ email, password: pass }) });
+    } catch (e) {
+      if (e.status === 422 || /already|registered|exists/i.test(String(e.message || ''))) {
+        throw new Error('رقم الدخول ده معمول له حساب قبل كده');
+      }
+      throw new Error('تعذر إنشاء الحساب: ' + (e.message || e));
+    }
+    const uid = up && up.user && up.user.id;
+    if (!uid) throw new Error('السيرفر مارجّعش بيانات الحساب');
+    if (!up.access_token) {
+      throw new Error('الحساب اتعمل لكن السيرفر بيطلب تأكيد إيميل — لازم يتقفل «Confirm email» في إعدادات Supabase (Authentication → Sign In / Providers → Email).');
+    }
+    try {
+      await api('/rest/v1/profiles', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify([{
+          id: uid,
+          username: login,
+          name: o.name || login,
+          role: o.role || 'viewer',
+          active: true
+        }])
+      });
+    } catch (e) {
+      throw new Error('الحساب اتعمل لكن حفظ الصلاحية فشل: ' + (e.message || e));
+    }
+    return { id: uid, username: login };
+  }
+
   async function signIn(username, password, opts) {
     if (!state.configured) throw new Error('إعدادات السيرفر غير مكتملة');
     const allowSignup = !(opts && opts.allowSignup === false);
@@ -160,6 +206,35 @@ window.Sync = (function () {
     renderChip();
     syncNow('signin');
     return session;
+  }
+
+  /* الجلسة انتهت أو اتلغت من السيرفر: بنقفل الجلسة المحلية ونبلّغ الواجهة
+     عشان ترجّع المستخدم لشاشة الدخول برسالة مفهومة بدل ما يفضل معلق. */
+  function lostSession(reason) {
+    session = null;
+    try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+    state.signedIn = false;
+    state.error = reason || 'انتهت الجلسة';
+    renderChip();
+    if (authLostHandler) { try { authLostHandler(state.error); } catch (e) {} }
+  }
+
+  function onAuthLost(fn) { authLostHandler = typeof fn === 'function' ? fn : null; }
+
+  /* بنجدّد التوكن قبل ما ينتهي، ولو التجديد فشل بنعتبر الجلسة انتهت */
+  async function ensureFreshSession() {
+    if (!session || !session.access_token) return false;
+    if (session.expires_at && (session.expires_at - 60000) > Date.now()) return true;
+    try {
+      await refreshSession();
+      state.signedIn = true;
+      state.error = '';
+      renderChip();
+      return true;
+    } catch (e) {
+      lostSession('انتهت الجلسة على السيرفر — سجّل دخول تاني');
+      return false;
+    }
   }
 
   async function refreshSession() {
@@ -457,7 +532,10 @@ window.Sync = (function () {
       return { sent, got };
     } catch (e) {
       state.error = e.message || String(e);
-      if (e.status === 401) { try { await refreshSession(); } catch (e2) { state.signedIn = false; } }
+      if (e.status === 401) {
+        try { await refreshSession(); state.signedIn = true; }
+        catch (e2) { lostSession('انتهت الجلسة على السيرفر — سجّل دخول تاني'); }
+      }
       return { error: state.error };
     } finally {
       busy = false; state.running = false; renderChip();
@@ -547,7 +625,7 @@ window.Sync = (function () {
   }
 
   return {
-    init, configure, signIn, signOut, syncNow, pushAll, backupToServer, updatePassword, state, renderChip, emailFor,
+    init, configure, signIn, signOut, syncNow, pushAll, backupToServer, updatePassword, createAccount, ensureFreshSession, onAuthLost, state, renderChip, emailFor,
     get cfg() { return cfg; }, get session() { return session; }
   };
 })();
