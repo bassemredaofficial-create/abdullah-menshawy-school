@@ -79,7 +79,7 @@ window.Actions = window.Actions || {};
           <thead><tr>
             <th class="num">الترتيب</th><th>المادة</th><th class="num">أعمال السنة</th><th class="num">تحريري</th><th class="num">عملي</th>
             <th class="num">المجموع</th><th class="num">الدرجة الفعلية للترم</th><th class="num">ن.عظمى آخر العام</th><th class="num">ن.صغرى</th>
-            <th class="num">نسبة النجاح</th><th class="num">نجاح الترم ٢</th><th class="num">تضاف للمجموع</th><th class="num">توزيع الأعمال</th><th class="num">أدوات</th>
+            <th class="num">نجاح الترم ٢</th><th class="num">نسبة النجاح</th><th class="num">تضاف للمجموع</th><th class="num">توزيع الأعمال</th><th class="num">أدوات</th>
           </tr></thead>
           <tbody>${rows || `<tr><td colspan="13">${UI.emptyState('لا توجد مواد')}</td></tr>`}</tbody>
         </table></div>

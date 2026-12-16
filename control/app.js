@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.٢١';
+const APP_VERSION = '٢٠٢٦.١٢.٢٢';
 
 const App = (function () {
   const PERMS = {
@@ -73,7 +73,7 @@ const App = (function () {
   function migrateSubjects(list) {
     let changed = false;
     (list || []).forEach((s) => {
-      if (s.passMark === undefined || s.passMark === null || s.passMark === '') {
+      if (s.passMark === undefined || s.passMark === null || s.passMark === '' || Number(s.passMark) === 0) {
         const off = OFFICIAL_PASS[s.name] || {};
         s.passMark = off.passMark != null ? off.passMark : 9;
         if (off.annualMin && !Number(s.annualMin)) s.annualMin = off.annualMin;
