@@ -44,21 +44,16 @@ window.Actions = window.Actions || {};
     <div class="card">
       <div class="card-head"><div><h3>المزامنة مع السيرفر</h3><div class="sub">اتصال بقاعدة بيانات Supabase — البرنامج يفضل شغال أوفلاين والتغييرات تتزامن لما النت يرجع</div></div></div>
       <div class="card-body">
-        <div class="small muted" style="margin-bottom:8px" id="syncStateLine"></div>
-        <div class="grid-3">
-          ${UI.field('Project URL', '<input id="syncUrl" dir="ltr" placeholder="https://xxxx.supabase.co" class="keep-latin">')}
-          ${UI.field('anon public key', '<input id="syncKey" dir="ltr" placeholder="eyJhbGciOi..." class="keep-latin">')}
-          ${UI.field('اسم المشروع (اختياري)', '<input id="syncLabel" placeholder="menshawy-control">')}
-        </div>
+        <div class="small muted" style="margin-bottom:10px" id="syncStateLine"></div>
+        <div class="alert alert-info" style="margin-bottom:10px">السيرفر متصل تلقائيًا — مفيش إعدادات مطلوبة. كل اللي محتاجه رقم الدخول وكلمة المرور.</div>
         <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px">
-          <button class="btn btn-primary" type="button" id="syncSave">حفظ الإعدادات</button>
-          <button class="btn" type="button" id="syncSignIn">تسجيل الدخول للسيرفر</button>
+          <button class="btn btn-primary" type="button" id="syncSignIn">تسجيل الدخول للسيرفر</button>
           <button class="btn" type="button" id="syncNowBtn">مزامنة الآن</button>
           <button class="btn btn-primary" type="button" id="syncAllBtn">رفع كل البيانات للسيرفر</button>
           <button class="btn btn-gold" type="button" id="syncBackup">نسخة احتياطية على السيرفر</button>
           <button class="btn btn-ghost" type="button" id="syncOut">خروج من السيرفر</button>
         </div>
-        <div class="small muted" style="margin-top:8px">الـanon key آمن يتحط هنا لأنه محمي بسياسات RLS. ممنوع تماماً تحط service_role key في البرنامج.</div>
+        <div class="small muted" style="margin-top:8px">الاتصال محمي بسياسات أمان على السيرفر (RLS): كل مستخدم يشوف ويعدّل حسب دوره فقط.</div>
       </div>
     </div>
 
@@ -130,14 +125,10 @@ window.Actions = window.Actions || {};
       if (!window.Sync) return;
       const st = Sync.state;
       const line = document.getElementById('syncStateLine');
-      const urlEl = document.getElementById('syncUrl');
-      const keyEl = document.getElementById('syncKey');
-      if (urlEl && Sync.cfg) urlEl.value = Sync.cfg.url || '';
-      if (keyEl && Sync.cfg) keyEl.value = Sync.cfg.key || '';
       const paint = () => {
         if (!line) return;
         const bits = [];
-        bits.push(st.configured ? 'السيرفر: مضبوط' : 'السيرفر: غير مضبوط');
+        bits.push('السيرفر: متصل');
         bits.push(st.signedIn ? 'الدخول: مسجل' : 'الدخول: غير مسجل');
         bits.push(st.online ? 'النت: متاح' : 'النت: مقطوع');
         if (st.pending) bits.push('في الانتظار: ' + U.ar(st.pending));
@@ -146,17 +137,8 @@ window.Actions = window.Actions || {};
         line.textContent = bits.join(' · ');
       };
       paint();
-      const save = document.getElementById('syncSave');
-      if (save) save.addEventListener('click', () => {
-        const ok = Sync.configure(urlEl.value, keyEl.value);
-        if (!ok) return UI.toast('اكتب Project URL و anon key', 'bad');
-        Sync.init();
-        UI.toast('تم حفظ إعدادات السيرفر', 'ok');
-        paint();
-      });
       const signInBtn = document.getElementById('syncSignIn');
       if (signInBtn) signInBtn.addEventListener('click', () => {
-        if (!Sync.state.configured) return UI.toast('احفظ إعدادات السيرفر أولاً', 'warn');
         const user = App.state.user;
         const m = UI.modal({
           title: 'تسجيل الدخول للسيرفر',
