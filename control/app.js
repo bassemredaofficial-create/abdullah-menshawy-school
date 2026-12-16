@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.٢٢';
+const APP_VERSION = '٢٠٢٦.١٢.٢٣';
 
 const App = (function () {
   const PERMS = {
@@ -48,7 +48,7 @@ const App = (function () {
       { name: 'العلوم', yearWork: 70, exam: 24, practical: 6, termActual: 20, annualMax: 40, annualMin: 20, passPct: 50, passMark: 9, countsInTotal: true },
       { name: 'التربية الفنية', yearWork: 70, exam: 30, practical: 0, termActual: 10, annualMax: 20, annualMin: 10, passPct: 50, passMark: 9, countsInTotal: false },
       { name: 'الكمبيوتر وتكنولوجيا المعلومات', yearWork: 70, exam: 24, practical: 6, termActual: 10, annualMax: 20, annualMin: 10, passPct: 50, passMark: 9, countsInTotal: false },
-      { name: 'التربية الدينية', yearWork: 70, exam: 30, practical: 0, termActual: 20, annualMax: 40, annualMin: 28, passPct: 60, passMark: 48, countsInTotal: false },
+      { name: 'التربية الدينية', yearWork: 70, exam: 30, practical: 0, termActual: 20, annualMax: 40, annualMin: 28, passPct: 70, passMark: 9, countsInTotal: false },
       { name: 'نشاط اختياري ١', yearWork: 100, exam: 0, practical: 0, termActual: 10, annualMax: 20, annualMin: 10, passPct: 50, countsInTotal: false },
       { name: 'نشاط اختياري ٢', yearWork: 100, exam: 0, practical: 0, termActual: 10, annualMax: 20, annualMin: 10, passPct: 50, countsInTotal: false },
       { name: 'التربية الرياضية', yearWork: 100, exam: 0, practical: 0, termActual: 10, annualMax: 20, annualMin: 10, passPct: 50, countsInTotal: false },
@@ -68,11 +68,16 @@ const App = (function () {
   /* ترقية ناعمة: ضبط درجة النجاح في الترم الثاني والنهاية الصغرى الرسمية
      لأي مادة قديمة مش موجود فيها الحقل — من غير ما نلمس أي درجة أو إعداد تاني. */
   const OFFICIAL_PASS = {
-    'التربية الدينية': { passMark: 48, annualMin: 28, passPct: 60 }
+    'التربية الدينية': { passMark: 9, annualMin: 28, passPct: 70 }
   };
   function migrateSubjects(list) {
     let changed = false;
     (list || []).forEach((s) => {
+      const off2 = OFFICIAL_PASS[s.name];
+      if (off2 && (Number(s.passMark) !== off2.passMark || Number(s.passPct) !== off2.passPct || Number(s.annualMin) !== off2.annualMin)) {
+        s.passMark = off2.passMark; s.passPct = off2.passPct; s.annualMin = off2.annualMin;
+        s.updatedAt = new Date().toISOString(); changed = true; return;
+      }
       if (s.passMark === undefined || s.passMark === null || s.passMark === '' || Number(s.passMark) === 0) {
         const off = OFFICIAL_PASS[s.name] || {};
         s.passMark = off.passMark != null ? off.passMark : 9;
