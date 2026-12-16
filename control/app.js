@@ -280,9 +280,25 @@ const App = (function () {
     const el = document.getElementById('views');
     const fn = Screens[state.view];
     if (!fn) { el.innerHTML = '<div class="alert alert-warn">الشاشة غير متاحة</div>'; return; }
+    /* الحفاظ على خانة البحث: لو المستخدم بيكتب، نرجّع التركيز والمؤشر بعد إعادة البناء */
+    const active = document.activeElement;
+    const keepId = (active && active.id && el.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) ? active.id : null;
+    let caret = null;
+    if (keepId && active.tagName !== 'SELECT' && typeof active.selectionStart === 'number') {
+      caret = [active.selectionStart, active.selectionEnd];
+    }
     try {
       const html = await fn();
       el.innerHTML = html;
+      if (keepId) {
+        const again = document.getElementById(keepId);
+        if (again) {
+          again.focus();
+          if (caret && typeof again.setSelectionRange === 'function') {
+            try { again.setSelectionRange(caret[0], caret[1]); } catch (e) { /* لا شيء */ }
+          }
+        }
+      }
     } catch (err) {
       console.error(err);
       el.innerHTML = `<div class="alert alert-bad">خطأ في عرض الشاشة: ${U.esc(err.message)}</div>`;
