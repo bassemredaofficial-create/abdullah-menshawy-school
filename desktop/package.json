@@ -1,7 +1,7 @@
 {
   "name": "menshawy-control-desktop",
   "productName": "برنامج الكنترول — مدرسة عبد الله المنشاوي",
-  "version": "1.0.0",
+  "version": "1.0.4",
   "description": "برنامج كنترول مدرسة عبد الله المنشاوي الإعدادية — نسخة الكمبيوتر",
   "main": "main.js",
   "author": {
@@ -12,6 +12,9 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "6.3.9"
   },
   "devDependencies": {
     "electron": "31.7.7",
@@ -27,11 +30,21 @@
     },
     "files": [
       "main.js",
+      "preload.js",
+      "update-ui.js",
       "package.json",
       "build/icon.ico",
       "app/**/*"
     ],
     "asar": true,
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "bassemredaofficial-create",
+        "repo": "abdullah-menshawy-school",
+        "releaseType": "release"
+      }
+    ],
     "win": {
       "target": [
         {
