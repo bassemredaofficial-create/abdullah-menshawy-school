@@ -14,7 +14,10 @@ window.Actions = window.Actions || {};
     seatNumber: ['رقم الجلوس', 'الجلوس', 'رقمالجلوس'],
     inclusion: ['دمج', 'الدمج'],
     transferredFrom: ['محول من', 'المدرسة المحول منها', 'محولمن'],
-    code: ['الكود', 'كود', 'كود الطالب']
+    code: ['الكود', 'كود', 'كود الطالب'],
+    secretNo: ['رقم السر', 'السر', 'رقمالسر'],
+    secretCode1: ['الرقم السري نصف العام', 'نصف العام', 'الرقم السرى نصف العام'],
+    secretCode2: ['الرقم السري آخر العام', 'الرقم السري اخر العام', 'الرقم السرى اخر العام']
   };
 
   const FIELD_LABELS = {
@@ -29,7 +32,10 @@ window.Actions = window.Actions || {};
     seatNumber: 'رقم الجلوس',
     inclusion: 'دمج',
     transferredFrom: 'محول من مدرسة',
-    code: 'الكود'
+    code: 'الكود',
+    secretNo: 'رقم السر',
+    secretCode1: 'الرقم السري نصف العام',
+    secretCode2: 'الرقم السري آخر العام'
   };
 
   function norm(s) {
@@ -368,6 +374,9 @@ window.Actions = window.Actions || {};
             isTransferred,
             transferredFrom: String(get('transferredFrom') == null ? '' : get('transferredFrom')).trim(),
             code: codeRaw,
+            secretNo: String(get('secretNo') == null ? '' : get('secretNo')).trim(),
+            secretCode1: String(get('secretCode1') == null ? '' : get('secretCode1')).trim(),
+            secretCode2: String(get('secretCode2') == null ? '' : get('secretCode2')).trim(),
             errs, warns
           });
         });
@@ -448,7 +457,9 @@ window.Actions = window.Actions || {};
             classId: cls ? cls.id : '',
             seatNumber: p.seat,
             committeeId: '',
-            secretCode1: '', secretCode2: '',
+            secretNo: p.secretNo || '',
+            secretCode1: p.secretCode1 || '',
+            secretCode2: p.secretCode2 || '',
             code: p.code,
             inclusion: p.inc,
             inclusionType: '', inclusionDegree: '',
