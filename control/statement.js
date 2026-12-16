@@ -49,8 +49,10 @@ window.Statement = (function () {
   }
 
   /* ---- الحساب ---- */
-  const maxOf = (s) => (Number(s.annualMax) || 0) / 2;
-  const minOf = (s) => (Number(s.annualMin) || 0) / 2;
+  /* الدين استثناء: نصيبه في الترم = النهاية العظمى والصغرى السنوية كاملة (٤٠ / ٢٨) */
+  const termFull = (s) => !!s.termFull || /الدين/.test(String(s.name || ''));
+  const maxOf = (s) => (Number(s.annualMax) || 0) / (termFull(s) ? 1 : 2);
+  const minOf = (s) => (Number(s.annualMin) || 0) / (termFull(s) ? 1 : 2);
 
   function rawOf(student, s, term) {
     const rec = (App.state.grades || []).find((g) => g.id === student.id + '|' + s.id + '|' + term);
