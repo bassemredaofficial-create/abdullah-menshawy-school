@@ -349,6 +349,20 @@ window.Sync = (function () {
     return out;
   }
 
+  /* PostgREST بيرفض أي مصفوفة فيها كائنات بمفاتيح مختلفة
+     ("All object keys must match")، فبنوحّد المفاتيح ونكمّل الناقص بـnull */
+  function sameKeys(rows) {
+    if (!Array.isArray(rows) || rows.length < 2) return rows || [];
+    const keys = [];
+    const seen = {};
+    rows.forEach((r) => Object.keys(r || {}).forEach((k) => { if (!seen[k]) { seen[k] = 1; keys.push(k); } }));
+    return rows.map((r) => {
+      const o = {};
+      keys.forEach((k) => { o[k] = (r && r[k] !== undefined) ? r[k] : null; });
+      return o;
+    });
+  }
+
   /* ---------------- الرفع ---------------- */
   async function push() {
     const items = await DB.getAll('outbox');
@@ -365,7 +379,7 @@ window.Sync = (function () {
         await api('/rest/v1/audit?on_conflict=id', {
           method: 'POST',
           headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-          body: JSON.stringify(rows)
+          body: JSON.stringify(sameKeys(rows))
         });
       }
       for (const it of items2) await DB.del('outbox', it.seq);
@@ -393,7 +407,7 @@ window.Sync = (function () {
         await api(`/rest/v1/${table}?on_conflict=id`, {
           method: 'POST',
           headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-          body: JSON.stringify(toSend)
+          body: JSON.stringify(sameKeys(toSend))
         });
       }
       if (deletes.length) {
@@ -567,7 +581,7 @@ window.Sync = (function () {
       }
       if (!rows.length) continue;
       for (let i = 0; i < rows.length; i += 200) {
-        const batch = rows.slice(i, i + 200).map(r => toServer(t, r));
+        const batch = sameKeys(rows.slice(i, i + 200).map(r => toServer(t, r)));
         await api(`/rest/v1/${t}?on_conflict=id`, {
           method: 'POST',
           headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },

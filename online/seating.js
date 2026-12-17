@@ -122,10 +122,22 @@ window.Actions = window.Actions || {};
     const totalAssigned = committees.reduce((sum, c) => sum + committeeCount(c), 0);
     const complete = students.length > 0 && totalAssigned === students.length && committees.length > 0;
 
+    const genderOf = (c) => {
+      const list = students.filter(s => s.committeeId === c.id);
+      const boys = list.filter(s => genderKeyOf(s) === 'boy').length;
+      const girls = list.filter(s => genderKeyOf(s) === 'girl').length;
+      const unknown = list.length - boys - girls;
+      return { boys, girls, unknown, mixed: boys > 0 && girls > 0 };
+    };
+    const mixedCommittees = committees.filter(c => genderOf(c).mixed);
     const rows = committees.map(c => {
       const n = committeeCount(c);
       const cap = c.capacity || (c.toSeat && c.fromSeat ? (c.toSeat - c.fromSeat + 1) : 0);
       const ok = cap ? n === cap : n > 0;
+      const g = genderOf(c);
+      const gTxt = g.mixed
+        ? UI.badge(`مختلطة: ${U.ar(g.boys)} بنين + ${U.ar(g.girls)} بنات`, 'bad')
+        : (g.boys ? UI.badge(`${U.ar(g.boys)} بنين`, 'ok') : (g.girls ? UI.badge(`${U.ar(g.girls)} بنات`, 'ok') : UI.badge('فاضية', 'warn')));
       return `<tr>
         <td class="num">${U.ar(c.number)}</td>
         <td>${U.esc(c.location || '—')}</td>
@@ -133,6 +145,7 @@ window.Actions = window.Actions || {};
         <td class="num">${c.toSeat ? U.ar(c.toSeat) : '—'}</td>
         <td class="num">${U.ar(n)}</td>
         <td class="num">${cap ? U.ar(cap) : '—'}</td>
+        <td>${gTxt}</td>
         <td>${ok ? UI.badge('مكتمل', 'ok') : UI.badge('ناقص', 'warn')}</td>
         <td class="num">
           <button class="btn btn-sm" data-action="committee-edit" data-id="${c.id}">تعديل</button>
@@ -157,6 +170,8 @@ window.Actions = window.Actions || {};
 
     ${planCard()}
 
+    ${mixedCommittees.length ? `<div class="alert alert-warn" style="font-weight:700">تنبيه: ${U.ar(mixedCommittees.length)} لجنة فيها بنين وبنات مع بعض: ${mixedCommittees.map(c => 'لجنة ' + U.ar(c.number)).join('، ')} — استخدم «توزيع على اللجان» من خطة الكنترول، أو نادي أ. باسم.</div>` : (committees.length ? `<div class="alert alert-ok">مفيش لجنة مختلطة: كل لجنة بنين لوحدها أو بنات لوحدها.</div>` : '')}
+
     <div class="card">
       <div class="card-head">
         <div><h3>اللجان</h3><div class="sub">توزيع التلاميذ على لجان الامتحان وربط كل تلميذ بلجنة</div></div>
@@ -172,10 +187,10 @@ window.Actions = window.Actions || {};
           <table class="tbl">
             <thead><tr>
               <th class="num">رقم اللجنة</th><th>المقر</th><th class="num">من رقم جلوس</th><th class="num">إلى رقم جلوس</th>
-              <th class="num">العدد</th><th class="num">السعة</th><th>الحالة</th><th class="num">أدوات</th>
+              <th class="num">العدد</th><th class="num">السعة</th><th>بنين / بنات</th><th>الحالة</th><th class="num">أدوات</th>
             </tr></thead>
             <tbody>${rows}</tbody>
-            <tfoot><tr><td colspan="4">الإجمالي</td><td class="num">${U.ar(totalAssigned)}</td><td colspan="3">${complete ? UI.badge('العدد مكتمل ✓', 'ok') : UI.badge('العدد غير مكتمل', 'warn')}</td></tr></tfoot>
+            <tfoot><tr><td colspan="4">الإجمالي</td><td class="num">${U.ar(totalAssigned)}</td><td colspan="4">${complete ? UI.badge('العدد مكتمل ✓', 'ok') : UI.badge('العدد غير مكتمل', 'warn')}</td></tr></tfoot>
           </table>
         </div>` : UI.emptyState('لا توجد لجان بعد', 'اضغط «توزيع اللجان تلقائياً» أو أضف لجنة يدوياً')}
       </div>
