@@ -78,7 +78,8 @@ window.Actions = window.Actions || {};
       <div class="card-head">
         <div><h3>خطة اللجان (من الكنترول)</h3><div class="sub">أعداد أولى وتانية في كل لجنة — اللجان ١–٤ بنين و٥–٨ بنات، وكل تلميذ من أولى جنبه تلميذ من تانية</div></div>
         <div class="row" style="gap:8px">
-          <button class="btn btn-primary" data-action="plan-save" type="button">حفظ الخطة</button>
+          <button class="btn btn-primary" data-action="plan-distribute" type="button">توزيع على اللجان</button>
+          <button class="btn" data-action="plan-save" type="button">حفظ الخطة</button>
         </div>
       </div>
       <div class="card-body">
@@ -455,4 +456,263 @@ window.Actions = window.Actions || {};
     });
   };
 
+
+  /* ------------ توزيع الطلاب على خطة اللجان (بمعاينة قبل التطبيق) ------------ */
+
+  function gradeKeyOf(s) {
+    const cls = (App.state.classes || []).find((c) => c.id === s.classId);
+    const g = String(cls ? cls.grade : '');
+    if (/أول/.test(g)) return 'g1';
+    if (/ثاني|ثان/.test(g)) return 'g2';
+    return '';
+  }
+
+  function genderKeyOf(s) {
+    const g = String(s.gender || '');
+    if (/ذكر|بنين|male/i.test(g)) return 'boy';
+    if (/أنثى|انثى|بنات|female/i.test(g)) return 'girl';
+    return '';
+  }
+
+  /* تبادل الفصول: ناخد واحد من كل فصل بالدور عشان مفيش فصل يتكدس في لجنة */
+  function interleaveByClass(list) {
+    const byClass = {};
+    list.forEach((s) => {
+      const k = s.classId || '?';
+      (byClass[k] = byClass[k] || []).push(s);
+    });
+    Object.keys(byClass).forEach((k) => byClass[k].sort((a, b) => U.compareStudents ? U.compareStudents(a, b) : String(a.name).localeCompare(String(b.name), 'ar')));
+    const keys = Object.keys(byClass);
+    const out = [];
+    let more = true;
+    while (more) {
+      more = false;
+      keys.forEach((k) => {
+        if (byClass[k].length) { out.push(byClass[k].shift()); more = true; }
+      });
+    }
+    return out;
+  }
+
+  function computeDistribution() {
+    const plan = committeePlan();
+    const committees = (App.state.committees || []).slice();
+    const byNumber = {};
+    committees.forEach((c) => { byNumber[Number(c.number)] = c; });
+    const students = (App.state.students || []).filter((s) => (s.status || 'مقيد') !== 'محوَّل خارجاً');
+    const issues = [];
+    const pool = { boy: { g1: [], g2: [] }, girl: { g1: [], g2: [] } };
+    students.forEach((s) => {
+      const gk = genderKeyOf(s);
+      const pk = gradeKeyOf(s);
+      if (!gk || !pk) { issues.push(s); return; }
+      pool[gk][pk].push(s);
+    });
+
+    const result = {};
+    plan.forEach((p) => { result[p.number] = { g1: [], g2: [] }; });
+    let overflow = 0;
+
+    ['boy', 'girl'].forEach((gk) => {
+      const group = plan.filter((p) => (gk === 'boy' ? p.gender === 'بنين' : p.gender === 'بنات'));
+      if (!group.length) return;
+      const nums = group.map((p) => p.number);
+      ['g1', 'g2'].forEach((pk) => {
+        const left = {};
+        group.forEach((p) => { left[p.number] = Math.max(0, Number(pk === 'g1' ? p.g1 : p.g2) || 0); });
+        const list = interleaveByClass(pool[gk][pk].slice());
+        let k = 0;
+        list.forEach((st) => {
+          let placed = null;
+          for (let t = 0; t < nums.length; t++) {
+            const n = nums[(k + t) % nums.length];
+            if (left[n] > 0) { placed = n; k = (k + t + 1) % nums.length; break; }
+          }
+          if (placed == null) {
+            placed = nums.slice().sort((a, b) => (result[a].g1.length + result[a].g2.length) - (result[b].g1.length + result[b].g2.length))[0];
+            overflow++;
+          } else {
+            left[placed]--;
+          }
+          result[placed][pk].push(st);
+        });
+      });
+    });
+
+    /* ترتيب الجلوس: تناوب أولى/تانية جوه كل لجنة ثم أرقام الجلوس بالتسلسل */
+    const start = Number((App.state.settings || {}).seatStart) || 1001;
+    let seat = start;
+    const assignments = [];
+    const rows = plan.slice().sort((a, b) => a.number - b.number).map((p) => {
+      const g1 = result[p.number].g1.slice();
+      const g2 = result[p.number].g2.slice();
+      const ordered = [];
+      const n = Math.max(g1.length, g2.length);
+      for (let i = 0; i < n; i++) {
+        if (g1[i]) ordered.push(g1[i]);
+        if (g2[i]) ordered.push(g2[i]);
+      }
+      ordered.forEach((st) => {
+        assignments.push({ student: st, committeeNumber: p.number, seat: seat++ });
+      });
+      const classes = {};
+      ordered.forEach((st) => {
+        const cls = (App.state.classes || []).find((c) => c.id === st.classId);
+        const key = cls ? cls.name : '—';
+        classes[key] = (classes[key] || 0) + 1;
+      });
+      return {
+        number: p.number,
+        gender: p.gender,
+        planG1: p.g1,
+        planG2: p.g2,
+        g1: g1.length,
+        g2: g2.length,
+        exists: !!byNumber[p.number],
+        classes
+      };
+    });
+
+    return {
+      rows,
+      assignments,
+      issues,
+      overflow,
+      total: students.length,
+      assigned: assignments.length,
+      planTotal: plan.reduce((a, p) => a + p.g1 + p.g2, 0),
+      startSeat: start,
+      endSeat: seat - 1
+    };
+  }
+
+  function planPreviewHtml(preview) {
+    const rows = preview.rows.map((r) => {
+      const planTotal = r.planG1 + r.planG2;
+      const actual = r.g1 + r.g2;
+      const d1 = r.g1 - r.planG1;
+      const d2 = r.g2 - r.planG2;
+      const part = (label, d) => (d === 0 ? '' : `${label} ${d > 0 ? '+' : '−'}${U.ar(Math.abs(d))}`);
+      const parts = [part('أولى', d1), part('تانية', d2)].filter(Boolean).join(' · ');
+      const state = !parts ? UI.badge('مطابق للخطة', 'ok') : UI.badge('فرق: ' + parts, 'warn');
+      const clsList = Object.keys(r.classes).map((k) => `${U.esc(k)} (${U.ar(r.classes[k])})`).join(' · ');
+      return `<tr>
+        <td class="num">${U.ar(r.number)}</td>
+        <td>${U.esc(r.gender)}</td>
+        <td class="num">${U.ar(r.planG1)} → <b>${U.ar(r.g1)}</b></td>
+        <td class="num">${U.ar(r.planG2)} → <b>${U.ar(r.g2)}</b></td>
+        <td class="num"><b>${U.ar(actual)}</b> / ${U.ar(planTotal)}</td>
+        <td>${state}</td>
+        <td class="small muted">${clsList || '—'}</td>
+      </tr>`;
+    }).join('');
+
+    const sumG1 = preview.rows.reduce((a, r) => a + r.g1, 0);
+    const sumG2 = preview.rows.reduce((a, r) => a + r.g2, 0);
+    const planG1Total = preview.rows.reduce((a, r) => a + r.planG1, 0);
+    const planG2Total = preview.rows.reduce((a, r) => a + r.planG2, 0);
+    const missing = preview.rows.filter((r) => !r.exists).map((r) => U.ar(r.number));
+    const notes = [];
+    if (preview.overflow) notes.push(`<div class="alert alert-warn">${U.ar(preview.overflow)} تلميذاً زيادة عن أعداد الخطة — اتوزعوا على اللجان اللي فيها مساحة.</div>`);
+    if (preview.issues.length) notes.push(`<div class="alert alert-warn">${U.ar(preview.issues.length)} تلميذاً بدون جنس أو صف واضح ومش هيتوزعوا: ${preview.issues.slice(0, 6).map((s) => U.esc(s.name)).join('، ')}${preview.issues.length > 6 ? '…' : ''}</div>`);
+    if (missing.length) notes.push(`<div class="alert alert-info">لجان مش موجودة في الشاشة وهتتعمل تلقائيًا عند التطبيق: ${missing.join('، ')}</div>`);
+
+    return `
+      <div class="table-wrap">
+        <table class="tbl">
+          <thead><tr>
+            <th class="num">اللجنة</th><th>الجنس</th><th class="num">أولى (خطة → فعلي)</th>
+            <th class="num">تانية (خطة → فعلي)</th><th class="num">المجموع</th><th>الحالة</th><th>الفصول</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+          <tfoot>
+            <tr>
+              <td colspan="2">الإجمالي الفعلي</td>
+              <td class="num">${U.ar(sumG1)}</td>
+              <td class="num">${U.ar(sumG2)}</td>
+              <td class="num"><b>${U.ar(sumG1 + sumG2)}</b></td>
+              <td colspan="2" class="small muted">أرقام الجلوس: من ${U.ar(preview.startSeat)} إلى ${U.ar(preview.endSeat)} — الترتيب تناوب أولى/تانية</td>
+            </tr>
+            <tr>
+              <td colspan="2">حسب الخطة</td>
+              <td class="num">${U.ar(planG1Total)}</td>
+              <td class="num">${U.ar(planG2Total)}</td>
+              <td class="num">${U.ar(planG1Total + planG2Total)}</td>
+              <td colspan="2" class="small muted">${preview.total} تلميذاً مقيداً في البرنامج</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      ${notes.join('')}`;
+  }
+
+  Actions['plan-distribute'] = function () {
+    if (!App.can('edit')) return UI.toast('غير مسموح لك بالتعديل', 'bad');
+    const preview = computeDistribution();
+    if (!preview.total) return UI.toast('مفيش تلاميذ مقيدين', 'warn');
+    const m = UI.modal({
+      title: 'معاينة توزيع اللجان',
+      wide: true,
+      body: `<div class="small muted" style="margin-bottom:8px">دي معاينة بس — مفيش أي حاجة بتتحفظ لحد ما تدوس «تطبيق التوزيع».</div>
+        ${planPreviewHtml(preview)}`,
+      footer: `<button class="btn btn-primary" data-apply type="button">تطبيق التوزيع</button>
+               <button class="btn" data-cancel type="button">إلغاء</button>`
+    });
+    m.foot.querySelector('[data-cancel]').addEventListener('click', () => m.close());
+    m.foot.querySelector('[data-apply]').addEventListener('click', async () => {
+      m.close();
+      await applyDistribution(preview);
+    });
+  };
+
+  async function applyDistribution(preview) {
+    await App.snapshot('قبل توزيع الطلاب على اللجان');
+    const committees = (App.state.committees || []).slice();
+    const byNumber = {};
+    committees.forEach((c) => { byNumber[Number(c.number)] = c; });
+    const created = [];
+    preview.rows.forEach((r) => {
+      if (!byNumber[r.number]) {
+        const c = {
+          id: U.uid('com'),
+          number: r.number,
+          location: 'لجنة ' + U.ar(r.number),
+          capacity: r.g1 + r.g2,
+          createdAt: new Date().toISOString()
+        };
+        committees.push(c);
+        byNumber[r.number] = c;
+        created.push(c);
+      }
+    });
+    const changed = [];
+    preview.assignments.forEach((a) => {
+      const st = App.state.students.find((x) => x.id === a.student.id);
+      const c = byNumber[a.committeeNumber];
+      if (!st || !c) return;
+      st.committeeId = c.id;
+      st.seatNumber = a.seat;
+      st.updatedAt = new Date().toISOString();
+      changed.push(st);
+    });
+    /* تحديث نطاق أرقام الجلوس لكل لجنة */
+    preview.rows.forEach((r) => {
+      const c = byNumber[r.number];
+      const seats = preview.assignments.filter((a) => a.committeeNumber === r.number).map((a) => a.seat);
+      if (c && seats.length) {
+        c.fromSeat = Math.min.apply(null, seats);
+        c.toSeat = Math.max.apply(null, seats);
+        c.capacity = r.g1 + r.g2;
+      }
+    });
+    await DB.bulkPut('committees', committees);
+    await DB.bulkPut('students', changed);
+    await App.reload();
+    App.log('توزيع الطلاب على اللجان', 'committees', '', '', `${changed.length} تلميذاً على ${preview.rows.length} لجنة`, '');
+    UI.toast(`اتوزّع ${U.ar(changed.length)} تلميذاً على ${U.ar(preview.rows.length)} لجنة`, 'ok', 4000);
+    App.render();
+  }
+
+  App.committeePreviewHtml = planPreviewHtml;
+  App.computeDistribution = computeDistribution;
 })();
