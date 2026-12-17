@@ -261,6 +261,46 @@ const Print = (function () {
     </div>`;
   }
 
+  /* كشف مصححي مادة وصف: الاسم/الموبايل/نوع العمل/التوقيع */
+  function correctorsSheetPage(subjectName, gradeName, rows) {
+    const list = (rows || []).slice();
+    const body = list.map((r, i) => `<tr>
+      <td>${U.ar(i + 1)}</td>
+      <td class="name">${U.esc((r.cor && r.cor.name) || '')}</td>
+      <td>${U.esc((r.cor && r.cor.phone) || '')}</td>
+      <td>${U.esc((r.types || []).join(' / ') || '—')}</td>
+      <td>${U.esc((r.cor && r.cor.note) || '')}</td>
+      <td style="width:18%"></td>
+    </tr>`).join('');
+    return `<div class="page">
+      ${head(`مصححو مادة ${subjectName} — ${gradeName}`, `عدد المصححين: ${U.ar(list.length)}`)}
+      <table class="p-tbl">
+        <thead><tr><th style="width:6%">م</th><th>اسم المصحح</th><th style="width:18%">الموبايل</th><th style="width:18%">نوع العمل</th><th style="width:18%">ملاحظة</th><th style="width:16%">التوقيع</th></tr></thead>
+        <tbody>${body || `<tr><td colspan="6" style="text-align:center;padding:14px">لا يوجد مصححون مسجلون على هذه المادة</td></tr>`}</tbody>
+      </table>
+      ${sign()}
+    </div>`;
+  }
+
+  /* كشف إسنادات مصحح واحد */
+  function correctorCardPage(cor, rows) {
+    const body = (rows || []).map((a, i) => `<tr>
+      <td class="num">${U.ar(i + 1)}</td>
+      <td>${U.esc(a.subjectName || '')}</td>
+      <td>${U.esc(a.grade || '')}</td>
+      <td>${U.esc(a.type || '')}</td>
+      <td style="width:18%"></td>
+    </tr>`).join('');
+    return `<div class="page">
+      ${head('إسنادات المصحح: ' + ((cor && cor.name) || ''), `${cor && cor.phone ? 'الموبايل: ' + U.esc(cor.phone) + ' — ' : ''}عدد الإسنادات: ${U.ar((rows || []).length)}`)}
+      <table class="p-tbl">
+        <thead><tr><th style="width:6%">م</th><th>المادة</th><th style="width:20%">الصف</th><th style="width:20%">نوع العمل</th><th style="width:18%">التوقيع</th></tr></thead>
+        <tbody>${body || `<tr><td colspan="5" style="text-align:center;padding:14px">لا توجد إسنادات لهذا المصحح</td></tr>`}</tbody>
+      </table>
+      ${sign()}
+    </div>`;
+  }
+
   /* أعمدة كشف طلاب الدمج — يقدر المستخدم يخفي/يظهر أي عمود غير إجباري */
   const INCLUSION_COLS = [
     { key: 'no', label: 'م' },
@@ -326,7 +366,7 @@ const Print = (function () {
     root.innerHTML = '';
   }
 
-  return { open, close, head, sign, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, invigilatorsExamPage, invigilatorCardPage, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
+  return { open, close, head, sign, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, invigilatorsExamPage, invigilatorCardPage, correctorsSheetPage, correctorCardPage, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
 })();
 
 (function () {
