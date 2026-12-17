@@ -7,7 +7,8 @@ window.Actions = window.Actions || {};
     { value: 'admin', label: 'رئيس الكنترول — كل الصلاحيات' },
     { value: 'data', label: 'مسئول الحاسب — إدخال وتعديل البيانات' },
     { value: 'view', label: 'مدير المدرسة — عرض وطباعة' },
-    { value: 'teacher', label: 'مدرس أول — عرض وطباعة' }
+    { value: 'teacher', label: 'مدرس أول — عرض وطباعة' },
+    { value: 'system', label: 'رئيس لجنة النظام والمراقبة — الرصد والمراجعة والقفل والطباعة' }
   ];
   App.ROLES = ROLES;
   App.roleLabel = v => (ROLES.find(r => r.value === v) || {}).label || v;

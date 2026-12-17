@@ -4,7 +4,7 @@
    كل الحقول اختيارية ما عدا الاسم.
 */
 window.Committee = (function () {
-  const ROLE_PRESETS = ['رئيس الكنترول', 'عضو كنترول', 'مراجع', 'إداري'];
+  const ROLE_PRESETS = ['رئيس الكنترول', 'رئيس لجنة النظام والمراقبة', 'عضو كنترول', 'مراجع', 'إداري'];
   const OTHER = '__other__';
 
   function all() {
@@ -89,7 +89,7 @@ window.Committee = (function () {
               <button type="button" class="btn btn-sm" id="cmGenCode" ${item && item.username ? 'disabled' : ''}>توليد كود</button>
             </div>`)}
             ${UI.field('الصلاحية', `<select id="cmLevel" ${item && item.username ? 'disabled' : ''}>
-              ${[['viewer', 'مشاهد — قراءة فقط'], ['teacher', 'مدرس — رصد مواده'], ['control', 'رئيس الكنترول — رصد وقفل وطباعة'], ['admin', 'مسئول الحاسب — كل الصلاحيات']]
+              ${[['viewer', 'مشاهد — قراءة فقط'], ['teacher', 'مدرس — رصد مواده'], ['control', 'رئيس الكنترول — رصد وقفل وطباعة'], ['system', 'رئيس لجنة النظام والمراقبة — رصد وقفل وطباعة'], ['admin', 'مسئول الحاسب — كل الصلاحيات']]
                 .map(([v, label]) => `<option value="${v}" ${((item && item.level) || 'viewer') === v ? 'selected' : ''}>${label}</option>`).join('')}
             </select>`, 'اختار صلاحية العضو — الافتراضي «مشاهد» (قراءة فقط)')}
           </div>

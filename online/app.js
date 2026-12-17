@@ -2,12 +2,15 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.٤٧';
+const APP_VERSION = '٢٠٢٦.١٢.٤٨';
 
 const App = (function () {
   const PERMS = {
     admin: ['settings', 'users', 'edit', 'print', 'backup', 'grades', 'lock', 'unlock'],
     control: ['grades', 'lock', 'unlock', 'print'],
+    /* رئيس لجنة النظام والمراقبة: نفس صلاحيات رئيس الكنترول بالظبط —
+       رصد ومراجعة وقفل وطباعة وكل الصفوف، ومن غير إدارة مستخدمين أو إعدادات أو حذف */
+    system: ['grades', 'lock', 'unlock', 'print'],
     teacher: ['grades', 'print'],
     viewer: ['print']
   };
