@@ -60,7 +60,10 @@ window.Actions = window.Actions || {};
         <td class="num keep-latin" style="direction:ltr">${U.esc(inv.phone || '—')}</td>
         <td>${n ? U.esc(committeeLabel(n)) : UI.badge('بدون لجنة', 'warn')}</td>
         <td class="small muted">${U.esc(inv.note || '—')}</td>
-        <td class="num">${App.can('edit') ? `
+        <td class="num">
+          <button class="btn btn-sm" data-action="inv-card-print" data-id="${U.esc(inv.id)}">جدوله</button>
+          <button class="btn btn-sm btn-ghost" data-action="inv-card-excel" data-id="${U.esc(inv.id)}">Excel</button>
+          ${App.can('edit') ? `
           <button class="btn btn-sm" data-action="inv-edit" data-id="${U.esc(inv.id)}">تعديل</button>
           <button class="btn btn-sm btn-danger" data-action="inv-del" data-id="${U.esc(inv.id)}">حذف</button>` : ''}</td>
       </tr>`;
@@ -127,8 +130,10 @@ window.Actions = window.Actions || {};
       </div>
     </div>
 
+    ${examCard()}
+
     <div class="card">
-      <div class="card-head"><div><h3>ملخّص التوزيع على اللجان</h3><div class="sub">كشف كل لجنة جاهز للطباعة أو التصدير</div></div></div>
+      <div class="card-head"><div><h3>ملخّص اللجان الأساسية</h3><div class="sub">كشف كل لجنة جاهز للطباعة أو التصدير</div></div></div>
       <div class="card-body tight">
         <div class="table-wrap">
           <table class="tbl">
@@ -154,7 +159,7 @@ window.Actions = window.Actions || {};
           ${UI.field('الاسم *', `<input id="invName" value="${U.esc(item ? item.name : '')}" required>`)}
           ${UI.field('رقم الموبايل', `<input id="invPhone" class="keep-latin" inputmode="tel" placeholder="01xxxxxxxxx" value="${U.esc(item ? (item.phone || '') : '')}">`)}
           ${UI.field('الصفة', `<select id="invRole">${ROLES.map((r) => `<option value="${U.esc(r)}" ${item && item.role === r ? 'selected' : ''}>${U.esc(r)}</option>`).join('')}</select>`)}
-          ${UI.field('اللجنة', `<select id="invCommittee">
+          ${UI.field('اللجنة الأساسية (اختياري)', `<select id="invCommittee">
             <option value="">بدون لجنة</option>
             ${numbers.map((n) => `<option value="${n}" ${item && Number(item.committeeNumber) === n ? 'selected' : ''}>${U.esc(committeeLabel(n))}</option>`).join('')}
           </select>`)}
@@ -244,4 +249,287 @@ window.Actions = window.Actions || {};
   };
 
   App.bindInvigilators = function () {};
+
+  /* ---------------- توزيع المراقبين على الامتحانات ----------------
+     كل امتحان = سجل في «الجدول الامتحاني» (المادة + التاريخ + من/إلى).
+     التوزيع بيتخزن في settings.invDuty = { [examId]: { "1": [invId, invId], ... } }
+     لجنة واحدة تقبل أكتر من مراقب، وممنوع نفس المراقب في لجنتين في نفس الامتحان. */
+
+  function exams() {
+    const list = (App.state.schedule || []).slice();
+    const subjName = (id) => {
+      const s = (App.state.subjects || []).find((x) => x.id === id);
+      return s ? s.name : '—';
+    };
+    return list
+      .map((r) => Object.assign({}, r, { subjectName: subjName(r.subjectId) }))
+      .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.from || '').localeCompare(String(b.from || '')));
+  }
+
+  function examLabel(e) {
+    if (!e) return '';
+    const d = e.date ? U.fmtDateShort(e.date) : (e.day || '');
+    const t = [e.from, e.to].filter(Boolean).join(' – ');
+    return `${e.subjectName || 'امتحان'} — ${d}${t ? ' — ' + t : ''}`;
+  }
+
+  function dutyAll() {
+    const st = App.state.settings || {};
+    if (!st.invDuty || typeof st.invDuty !== 'object') st.invDuty = {};
+    return st.invDuty;
+  }
+
+  function dutyOf(examId) {
+    const d = dutyAll();
+    if (!d[examId] || typeof d[examId] !== 'object') d[examId] = {};
+    return d[examId];
+  }
+
+  function currentExamId() {
+    const ex = exams();
+    const sel = document.getElementById('invExam');
+    if (sel && sel.value) return sel.value;
+    return App.invExamId || (ex[0] && ex[0].id) || '';
+  }
+
+  function assignedElsewhere(examId, committeeNumber) {
+    const map = dutyOf(examId);
+    const out = {};
+    Object.keys(map).forEach((n) => {
+      if (Number(n) === Number(committeeNumber)) return;
+      (map[n] || []).forEach((id) => { out[id] = Number(n); });
+    });
+    return out;
+  }
+
+  function examCard() {
+    const ex = exams();
+    if (!ex.length) {
+      return `<div class="card"><div class="card-head"><div><h3>توزيع المراقبين على الامتحانات</h3><div class="sub">محتاج الجدول الامتحاني الأول</div></div></div>
+        <div class="card-body"><div class="alert alert-info">الجدول الامتحاني فاضي. أضف مواعيد المواد من شاشة «الجدول الامتحاني» وبعدها توزّع المراقبين على كل امتحان.</div></div></div>`;
+    }
+    const examId = currentExamId();
+    const exam = ex.find((e) => e.id === examId) || ex[0];
+    const map = dutyOf(exam.id);
+    const all = list();
+    const byId = {};
+    all.forEach((i) => { byId[i.id] = i; });
+    const numbers = planNumbers();
+    const used = {};
+    Object.keys(map).forEach((n) => (map[n] || []).forEach((id) => { used[id] = true; }));
+
+    const rows = numbers.map((n) => {
+      const ids = (map[n] || []).filter((id) => byId[id]);
+      const names = ids.map((id) => `<span class="badge badge-ok" style="margin:2px">${U.esc(byId[id].name)}
+        ${App.can('edit') ? `<a href="#" data-action="inv-unassign" data-n="${n}" data-id="${U.esc(id)}" style="text-decoration:none;color:inherit">✕</a>` : ''}</span>`).join(' ') || UI.badge('من غير مراقب', 'warn');
+      return `<tr>
+        <td>${U.esc(committeeLabel(n))}</td>
+        <td>${names}</td>
+        <td class="num">${U.ar(ids.length)}</td>
+        <td class="num">${App.can('edit') ? `<button class="btn btn-sm" data-action="inv-assign" data-n="${n}">+ مراقب</button>` : ''}</td>
+      </tr>`;
+    }).join('');
+
+    const empty = numbers.filter((n) => !(map[n] || []).length);
+    const unassigned = all.filter((i) => !used[i.id]);
+
+    return `<div class="card">
+      <div class="card-head">
+        <div><h3>توزيع المراقبين على الامتحانات</h3><div class="sub">كل امتحان له توزيعه — واللجنة تقبل أكتر من مراقب</div></div>
+        <div class="row" style="gap:8px">
+          ${App.can('edit') ? `<button class="btn" data-action="inv-copy-prev" type="button">انسخ توزيع الامتحان السابق</button>` : ''}
+          <button class="btn btn-sm" data-action="inv-exam-print" type="button">كشف المراقبين</button>
+          <button class="btn btn-sm btn-ghost" data-action="inv-exam-excel" type="button">Excel</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="toolbar" style="margin-bottom:10px">
+          <label class="inline-field"><span>الامتحان</span>
+            <select id="invExam" onchange="App.render()">
+              ${ex.map((e) => `<option value="${U.esc(e.id)}" ${e.id === exam.id ? 'selected' : ''}>${U.esc(examLabel(e))}</option>`).join('')}
+            </select>
+          </label>
+          <span class="spacer"></span>
+          <span class="pill-count">متوزّع: ${U.ar(Object.keys(used).length)} · من غير توزيع: ${U.ar(unassigned.length)}</span>
+        </div>
+        ${empty.length ? `<div class="alert alert-warn">${U.ar(empty.length)} لجنة من غير مراقب في الامتحان ده: ${empty.map((n) => U.ar(n)).join('، ')}</div>` : `<div class="alert alert-ok">كل اللجان عليها مراقبين في الامتحان ده.</div>`}
+        <div class="table-wrap">
+          <table class="tbl">
+            <thead><tr><th>اللجنة</th><th>المراقبون</th><th class="num">العدد</th><th class="num">أدوات</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+        ${unassigned.length ? `<div class="small muted" style="margin-top:8px">من غير توزيع في الامتحان ده: ${unassigned.map((i) => U.esc(i.name)).join('، ')}</div>` : ''}
+      </div>
+    </div>`;
+  }
+
+  App.invExamCard = examCard;
+
+  Actions['inv-assign'] = function (el) {
+    if (!App.can('edit')) return UI.toast('غير مسموح لك بالتعديل', 'bad');
+    const n = Number(el.dataset.n);
+    const examId = currentExamId();
+    const busy = assignedElsewhere(examId, n);
+    const map = dutyOf(examId);
+    const cur = map[n] || [];
+    const options = list().filter((i) => !busy[i.id] && !cur.includes(i.id));
+    if (!options.length) return UI.toast('مفيش مراقبين متاحين للجنة دي (الباقي متوزعين على لجان تانية في نفس الامتحان)', 'warn', 5000);
+    const m = UI.modal({
+      title: 'إضافة مراقب — ' + committeeLabel(n),
+      body: `<div class="small muted" style="margin-bottom:8px">المراقب اللي متوزّع على لجنة تانية في نفس الامتحان مش بيظهر هنا.</div>
+        <div style="max-height:320px;overflow:auto">
+        ${options.map((i) => `<label class="row" style="gap:8px;align-items:center;padding:4px 0">
+          <input type="checkbox" class="inv-pick" value="${U.esc(i.id)}">
+          <span>${U.esc(i.name)} <span class="small muted">— ${U.esc(i.role || '')}${i.phone ? ' · ' + U.esc(i.phone) : ''}</span></span>
+        </label>`).join('')}
+        </div>`,
+      footer: `<button class="btn btn-primary" data-save type="button">إضافة</button><button class="btn" data-cancel type="button">إلغاء</button>`
+    });
+    m.foot.querySelector('[data-cancel]').addEventListener('click', () => m.close());
+    m.foot.querySelector('[data-save]').addEventListener('click', async () => {
+      const picked = [...m.body.querySelectorAll('.inv-pick:checked')].map((x) => x.value);
+      if (!picked.length) return UI.toast('اختار مراقب واحد على الأقل', 'warn');
+      const duty = dutyAll();
+      if (!duty[examId]) duty[examId] = {};
+      duty[examId][n] = (duty[examId][n] || []).concat(picked);
+      await saveDuty('توزيع مراقبين — ' + committeeLabel(n));
+      m.close();
+      UI.toast('تم توزيع ' + U.ar(picked.length) + ' مراقب على ' + committeeLabel(n), 'ok');
+    });
+  };
+
+  Actions['inv-unassign'] = async function (el) {
+    if (!App.can('edit')) return UI.toast('غير مسموح لك بالتعديل', 'bad');
+    const n = Number(el.dataset.n);
+    const id = el.dataset.id;
+    const examId = currentExamId();
+    const duty = dutyAll();
+    if (duty[examId] && duty[examId][n]) {
+      duty[examId][n] = duty[examId][n].filter((x) => x !== id);
+    }
+    await saveDuty('إلغاء توزيع مراقب — ' + committeeLabel(n));
+    UI.toast('اتشال من اللجنة', 'ok');
+  };
+
+  Actions['inv-copy-prev'] = async function () {
+    if (!App.can('edit')) return UI.toast('غير مسموح لك بالتعديل', 'bad');
+    const ex = exams();
+    const examId = currentExamId();
+    const idx = ex.findIndex((e) => e.id === examId);
+    if (idx <= 0) return UI.toast('مفيش امتحان سابق في الجدول', 'warn');
+    const prev = ex[idx - 1];
+    const duty = dutyAll();
+    const src = duty[prev.id] || {};
+    if (!Object.keys(src).length) return UI.toast('الامتحان السابق نفسه من غير توزيع', 'warn');
+    const ok = await UI.confirm({
+      title: 'نسخ توزيع الامتحان السابق',
+      message: 'هيتنسخ توزيع «' + examLabel(prev) + '» على «' + examLabel(ex[idx]) + '».',
+      detail: 'التوزيع الحالي للامتحان ده هيتستبدل. تقدر تعدّل بعده.'
+    });
+    if (!ok) return;
+    duty[examId] = JSON.parse(JSON.stringify(src));
+    await saveDuty('نسخ توزيع مراقبين');
+    UI.toast('اتنسخ توزيع الامتحان السابق', 'ok');
+  };
+
+  async function saveDuty(action) {
+    const st = App.state.settings;
+    st.updatedAt = new Date().toISOString();
+    await DB.setMeta('settings', st);
+    App.log(action, 'settings', 'invDuty', currentExamId(), '', '');
+    App.render();
+  }
+
+  /* كشوف الامتحان */
+  Actions['inv-exam-print'] = function () {
+    const examId = currentExamId();
+    const exam = exams().find((e) => e.id === examId);
+    if (!exam) return UI.toast('اختار امتحان', 'warn');
+    const map = dutyOf(exam.id);
+    const byId = {};
+    list().forEach((i) => { byId[i.id] = i; });
+    const data = planNumbers().map((n) => ({
+      number: n,
+      label: committeeLabel(n),
+      names: (map[n] || []).map((id) => (byId[id] ? byId[id].name : '')).filter(Boolean)
+    }));
+    Print.open(Print.invigilatorsExamPage(exam, data, { label: examLabel(exam) }));
+  };
+
+  Actions['inv-exam-excel'] = function () {
+    const examId = currentExamId();
+    const exam = exams().find((e) => e.id === examId);
+    if (!exam) return UI.toast('اختار امتحان', 'warn');
+    const map = dutyOf(exam.id);
+    const byId = {};
+    list().forEach((i) => { byId[i.id] = i; });
+    const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const th = ['اللجنة', 'المراقبون', 'العدد'].map((h) => `<th style="border:1px solid #000;background:#e8e8e8">${esc(h)}</th>`).join('');
+    const tr = planNumbers().map((n) => {
+      const names = (map[n] || []).map((id) => (byId[id] ? byId[id].name : '')).filter(Boolean);
+      return `<tr><td style="border:1px solid #000">${esc(committeeLabel(n))}</td><td style="border:1px solid #000">${esc(names.join('، '))}</td><td style="border:1px solid #000;text-align:center">${names.length}</td></tr>`;
+    }).join('');
+    const html = `<html dir="rtl"><head><meta charset="utf-8"></head><body>
+      <table cellspacing="0" cellpadding="4" style="font-family:Arial;font-size:10pt">
+        <tr><td colspan="3" style="text-align:center;font-size:13pt;font-weight:bold">مراقبو امتحان ${esc(exam.subjectName || '')} — ${esc(exam.date || exam.day || '')}</td></tr>
+        <tr>${th}</tr>${tr}
+      </table></body></html>`;
+    exportXls(html, 'مراقبو امتحان ' + (exam.subjectName || ''));
+  };
+
+  Actions['inv-card-print'] = function (el) {
+    const inv = list().find((x) => x.id === el.dataset.id);
+    if (!inv) return;
+    Print.open(Print.invigilatorCardPage(inv, invSchedule(inv.id), { label: inv.role || '' }));
+  };
+
+  Actions['inv-card-excel'] = function (el) {
+    const inv = list().find((x) => x.id === el.dataset.id);
+    if (!inv) return;
+    const rows = invSchedule(inv.id);
+    const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const th = ['التاريخ', 'اليوم', 'المادة', 'من', 'إلى', 'اللجنة'].map((h) => `<th style="border:1px solid #000;background:#e8e8e8">${esc(h)}</th>`).join('');
+    const tr = rows.map((r) => `<tr>
+      <td style="border:1px solid #000;text-align:center">${esc(r.date || '')}</td>
+      <td style="border:1px solid #000;text-align:center">${esc(r.day || '')}</td>
+      <td style="border:1px solid #000">${esc(r.subjectName || '')}</td>
+      <td style="border:1px solid #000;text-align:center">${esc(r.from || '')}</td>
+      <td style="border:1px solid #000;text-align:center">${esc(r.to || '')}</td>
+      <td style="border:1px solid #000;text-align:center">${esc(r.committee || '')}</td>
+    </tr>`).join('');
+    const html = `<html dir="rtl"><head><meta charset="utf-8"></head><body>
+      <table cellspacing="0" cellpadding="4" style="font-family:Arial;font-size:10pt">
+        <tr><td colspan="6" style="text-align:center;font-size:13pt;font-weight:bold">جدول مراقبة: ${esc(inv.name)}</td></tr>
+        <tr>${th}</tr>${tr}
+      </table></body></html>`;
+    exportXls(html, 'جدول مراقبة ' + inv.name);
+  };
+
+  function exportXls(html, name) {
+    const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name + '.xls';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    UI.toast('تم التصدير', 'ok');
+  }
+
+  /* جدول مراقبة مراقب واحد في كل الامتحانات */
+  function invSchedule(invId) {
+    const duty = dutyAll();
+    const out = [];
+    exams().forEach((e) => {
+      const map = duty[e.id] || {};
+      Object.keys(map).forEach((n) => {
+        if ((map[n] || []).includes(invId)) {
+          out.push({ date: e.date, day: e.day, subjectName: e.subjectName, from: e.from, to: e.to, committee: committeeLabel(Number(n)) });
+        }
+      });
+    });
+    return out;
+  }
+  App.invSchedule = invSchedule;
 })();

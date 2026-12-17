@@ -217,6 +217,50 @@ const Print = (function () {
     </div>`;
   }
 
+
+  /* كشف مراقبي امتحان: كل اللجان في صفحة واحدة */
+  function invigilatorsExamPage(exam, data, opts) {
+    const o = opts || {};
+    const rows = (data || []).map((c, i) => `<tr>
+      <td class="num">${U.ar(c.number)}</td>
+      <td>${U.esc(c.label || ('لجنة ' + U.ar(c.number)))}</td>
+      <td class="name">${U.esc((c.names || []).join(' — ') || 'لا يوجد')}</td>
+      <td class="num">${U.ar((c.names || []).length)}</td>
+      <td style="width:16%"></td>
+    </tr>`).join('');
+    const title = 'مراقبو امتحان ' + (exam && exam.subjectName ? exam.subjectName : '');
+    const sub = `${exam && exam.date ? U.fmtDateShort(exam.date) : (exam && exam.day) || ''}${exam && (exam.from || exam.to) ? ' — من ' + U.esc(exam.from || '') + ' إلى ' + U.esc(exam.to || '') : ''}`;
+    return `<div class="page">
+      ${head(title, sub)}
+      <table class="p-tbl">
+        <thead><tr><th style="width:8%">م</th><th style="width:22%">اللجنة</th><th>المراقبون</th><th style="width:10%">العدد</th><th style="width:16%">التوقيع</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="5" style="text-align:center;padding:14px">لا يوجد توزيع</td></tr>`}</tbody>
+      </table>
+      ${sign()}
+    </div>`;
+  }
+
+  /* كشف جدول مراقبة مراقب واحد في كل الامتحانات */
+  function invigilatorCardPage(inv, rows, opts) {
+    const o = opts || {};
+    const body = (rows || []).map((r, i) => `<tr>
+      <td class="num">${U.ar(i + 1)}</td>
+      <td class="num">${r.date ? U.fmtDateShort(r.date) : U.esc(r.day || '')}</td>
+      <td>${U.esc(r.subjectName || '')}</td>
+      <td class="num">${U.esc(r.from || '')} — ${U.esc(r.to || '')}</td>
+      <td>${U.esc(r.committee || '')}</td>
+      <td style="width:14%"></td>
+    </tr>`).join('');
+    return `<div class="page">
+      ${head('جدول مراقبة: ' + (inv && inv.name ? inv.name : ''), `${o.label ? U.esc(o.label) + ' — ' : ''}عدد الامتحانات: ${U.ar((rows || []).length)}`)}
+      <table class="p-tbl">
+        <thead><tr><th style="width:6%">م</th><th style="width:16%">التاريخ</th><th>المادة</th><th style="width:20%">الفترة</th><th style="width:16%">اللجنة</th><th style="width:14%">التوقيع</th></tr></thead>
+        <tbody>${body || `<tr><td colspan="6" style="text-align:center;padding:14px">لا يوجد توزيع لهذا المراقب</td></tr>`}</tbody>
+      </table>
+      ${sign()}
+    </div>`;
+  }
+
   /* أعمدة كشف طلاب الدمج — يقدر المستخدم يخفي/يظهر أي عمود غير إجباري */
   const INCLUSION_COLS = [
     { key: 'no', label: 'م' },
@@ -282,7 +326,7 @@ const Print = (function () {
     root.innerHTML = '';
   }
 
-  return { open, close, head, sign, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
+  return { open, close, head, sign, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, invigilatorsExamPage, invigilatorCardPage, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
 })();
 
 (function () {
