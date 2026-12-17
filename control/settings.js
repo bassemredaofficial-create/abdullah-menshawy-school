@@ -5,6 +5,9 @@ window.Actions = window.Actions || {};
 (function () {
 
   Screens.settings = function () {
+    if (!App.can('settings')) {
+      return '<div class="card"><div class="card-body"><div class="alert alert-bad">بيانات المدرسة متاحة لمسئول الحاسب فقط.</div></div></div>';
+    }
     const st = App.state.settings;
     const canEdit = App.can('settings');
     return `
