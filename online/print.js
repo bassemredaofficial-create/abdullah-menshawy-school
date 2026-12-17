@@ -7,6 +7,149 @@ const PRINT_LOGO = 'data:image/webp;base64,UklGRspPAQBXRUJQVlA4WAoAAAAQAAAA/wEA/
 const Print = (function () {
   const st = () => App.state.settings;
 
+  /* ---------------- إعدادات الطباعة (تتحفظ وتُطبَّق على كل التقارير) ---------------- */
+  const PAPER = {
+    A4: { w: 210, h: 297 }, A3: { w: 297, h: 420 }, A5: { w: 148, h: 210 },
+    Letter: { w: 216, h: 279 }, Legal: { w: 216, h: 356 }
+  };
+  const PRINT_DEFAULTS = {
+    paper: 'A4', orientation: 'portrait', top: 10, right: 10, bottom: 10, left: 10,
+    fontScale: 100, perPage: 4, order: 'seat'
+  };
+
+  function printSettings() {
+    const s = st() || {};
+    const p = Object.assign({}, PRINT_DEFAULTS, s.print || {});
+    if (!PAPER[p.paper]) p.paper = 'A4';
+    if (p.orientation !== 'landscape') p.orientation = 'portrait';
+    ['top', 'right', 'bottom', 'left'].forEach((k) => { p[k] = Math.max(0, Math.min(50, Number(p[k]) || 0)); });
+    p.fontScale = Math.max(60, Math.min(160, Number(p.fontScale) || 100));
+    p.perPage = [1, 2, 4, 6, 8, 9].includes(Number(p.perPage)) ? Number(p.perPage) : 4;
+    if (!['seat', 'name', 'class', 'committee'].includes(p.order)) p.order = 'seat';
+    return p;
+  }
+
+  function paperSize(p) {
+    const base = PAPER[p.paper] || PAPER.A4;
+    return p.orientation === 'landscape' ? { w: base.h, h: base.w } : { w: base.w, h: base.h };
+  }
+
+  /* يحقن @page والمقاسات والهوامش وحجم الخط قبل أي طباعة */
+  function applyPrintSettings() {
+    const p = printSettings();
+    const sz = paperSize(p);
+    const inner = { w: sz.w - p.left - p.right, h: sz.h - p.top - p.bottom };
+    const scale = p.fontScale / 100;
+    let el = document.getElementById('printSettingsStyle');
+    if (!el) {
+      el = document.createElement('style');
+      el.id = 'printSettingsStyle';
+      document.head.appendChild(el);
+    }
+    el.textContent = `
+      @page { size: ${p.paper} ${p.orientation}; margin: ${p.top}mm ${p.right}mm ${p.bottom}mm ${p.left}mm; }
+      #printRoot .page { width: ${inner.w}mm !important; min-height: ${inner.h}mm !important; max-height: ${inner.h}mm !important; padding: 0 !important; overflow: hidden; }
+      #printRoot .page.sc-page { height: ${inner.h}mm !important; display: flex; flex-direction: column; }
+      #printRoot .sc-grid { height: 100% !important; flex: 1 1 auto; gap: 3mm !important; }
+      #printRoot .p-tbl, #printRoot table.p-tbl { font-size: calc(11px * ${scale}) !important; }
+      #printRoot .sc-tbl, #printRoot table.sc-tbl { font-size: calc(7.9px * ${scale}) !important; }
+      #printRoot .sc-tbl th, #printRoot table.sc-tbl th { font-size: calc(7.4px * ${scale}) !important; }
+      #printRoot .sc-card { font-size: calc(8.4px * ${scale}) !important; }
+      #printRoot .sc-card .sc-title { font-size: calc(10.5px * ${scale}) !important; }
+      #printRoot .sc-card .sc-line b { font-size: calc(9.4px * ${scale}) !important; }
+      #printRoot .sc-card .sc-sign { font-size: calc(7.8px * ${scale}) !important; }
+      #printRoot .sc-card .sc-sched-title { font-size: calc(9.6px * ${scale}) !important; }
+      #printRoot .p-head .p-title { font-size: calc(16px * ${scale}) !important; }
+      #printRoot .stmt-tbl { font-size: calc(11px * ${scale}) !important; }
+      @media print {
+        html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+        #printRoot .page { box-shadow: none !important; margin: 0 !important; }
+      }`;
+    return p;
+  }
+
+  /* توزيع الكروت في الصفحة حسب «عدد العناصر في الصفحة» */
+  function gridStyle(p) {
+    const cols = p.perPage <= 2 ? 1 : (p.perPage <= 4 ? 2 : 3);
+    const rows = Math.max(1, Math.ceil(p.perPage / cols));
+    return `grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr)`;
+  }
+
+  function sortStudents(list, p) {
+    const arr = list.slice();
+    if (p.order === 'name') return arr.sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
+    if (p.order === 'class') {
+      const cn = (s) => { const c = App.state.classes.find((x) => x.id === s.classId); return c ? c.name : ''; };
+      return arr.sort((a, b) => String(cn(a)).localeCompare(String(cn(b)), 'ar') || (a.seatNumber || 0) - (b.seatNumber || 0));
+    }
+    if (p.order === 'committee') {
+      const nn = (s) => { const c = App.state.committees.find((x) => x.id === s.committeeId); return c ? Number(c.number) : 999; };
+      return arr.sort((a, b) => nn(a) - nn(b) || (a.seatNumber || 0) - (b.seatNumber || 0));
+    }
+    return arr.sort((a, b) => (a.seatNumber || 0) - (b.seatNumber || 0));
+  }
+
+  function settingsModal() {
+    const p = printSettings();
+    const m = UI.modal({
+      title: 'إعدادات الطباعة',
+      body: `
+        <div class="grid-2">
+          ${UI.field('حجم الورق', `<select id="psPaper">${Object.keys(PAPER).map((k) => `<option value="${k}" ${p.paper === k ? 'selected' : ''}>${k} (${U.ar(PAPER[k].w)}×${U.ar(PAPER[k].h)} مم)</option>`).join('')}</select>`)}
+          ${UI.field('الاتجاه', `<select id="psOrient">
+            <option value="portrait" ${p.orientation === 'portrait' ? 'selected' : ''}>طولي</option>
+            <option value="landscape" ${p.orientation === 'landscape' ? 'selected' : ''}>عرضي</option></select>`)}
+        </div>
+        <div class="grid-2">
+          ${UI.field('الهامش العلوي (مم)', `<input id="psTop" inputmode="numeric" value="${U.ar(p.top)}">`)}
+          ${UI.field('الهامش السفلي (مم)', `<input id="psBottom" inputmode="numeric" value="${U.ar(p.bottom)}">`)}
+        </div>
+        <div class="grid-2">
+          ${UI.field('الهامش الأيمن (مم)', `<input id="psRight" inputmode="numeric" value="${U.ar(p.right)}">`)}
+          ${UI.field('الهامش الأيسر (مم)', `<input id="psLeft" inputmode="numeric" value="${U.ar(p.left)}">`)}
+        </div>
+        <div class="grid-2">
+          ${UI.field('عدد العناصر في الصفحة', `<select id="psPerPage">${[1, 2, 4, 6, 8, 9].map((n) => `<option value="${n}" ${p.perPage === n ? 'selected' : ''}>${U.ar(n)}</option>`).join('')}</select>`)}
+          ${UI.field('ترتيب العناصر', `<select id="psOrder">
+            <option value="seat" ${p.order === 'seat' ? 'selected' : ''}>حسب رقم الجلوس</option>
+            <option value="name" ${p.order === 'name' ? 'selected' : ''}>حسب الاسم</option>
+            <option value="class" ${p.order === 'class' ? 'selected' : ''}>حسب الفصل</option>
+            <option value="committee" ${p.order === 'committee' ? 'selected' : ''}>حسب اللجنة</option></select>`)}
+        </div>
+        ${UI.field('حجم الخط (٪)', `<input id="psFont" inputmode="numeric" value="${U.ar(p.fontScale)}">`)}
+        <div class="small muted">الإعدادات بتتحفظ وتتطبق على كل التقارير، والهوامش بالمليمتر.</div>`,
+      footer: `<button class="btn btn-primary" data-save>حفظ وتطبيق</button><button class="btn" data-reset>الافتراضي</button><button class="btn" data-cancel>إلغاء</button>`
+    });
+    m.foot.querySelector('[data-cancel]').addEventListener('click', () => m.close());
+    m.foot.querySelector('[data-reset]').addEventListener('click', async () => {
+      await savePrintSettings(Object.assign({}, PRINT_DEFAULTS));
+      m.close();
+      UI.toast('رجعت إعدادات الطباعة الافتراضية', 'ok');
+    });
+    m.foot.querySelector('[data-save]').addEventListener('click', async () => {
+      const val = (id) => m.body.querySelector(id).value;
+      const next = {
+        paper: val('#psPaper'), orientation: val('#psOrient'),
+        top: U.num(val('#psTop')), right: U.num(val('#psRight')), bottom: U.num(val('#psBottom')), left: U.num(val('#psLeft')),
+        perPage: U.num(val('#psPerPage')), order: val('#psOrder'), fontScale: U.num(val('#psFont'))
+      };
+      await savePrintSettings(next);
+      m.close();
+      UI.toast('اتحفظت إعدادات الطباعة', 'ok');
+      App.render();
+    });
+  }
+
+  async function savePrintSettings(next) {
+    const s = App.state.settings || {};
+    s.print = Object.assign({}, PRINT_DEFAULTS, next);
+    s.updatedAt = new Date().toISOString();
+    App.state.settings = s;
+    await DB.setMeta('settings', s);
+    App.log('إعدادات الطباعة', 'settings', 'print', JSON.stringify(s.print), '', '');
+    applyPrintSettings();
+  }
+
   function head(title, extra) {
     const s = st();
     return `<div class="p-head">
@@ -177,11 +320,11 @@ const Print = (function () {
   }
 
   function examCardPages(students) {
-    const perPage = 4;   // ٤ كروت في ورقة A4 (٢×٢) — طلب أ. باسم
+    const perPage = printSettings().perPage;   // من إعدادات الطباعة (٤ كروت ٢×٢ افتراضيًا)
     const pages = [];
     for (let i = 0; i < students.length; i += perPage) {
       const chunk = students.slice(i, i + perPage);
-      pages.push(`<div class="page sc-page"><div class="sc-grid">${chunk.map((s) => studentCard(s)).join('')}</div></div>`);
+      pages.push(`<div class="page sc-page"><div class="sc-grid" style="${gridStyle(printSettings())}">${chunk.map((s) => studentCard(s)).join('')}</div></div>`);
     }
     return pages.join('');
   }
@@ -426,11 +569,14 @@ const Print = (function () {
   }
 
   function open(html) {
+    const p = applyPrintSettings();
     const root = document.getElementById('printRoot');
+    const sz = paperSize(p);
     root.innerHTML = `<div class="print-bar">
       <button class="btn btn-primary" onclick="window.print()">طباعة</button>
       <button class="btn" onclick="Print.close()">إغلاق</button>
-      <span class="badge badge-gold" style="align-self:center">معاينة قبل الطباعة — A4</span>
+      <button class="btn" onclick="Print.settings()">إعدادات الطباعة</button>
+      <span class="badge badge-gold" style="align-self:center">${U.esc(p.paper)} ${p.orientation === 'portrait' ? 'طولي' : 'عرضي'} — ${U.ar(sz.w)}×${U.ar(sz.h)} مم — خط ${U.ar(p.fontScale)}٪</span>
     </div>` + html;
     root.classList.add('on');
     root.scrollTop = 0;
@@ -442,7 +588,7 @@ const Print = (function () {
     root.innerHTML = '';
   }
 
-  return { open, close, head, sign, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, invigilatorsExamPage, invigilatorCardPage, correctorsSheetPage, correctorCardPage, studentCard, examSchedulePage, scheduleTable, scheduleRowsFor, durationWords, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
+  return { open, close, head, sign, settings: settingsModal, printSettings, applyPrintSettings, sortStudents, PRINT_DEFAULTS, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, invigilatorsExamPage, invigilatorCardPage, correctorsSheetPage, correctorCardPage, studentCard, examSchedulePage, scheduleTable, scheduleRowsFor, durationWords, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
 })();
 
 (function () {
@@ -453,6 +599,25 @@ const Print = (function () {
     const classes = App.state.classes.slice();
 
     return `
+    <div class="card">
+      <div class="card-head">
+        <div><h3>إعدادات الطباعة</h3><div class="sub">حجم الورق والاتجاه والهوامش وحجم الخط وعدد العناصر — بتتطبق على كل التقارير وتفضل محفوظة</div></div>
+        <div class="row" style="gap:8px">
+          <button class="btn" data-action="print-settings" type="button">تعديل الإعدادات</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="row" style="gap:14px;flex-wrap:wrap">
+          <span class="badge badge-ok">الورق: ${U.esc(Print.printSettings().paper)}</span>
+          <span class="badge badge-ok">الاتجاه: ${Print.printSettings().orientation === 'portrait' ? 'طولي' : 'عرضي'}</span>
+          <span class="badge badge-ok">الهوامش: ${U.ar(Print.printSettings().top)} / ${U.ar(Print.printSettings().right)} / ${U.ar(Print.printSettings().bottom)} / ${U.ar(Print.printSettings().left)} مم</span>
+          <span class="badge badge-ok">عدد العناصر في الصفحة: ${U.ar(Print.printSettings().perPage)}</span>
+          <span class="badge badge-ok">حجم الخط: ${U.ar(Print.printSettings().fontScale)}٪</span>
+          <span class="badge badge-ok">الترتيب: ${({ seat: 'رقم الجلوس', name: 'الاسم', class: 'الفصل', committee: 'اللجنة' })[Print.printSettings().order] || 'رقم الجلوس'}</span>
+        </div>
+      </div>
+    </div>
+
     <div class="alert alert-info">كل صفحة بمقاس A4 جاهزة للطباعة. تظهر معاينة قبل الطباعة، ويمكن الطباعة لكل اللجان أو لجنة واحدة.</div>
 
     <div class="stats">
@@ -549,13 +714,13 @@ const Print = (function () {
   }
 
   Actions['print-seatcards'] = function () {
-    const list = scopeStudents(document.getElementById('prSeatScope').value);
+    const list = Print.sortStudents(scopeStudents(document.getElementById('prSeatScope').value), Print.printSettings());
     if (!list.length) return UI.toast('لا يوجد تلاميذ بأرقام جلوس. وزّع أرقام الجلوس أولاً.', 'warn', 4000);
     Print.open(Print.seatCardPages(list));
   };
 
   Actions['print-examcards'] = function () {
-    const list = scopeStudents(document.getElementById('prExamScope').value);
+    const list = Print.sortStudents(scopeStudents(document.getElementById('prExamScope').value), Print.printSettings());
     if (!list.length) return UI.toast('لا يوجد تلاميذ بأرقام جلوس. وزّع أرقام الجلوس أولاً.', 'warn', 4000);
     if (!App.state.schedule.length) UI.toast('الجدول الامتحاني فارغ، سيظهر خالياً', 'warn', 4000);
     Print.open(Print.examCardPages(list));
@@ -633,6 +798,8 @@ const Print = (function () {
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
     UI.toast('تم تصدير بيانات الكروت', 'ok');
   };
+
+  Actions['print-settings'] = function () { Print.settings(); };
 
   App.bindPrint = function () {
     if (typeof Cols !== 'undefined' && Cols.bindAll) {
