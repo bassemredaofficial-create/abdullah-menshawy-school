@@ -155,6 +155,46 @@ const Print = (function () {
   }
 
   /* كشف طلاب الدمج: الصف/الفصل/الاسم/رقم الجلوس/النوع/نوع الإعاقة/ولي الأمر والتليفون */
+  /* كشف لجنة: أرقام الجلوس بالترتيب أو بالتناوب بين أولى وتانية */
+  function committeeSheetPage(info, list, opts) {
+    const o = opts || {};
+    const order = o.order || 'seat';
+    const rows = (list || []).slice();
+    let ordered = rows;
+    if (order === 'mix') {
+      const first = rows.filter((s) => /أول/.test(String(s.grade || '')) || s.__g === 1);
+      const second = rows.filter((s) => /ثاني|ثان/.test(String(s.grade || '')) || s.__g === 2);
+      const rest = rows.filter((s) => !first.includes(s) && !second.includes(s));
+      ordered = [];
+      const n = Math.max(first.length, second.length);
+      for (let i = 0; i < n; i++) {
+        if (first[i]) ordered.push(first[i]);
+        if (second[i]) ordered.push(second[i]);
+      }
+      ordered = ordered.concat(rest);
+    } else {
+      ordered.sort((a, b) => (Number(a.seatNumber) || 0) - (Number(b.seatNumber) || 0));
+    }
+    const body = ordered.map((s, i) => `<tr>
+      <td>${U.ar(i + 1)}</td>
+      <td>${s.seatNumber ? U.ar(s.seatNumber) : '—'}</td>
+      <td class="name">${U.esc(s.name || '')}</td>
+      <td>${U.esc(s.grade || '')}</td>
+      <td>${U.esc(s.className || '')}</td>
+      <td>${U.esc(s.gender || '')}</td>
+    </tr>`).join('');
+    const planLine = info ? `المخطط: أولى ${U.ar(info.g1 || 0)} · ثانية ${U.ar(info.g2 || 0)} · الإجمالي ${U.ar((info.g1 || 0) + (info.g2 || 0))}` : '';
+    return `<div class="page">
+      ${head(`كشف لجنة ${U.ar(info ? info.number : '')}`, `${info ? U.esc(info.gender || '') + ' — ' : ''}${planLine}`)}
+      <div class="alert alert-info" style="font-size:9pt;margin-bottom:4mm">عدد المثبت على اللجنة: ${U.ar(ordered.length)} تلميذاً — الترتيب: ${order === 'mix' ? 'تناوب أولى وتانية' : 'أرقام الجلوس'}</div>
+      <table class="p-tbl">
+        <thead><tr><th style="width:6%">م</th><th style="width:12%">رقم الجلوس</th><th>اسم التلميذ</th><th style="width:18%">الصف</th><th style="width:10%">الفصل</th><th style="width:9%">النوع</th></tr></thead>
+        <tbody>${body || `<tr><td colspan="6" style="text-align:center;padding:14px">لا يوجد تلاميذ مسجلون على هذه اللجنة بعد</td></tr>`}</tbody>
+      </table>
+      ${sign()}
+    </div>`;
+  }
+
   /* أعمدة كشف طلاب الدمج — يقدر المستخدم يخفي/يظهر أي عمود غير إجباري */
   const INCLUSION_COLS = [
     { key: 'no', label: 'م' },
@@ -220,7 +260,7 @@ const Print = (function () {
     root.innerHTML = '';
   }
 
-  return { open, close, head, sign, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
+  return { open, close, head, sign, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
 })();
 
 (function () {

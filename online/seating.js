@@ -11,6 +11,102 @@ window.Actions = window.Actions || {};
     return App.state.students.filter(s => s.committeeId === c.id && s.status !== 'محوَّل خارجاً').length;
   }
 
+  /* ---------------- خطة اللجان من الكنترول ---------------- */
+  const DEFAULT_PLAN = [
+    { number: 1, gender: 'بنين', g1: 20, g2: 17 },
+    { number: 2, gender: 'بنين', g1: 21, g2: 16 },
+    { number: 3, gender: 'بنين', g1: 21, g2: 15 },
+    { number: 4, gender: 'بنين', g1: 20, g2: 16 },
+    { number: 5, gender: 'بنات', g1: 22, g2: 17 },
+    { number: 6, gender: 'بنات', g1: 23, g2: 16 },
+    { number: 7, gender: 'بنات', g1: 23, g2: 17 },
+    { number: 8, gender: 'بنات', g1: 23, g2: 17 }
+  ];
+
+  function committeePlan() {
+    const st = App.state.settings || {};
+    const saved = Array.isArray(st.committeePlan) ? st.committeePlan : null;
+    if (!saved || !saved.length) return DEFAULT_PLAN.map((p) => Object.assign({}, p));
+    return DEFAULT_PLAN.map((d) => {
+      const f = saved.find((x) => Number(x.number) === d.number);
+      return f ? { number: d.number, gender: f.gender || d.gender, g1: Number(f.g1) || 0, g2: Number(f.g2) || 0 } : Object.assign({}, d);
+    });
+  }
+
+  function gradeOfStudent(s) {
+    const cls = (App.state.classes || []).find((c) => c.id === s.classId);
+    return { grade: cls ? cls.grade : '', className: cls ? cls.name : '' };
+  }
+
+  function committeeStudents(number) {
+    const com = (App.state.committees || []).find((c) => Number(c.number) === Number(number));
+    if (!com) return [];
+    return (App.state.students || [])
+      .filter((s) => s.committeeId === com.id && (s.status || 'مقيد') !== 'محوَّل خارجاً')
+      .map((s) => Object.assign({}, s, gradeOfStudent(s)));
+  }
+
+  function planCard() {
+    const plan = committeePlan();
+    const st = App.state.settings || {};
+    const order = (App.seatingUI && App.seatingUI.order) || 'seat';
+    const t1 = plan.reduce((a, p) => a + p.g1, 0);
+    const t2 = plan.reduce((a, p) => a + p.g2, 0);
+    const boys = plan.filter((p) => p.gender === 'بنين').reduce((a, p) => a + p.g1 + p.g2, 0);
+    const girls = plan.filter((p) => p.gender === 'بنات').reduce((a, p) => a + p.g1 + p.g2, 0);
+    const active = (App.state.students || []).filter((s) => (s.status || 'مقيد') !== 'محوَّل خارجاً');
+    const actG1 = active.filter((s) => /أول/.test(String(gradeOfStudent(s).grade))).length;
+    const actG2 = active.filter((s) => /ثاني|ثان/.test(String(gradeOfStudent(s).grade))).length;
+
+    const rows = plan.map((p) => {
+      const actual = committeeStudents(p.number).length;
+      return `<tr>
+        <td class="num">${U.ar(p.number)}</td>
+        <td>${U.esc(p.gender)}</td>
+        <td class="num"><input class="inline mini" style="width:70px" inputmode="numeric" data-plan-n="${p.number}" data-plan-g="g1" value="${U.ar(p.g1)}"></td>
+        <td class="num"><input class="inline mini" style="width:70px" inputmode="numeric" data-plan-n="${p.number}" data-plan-g="g2" value="${U.ar(p.g2)}"></td>
+        <td class="num"><b data-plan-total="${p.number}">${U.ar(p.g1 + p.g2)}</b></td>
+        <td class="num">${actual ? U.ar(actual) : '—'}</td>
+        <td class="num">
+          <button class="btn btn-sm" data-action="plan-print" data-n="${p.number}">كشف اللجنة</button>
+          <button class="btn btn-sm btn-ghost" data-action="plan-excel" data-n="${p.number}">Excel</button>
+        </td>
+      </tr>`;
+    }).join('');
+
+    return `<div class="card">
+      <div class="card-head">
+        <div><h3>خطة اللجان (من الكنترول)</h3><div class="sub">أعداد أولى وتانية في كل لجنة — اللجان ١–٤ بنين و٥–٨ بنات، وكل تلميذ من أولى جنبه تلميذ من تانية</div></div>
+        <div class="row" style="gap:8px">
+          <button class="btn btn-primary" data-action="plan-save" type="button">حفظ الخطة</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="toolbar" style="margin-bottom:10px">
+          <label class="inline-field"><span>ترتيب كشف اللجنة</span>
+            <select class="inline" id="planOrder">
+              <option value="seat"${order === 'seat' ? ' selected' : ''}>أرقام الجلوس</option>
+              <option value="mix"${order === 'mix' ? ' selected' : ''}>تناوب أولى وتانية</option>
+            </select></label>
+          <span class="spacer"></span>
+          <span class="pill-count">المقيدون فعليًا: أولى ${U.ar(actG1)} · تانية ${U.ar(actG2)}</span>
+        </div>
+        <div class="table-wrap"><table class="tbl">
+          <thead><tr><th class="num">اللجنة</th><th>الجنس</th><th class="num">أولى إعدادي</th><th class="num">تانية إعدادي</th><th class="num">المجموع</th><th class="num">المثبت فعليًا</th><th class="num">أدوات</th></tr></thead>
+          <tbody>${rows}</tbody>
+          <tfoot><tr class="total-row">
+            <th colspan="2">الإجمالي</th>
+            <th class="num" id="planT1">${U.ar(t1)}</th>
+            <th class="num" id="planT2">${U.ar(t2)}</th>
+            <th class="num" id="planTAll">${U.ar(t1 + t2)}</th>
+            <th class="num" colspan="2">بنين ${U.ar(boys)} · بنات ${U.ar(girls)}</th>
+          </tr></tfoot>
+        </table></div>
+        <div class="small muted" style="margin-top:8px">الأرقام من كشف الكنترول: أولى ${U.ar(173)} وتانية ${U.ar(131)} بإجمالي ${U.ar(304)} (لجنة ٤ أولى = ٢٠ حسب مجموع الكشف). مفيش توزيع تلقائي — التوزيع يدوي أو من شاشة اللجان.</div>
+      </div>
+    </div>`;
+  }
+
   Screens.seating = function () {
     const st = App.state.settings;
     const students = studentsWithSeat();
@@ -52,6 +148,8 @@ window.Actions = window.Actions || {};
     </div>
 
     ${students.length === 0 ? `<div class="alert alert-info">أضف التلاميذ أولاً من شاشة «التلاميذ»، ثم وزّع أرقام الجلوس واللجان.</div>` : ''}
+
+    ${planCard()}
 
     <div class="card">
       <div class="card-head">
