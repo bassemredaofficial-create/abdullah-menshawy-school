@@ -1,5 +1,5 @@
 /* عامل الخدمة — تحديث تلقائي + عمل بدون إنترنت */
-const VERSION = '2026.12.48';
+const VERSION = '2026.12.49';
 const CACHE = 'menshawy-control-' + VERSION;
 const ASSETS = [
   './', './index.html', './app.css', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png',
@@ -7,7 +7,7 @@ const ASSETS = [
   './students.js', './inclusion.js', './import.js', './seating.js', './settings.js',
   './subjects.js', './print.js', './printcalc.js', './system.js', './committee.js',
   './grades.js', './gradeprint.js', './gradeimport.js', './users.js',
-  './statement.js', './passcert.js'
+  './statement.js', './passcert.js', './invigilators.js'
 ];
 
 self.addEventListener('install', event => {

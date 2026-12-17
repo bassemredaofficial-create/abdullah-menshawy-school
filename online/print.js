@@ -195,6 +195,28 @@ const Print = (function () {
     </div>`;
   }
 
+  /* كشف مراقبي لجنة: الاسم/الصفة/الموبايل/التوقيع */
+  function invigilatorsSheetPage(number, rows, opts) {
+    const o = opts || {};
+    const list = (rows || []).slice();
+    const body = list.map((inv, i) => `<tr>
+      <td>${U.ar(i + 1)}</td>
+      <td class="name">${U.esc(inv.name || '')}</td>
+      <td>${U.esc(inv.role || '')}</td>
+      <td>${U.esc(inv.phone || '')}</td>
+      <td>${U.esc(inv.note || '')}</td>
+      <td style="width:18%"></td>
+    </tr>`).join('');
+    return `<div class="page">
+      ${head(`كشف مراقبي لجنة ${U.ar(number)}`, `${o.label ? U.esc(o.label) + ' — ' : ''}عدد المراقبين: ${U.ar(list.length)}`)}
+      <table class="p-tbl">
+        <thead><tr><th style="width:6%">م</th><th>اسم المراقب</th><th style="width:16%">الصفة</th><th style="width:16%">الموبايل</th><th style="width:18%">ملاحظة</th><th style="width:18%">التوقيع</th></tr></thead>
+        <tbody>${body || `<tr><td colspan="6" style="text-align:center;padding:14px">لا يوجد مراقبون مسجلون على هذه اللجنة</td></tr>`}</tbody>
+      </table>
+      ${sign()}
+    </div>`;
+  }
+
   /* أعمدة كشف طلاب الدمج — يقدر المستخدم يخفي/يظهر أي عمود غير إجباري */
   const INCLUSION_COLS = [
     { key: 'no', label: 'م' },
@@ -260,7 +282,7 @@ const Print = (function () {
     root.innerHTML = '';
   }
 
-  return { open, close, head, sign, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
+  return { open, close, head, sign, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
 })();
 
 (function () {
