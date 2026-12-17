@@ -122,11 +122,31 @@ const Print = (function () {
     return pages.join('');
   }
 
-  function classListPage(cls, students) {
+  const CLASS_COLS = [
+    { key: 'no', label: 'م' },
+    { key: 'name', label: 'اسم التلميذ', required: true },
+    { key: 'seat', label: 'رقم الجلوس' },
+    { key: 'gender', label: 'النوع' },
+    { key: 'religion', label: 'الديانة' }
+  ];
+
+  function classListPage(cls, students, colKeys) {
+    const keys = (colKeys && colKeys.length) ? colKeys : CLASS_COLS.map((c) => c.key);
+    const cols = CLASS_COLS.filter((c) => keys.includes(c.key));
+    const val = (s, c, start, i) => {
+      switch (c.key) {
+        case 'no': return U.ar(start + i);
+        case 'name': return U.esc(s.name);
+        case 'seat': return s.seatNumber ? U.ar(s.seatNumber) : '';
+        case 'gender': return U.esc(s.gender || '');
+        case 'religion': return U.esc(s.religion || '');
+        default: return '';
+      }
+    };
     const half = Math.ceil(students.length / 2);
     const col = (arr, start) => `<table class="p-tbl">
-      <thead><tr><th style="width:8%">م</th><th>اسم التلميذ</th><th style="width:14%">رقم الجلوس</th><th style="width:10%">النوع</th><th style="width:12%">الديانة</th></tr></thead>
-      <tbody>${arr.map((s, i) => `<tr><td>${U.ar(start + i)}</td><td class="name">${U.esc(s.name)}</td><td>${s.seatNumber ? U.ar(s.seatNumber) : ''}</td><td>${U.esc(s.gender || '')}</td><td>${U.esc(s.religion || '')}</td></tr>`).join('')}</tbody></table>`;
+      <thead><tr>${cols.map((c) => `<th${c.key === 'no' ? ' style="width:8%"' : c.key === 'seat' ? ' style="width:14%"' : c.key === 'gender' ? ' style="width:10%"' : c.key === 'religion' ? ' style="width:12%"' : ''}>${U.esc(c.label)}</th>`).join('')}</tr></thead>
+      <tbody>${arr.map((s, i) => `<tr>${cols.map((c) => `<td${c.key === 'name' ? ' class="name"' : ''}>${val(s, c, start, i)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     return `<div class="page">
       ${head('كشف تلاميذ الفصل ' + cls.name, `عدد التلاميذ: ${U.ar(students.length)}`)}
       <div class="p-cols"><div>${col(students.slice(0, half), 1)}</div><div>${col(students.slice(half), half + 1)}</div></div>
@@ -200,7 +220,7 @@ const Print = (function () {
     root.innerHTML = '';
   }
 
-  return { open, close, head, sign, attendancePages, seatCardPages, examCardPages, classListPage, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
+  return { open, close, head, sign, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
 })();
 
 (function () {
@@ -266,6 +286,7 @@ const Print = (function () {
           <select class="inline" id="prClassScope">
             ${classes.map(c => `<option value="${c.id}">فصل ${U.esc(c.name)}</option>`).join('')}
           </select>
+          ${(typeof Cols !== 'undefined' && Cols.buttonHTML) ? Cols.buttonHTML('classlist') : ''}
           <button class="btn btn-primary" data-action="print-classlist">معاينة وطباعة</button>
         </div>
       </div>
@@ -302,6 +323,12 @@ const Print = (function () {
     Print.open(Print.examCardPages(list));
   };
 
+  App.bindPrint = function () {
+    if (typeof Cols !== 'undefined' && Cols.bindAll) {
+      Cols.bindAll({ classlist: { cols: Print.CLASS_COLS, onChange: () => App.render() } });
+    }
+  };
+
   Actions['print-classlist'] = function () {
     const id = document.getElementById('prClassScope').value;
     const cls = App.state.classes.find(c => c.id === id);
@@ -309,6 +336,7 @@ const Print = (function () {
     const list = App.state.students.filter(s => s.classId === id && (s.status || 'مقيد') !== 'محوَّل خارجاً')
       .sort((a, b) => (a.sequence || 0) - (b.sequence || 0));
     if (!list.length) return UI.toast('هذا الفصل ليس به تلاميذ', 'warn');
-    Print.open(Print.classListPage(cls, list));
+    const keys = (typeof Cols !== 'undefined' && Cols.enabled) ? Cols.enabled('classlist', Print.CLASS_COLS) : null;
+    Print.open(Print.classListPage(cls, list, keys));
   };
 })();

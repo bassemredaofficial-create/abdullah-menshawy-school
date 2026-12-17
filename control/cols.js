@@ -22,7 +22,7 @@ window.Cols = (function () {
   function enabled(id, cols) {
     const all = (cols || []).map((c) => c.key);
     const saved = load(id);
-    if (!saved) return all.slice();
+    if (!saved || !saved.length) return (cols || []).filter((c) => !c.defaultOff).map((c) => c.key);
     const out = all.filter((k) => saved.includes(k));
     (cols || []).forEach((c) => { if (c.required && !out.includes(c.key)) out.unshift(c.key); });
     return out;
@@ -88,7 +88,9 @@ window.Cols = (function () {
     });
   }
 
-  function reset(id) { save(id, []); }
+  function reset(id) {
+    try { localStorage.removeItem(KEY(id)); } catch (e) { /* لا شيء */ }
+  }
 
   return { enabled, active, load, save, open, buttonHTML, bindAll, reset };
 })();
