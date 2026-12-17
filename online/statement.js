@@ -307,18 +307,41 @@ window.Statement = (function () {
     const rows = studentsOf(cls).map((x) => rowOf(x, u.term));
     const termName = u.term === 2 ? 'الفصل الدراسى الثانى' : 'الفصل الدراسى الأول';
     const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    const cells = (arr) => arr.map((v) => `<td style="border:1px solid #000;text-align:center">${esc(v)}</td>`).join('');
-    const head = `<tr style="background:#d9d9d9;font-weight:bold">
-      ${cells(['م', 'الاسم', 'رقم الجلوس', 'الفصل'].concat(subs.map((s) => s.name)).concat(['المجموع', 'النتيجة']))}</tr>`;
-    const limits = `<tr style="background:#f2f2f2">
-      ${cells(['', 'النهاية العظمى', '', ''])}${subs.map((s) => `<td style="border:1px solid #000;text-align:center">${maxOf(s)}</td>`).join('')}${cells([rows.length ? rows[0].sumMax : 0, ''])}</tr>
-      <tr style="background:#f2f2f2">
-      ${cells(['', 'النهاية الصغرى', '', ''])}${subs.map((s) => `<td style="border:1px solid #000;text-align:center">${minOf(s)}</td>`).join('')}${cells([rows.length ? rows[0].sumMin : 0, ''])}</tr>`;
-    const body = rows.map((r, i) => `<tr>${cells([i + 1, r.student.name, r.student.seatNumber || '', cls.name].concat(r.cells.map((c) => (c === 'غ' ? 'غ' : c))).concat([r.total, r.verdict]))}</tr>`).join('');
+    const cell = (v) => `<td style="border:1px solid #000;text-align:center">${esc(v)}</td>`;
+    const pick = chosenCols(subs);
+    const showSub = subs.filter((s2) => pick.has('sub:' + s2.id));
+    const lead = BASE_COLS.filter((c) => pick.has(c.key));
+    const showSum = pick.has('sum');
+    const showResult = pick.has('result');
+    const leadLabel = lead.map((c) => c.label);
+    const head = `<tr style="background:#d9d9d9;font-weight:bold">`
+      + leadLabel.map((l) => `<th style="border:1px solid #000;background:#d9d9d9">${esc(l)}</th>`).join('')
+      + showSub.map((s2) => `<th style="border:1px solid #000;background:#d9d9d9">${esc(s2.name)}</th>`).join('')
+      + (showSum ? '<th style="border:1px solid #000;background:#d9d9d9">المجموع</th>' : '')
+      + (showResult ? '<th style="border:1px solid #000;background:#d9d9d9">النتيجة</th>' : '')
+      + '</tr>';
+    const limits = `<tr style="background:#f2f2f2">`
+      + `<td style="border:1px solid #000;text-align:center" colspan="${lead.length}">النهاية العظمى</td>`
+      + showSub.map((s2) => cell(maxOf(s2))).join('')
+      + (showSum ? cell(rows.length ? rows[0].sumMax : 0) : '')
+      + (showResult ? cell('') : '')
+      + `</tr><tr style="background:#f2f2f2">`
+      + `<td style="border:1px solid #000;text-align:center" colspan="${lead.length}">النهاية الصغرى</td>`
+      + showSub.map((s2) => cell(minOf(s2))).join('')
+      + (showSum ? cell(rows.length ? rows[0].sumMin : 0) : '')
+      + (showResult ? cell('') : '')
+      + `</tr>`;
+    const body = rows.map((r, i) => `<tr>`
+      + lead.map((c) => cell(c.key === 'no' ? i + 1 : c.key === 'name' ? r.student.name : c.key === 'seat' ? (r.student.seatNumber || '') : cls.name)).join('')
+      + showSub.map((s2) => cell(r.cells[s2.id] === 'غ' ? 'غ' : r.cells[s2.id])).join('')
+      + (showSum ? cell(r.total) : '')
+      + (showResult ? cell(r.verdict) : '')
+      + `</tr>`).join('');
+    const colCount = lead.length + showSub.length + (showSum ? 1 : 0) + (showResult ? 1 : 0);
     const html = `<html dir="rtl"><head><meta charset="utf-8"></head><body>
       <table cellspacing="0" cellpadding="3" style="font-family:Arial;font-size:10pt">
-        <tr><td colspan="${subs.length + 6}" style="text-align:center;font-size:12pt;font-weight:bold">كشف رصد درجات ${termName} لتلاميذ ${esc(cls.grade || u.grade || '')}</td></tr>
-        <tr><td colspan="${subs.length + 6}" style="text-align:center">${esc(st.administration || '')} — ${esc(st.schoolName || '')} — العام الدراسى ${esc(U.ar(st.academicYear || ''))}م</td></tr>
+        <tr><td colspan="${colCount}" style="text-align:center;font-size:12pt;font-weight:bold">كشف رصد درجات ${termName} لتلاميذ ${esc(cls.grade || u.grade || '')}</td></tr>
+        <tr><td colspan="${colCount}" style="text-align:center">${esc(st.administration || '')} — ${esc(st.schoolName || '')} — العام الدراسى ${esc(U.ar(st.academicYear || ''))}م</td></tr>
         ${head}${limits}${body}
       </table></body></html>`;
     const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });

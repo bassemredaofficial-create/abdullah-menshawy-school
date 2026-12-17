@@ -85,8 +85,8 @@ window.PassCert = (function () {
     { key: 'class', label: 'الفصل' },
     { key: 'grade', label: 'الصف' },
     { key: 'guardian', label: 'ولي الأمر' },
-    { key: 'phone', label: 'تليفون ولي الأمر' },
-    { key: 'inclusion', label: 'نوع ودرجة الدمج' }
+    { key: 'phone', label: 'تليفون ولي الأمر', defaultOff: true },
+    { key: 'inclusion', label: 'نوع ودرجة الدمج', defaultOff: true }
   ];
   const extrasOn = () => {
     const keys = (typeof Cols !== 'undefined' && Cols.enabled) ? Cols.enabled('passcert', EXTRA_COLS) : EXTRA_COLS.map((c) => c.key);
