@@ -6,6 +6,7 @@ window.Actions = window.Actions || {};
   const ROLES = [
     { value: 'admin', label: 'مسئول الحاسب — كل الصلاحيات' },
     { value: 'control', label: 'رئيس الكنترول — الرصد والمراجعة والقفل والطباعة' },
+    { value: 'system', label: 'رئيس لجنة النظام والمراقبة — الرصد والمراجعة والقفل والطباعة' },
     { value: 'teacher', label: 'مدرس / راصد — رصد المواد المكلّف بها' },
     { value: 'viewer', label: 'مشاهد — قراءة وتقارير فقط' }
   ];
@@ -69,7 +70,7 @@ window.Actions = window.Actions || {};
     <div class="stats">
       ${UI.stat('المستخدمون', U.ar(users.filter(u => u.active !== false).length), `${U.ar(users.filter(u => u.active === false).length)} موقوف`)}
       ${UI.stat('مسئولو الحاسب', U.ar(users.filter(u => u.role === 'admin' && u.active !== false).length), 'كل الصلاحيات')}
-      ${UI.stat('رؤساء الكنترول', U.ar(users.filter(u => u.role === 'control' && u.active !== false).length), 'رصد وقفل وطباعة')}
+      ${UI.stat('رؤساء الكنترول والنظام', U.ar(users.filter(u => (u.role === 'control' || u.role === 'system') && u.active !== false).length), 'رصد وقفل وطباعة')}
       ${UI.stat('مدرسون ومشاهدون', U.ar(users.filter(u => (u.role === 'teacher' || u.role === 'viewer') && u.active !== false).length), 'رصد مقيّد أو قراءة')}
     </div>
 
