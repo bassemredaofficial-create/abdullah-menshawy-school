@@ -140,7 +140,7 @@ window.Actions = window.Actions || {};
         : (g.boys ? UI.badge(`${U.ar(g.boys)} بنين`, 'ok') : (g.girls ? UI.badge(`${U.ar(g.girls)} بنات`, 'ok') : UI.badge('فاضية', 'warn')));
       return `<tr>
         <td class="num">${U.ar(c.number)}</td>
-        <td>${U.esc(c.location || '—')}</td>
+        <td>${U.esc(c.location || '—')}${(c.building || c.floor || c.room) ? `<div class="small muted">${[c.building, c.floor, c.room].filter(Boolean).map(U.esc).join(' · ')}</div>` : ''}</td>
         <td class="num">${c.fromSeat ? U.ar(c.fromSeat) : '—'}</td>
         <td class="num">${c.toSeat ? U.ar(c.toSeat) : '—'}</td>
         <td class="num">${U.ar(n)}</td>
@@ -341,7 +341,12 @@ window.Actions = window.Actions || {};
       narrow: true,
       body: `
         ${UI.field('رقم اللجنة', `<input id="cmNum" inputmode="numeric" value="${U.ar(v.number)}">`)}
-        ${UI.field('مقر اللجنة', `<input id="cmLoc" value="${U.esc(v.location || '')}" placeholder="مثال: الدور الأول - حجرة ٣">`)}
+        ${UI.field('المبنى', `<input id="cmBuilding" value="${U.esc(v.building || '')}" placeholder="مثال: المبنى الرئيسي">`)}
+        <div class="grid-2">
+          ${UI.field('الدور', `<input id="cmFloor" value="${U.esc(v.floor || '')}" placeholder="مثال: الدور الأول">`)}
+          ${UI.field('الفصل / القاعة', `<input id="cmRoom" value="${U.esc(v.room || '')}" placeholder="مثال: ٢/١ أو حجرة ٣">`)}
+        </div>
+        ${UI.field('مقر اللجنة (يظهر في الكشوف وكارت الجلوس)', `<input id="cmLoc" value="${U.esc(v.location || '')}" placeholder="مثال: الدور الأول - حجرة ٣">`)}
         <div class="grid-2">
           ${UI.field('من رقم جلوس', `<input id="cmFrom" inputmode="numeric" value="${U.ar(v.fromSeat || '')}">`)}
           ${UI.field('إلى رقم جلوس', `<input id="cmTo" inputmode="numeric" value="${U.ar(v.toSeat || '')}">`)}
@@ -360,11 +365,18 @@ window.Actions = window.Actions || {};
         id: c ? c.id : U.uid('com'),
         number,
         location: m.body.querySelector('#cmLoc').value.trim(),
+        building: m.body.querySelector('#cmBuilding').value.trim(),
+        floor: m.body.querySelector('#cmFloor').value.trim(),
+        room: m.body.querySelector('#cmRoom').value.trim(),
         fromSeat: U.num(m.body.querySelector('#cmFrom').value),
         toSeat: U.num(m.body.querySelector('#cmTo').value),
         capacity: U.num(m.body.querySelector('#cmCap').value),
         updatedAt: new Date().toISOString()
       };
+      if (!obj.location) {
+        const parts = [obj.building, obj.floor, obj.room].filter(Boolean);
+        if (parts.length) obj.location = parts.join(' — ');
+      }
       if (obj.fromSeat && obj.toSeat && obj.toSeat < obj.fromSeat) return UI.toast('نهاية النطاق أصغر من بدايته', 'bad');
       await DB.put('committees', obj);
       await App.reload();
