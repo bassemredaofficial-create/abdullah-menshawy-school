@@ -44,6 +44,42 @@ window.Actions = window.Actions || {};
     ${window.Committee ? Committee.card() : ''}
 
     <div class="card">
+      <div class="card-head"><div><h3>اللوجو وألوان الواجهة</h3><div class="sub">اللوجو يظهر في الهيدر والقائمة الجانبية وكل الكشوف المطبوعة — والألوان تتطبق فورًا</div></div>
+        ${canEdit ? '' : UI.badge('للعرض فقط', 'mute')}</div>
+      <div class="card-body">
+        <div class="grid-2">
+          <div>
+            <h4 style="margin:0 0 8px">لوجو المدرسة</h4>
+            <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+              <img id="logoPreview" src="${(App.state.logo || './logo192.webp')}" alt="لوجو المدرسة" style="width:88px;height:88px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff;padding:6px">
+              <div>
+                <input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" ${canEdit ? '' : 'disabled'}>
+                <div class="small muted" style="margin-top:6px">PNG أو JPG حتى ٢ ميجا — الصورة بتتصغّر تلقائيًا (أقصى ٥١٢ بكسل).</div>
+                <div class="row" style="gap:8px;margin-top:8px">
+                  <button class="btn btn-ghost btn-sm" type="button" data-action="logo-reset" ${canEdit ? '' : 'disabled'}>رجوع للوجو الأصلي</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <h4 style="margin:0 0 8px">ألوان الثيم</h4>
+            <div class="grid-2">
+              ${UI.field('اللون الأساسي', `<input type="color" id="thPrimary" name="themePrimary" value="${Theme.current().primary}" ${canEdit ? '' : 'disabled'}>`)}
+              ${UI.field('اللون الثانوي', `<input type="color" id="thSecondary" name="themeSecondary" value="${Theme.current().secondary}" ${canEdit ? '' : 'disabled'}>`)}
+            </div>
+            <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">
+              ${Theme.PRESETS.map((p2, i) => `<button class="btn btn-sm" type="button" data-theme-preset="${i}" title="${U.esc(p2.name)}">
+                <span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${p2.primary};margin-inline-end:5px"></span>
+                <span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${p2.secondary}"></span>
+                ${U.esc(p2.name)}</button>`).join('')}
+            </div>
+            <div class="small muted" style="margin-top:6px">الطباعة تفضل بخلفية بيضاء ونصوص سودا، واللون الأساسي بيستخدم في خطوط وعناوين الجداول بس.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
       <div class="card-head"><div><h3>المزامنة مع السيرفر</h3><div class="sub">اتصال بقاعدة بيانات Supabase — البرنامج يفضل شغال أوفلاين والتغييرات تتزامن لما النت يرجع</div></div></div>
       <div class="card-body">
         <div class="small muted" style="margin-bottom:10px" id="syncStateLine"></div>
@@ -74,7 +110,55 @@ window.Actions = window.Actions || {};
     </div>`;
   };
 
+  Actions['logo-reset'] = async function () {
+    if (!App.can('settings')) return UI.toast('غير مسموح لك بالتعديل', 'bad');
+    await Logo.reset();
+    const pv = document.getElementById('logoPreview');
+    if (pv) pv.src = './logo192.webp';
+    App.log('رجوع لوجو المدرسة للأصلي', 'settings', 'logo', '', '', '');
+    UI.toast('رجع اللوجو الأصلي', 'ok', 2200);
+    App.applyBrand();
+  };
+
   App.bindSettings = function () {
+    /* اللوجو */
+    const lf = document.getElementById('logoFile');
+    if (lf) lf.addEventListener('change', async () => {
+      const file = lf.files && lf.files[0];
+      if (!file) return;
+      if (file.size > 2 * 1024 * 1024) { UI.toast('حجم الصورة أكبر من ٢ ميجا', 'bad', 3500); lf.value = ''; return; }
+      try {
+        const dataUrl = await Logo.fromFile(file, 512);
+        await Logo.save(dataUrl);
+        const pv = document.getElementById('logoPreview');
+        if (pv) pv.src = dataUrl;
+        App.log('تغيير لوجو المدرسة', 'settings', 'logo', file.name, '', '');
+        UI.toast('تم حفظ اللوجو — ظاهر في الهيدر وكل الكشوف', 'ok', 3000);
+      } catch (err) {
+        UI.toast(err.message || 'تعذّر قراءة الصورة', 'bad', 3500);
+      }
+    });
+    /* ألوان الثيم — تطبيق فوري */
+    const tp = document.getElementById('thPrimary');
+    const ts = document.getElementById('thSecondary');
+    const live = () => Theme.apply({ themePrimary: tp ? tp.value : '', themeSecondary: ts ? ts.value : '' });
+    if (tp) tp.addEventListener('input', live);
+    if (ts) ts.addEventListener('input', live);
+    document.querySelectorAll('[data-theme-preset]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const p2 = Theme.PRESETS[Number(btn.dataset.themePreset)];
+        if (!p2) return;
+        if (tp) tp.value = p2.primary;
+        if (ts) ts.value = p2.secondary;
+        const st = App.state.settings;
+        st.themePrimary = p2.primary;
+        st.themeSecondary = p2.secondary;
+        st.updatedAt = new Date().toISOString();
+        await DB.setMeta('settings', st);
+        Theme.apply(st);
+        UI.toast('اتطبقت ألوان «' + p2.name + '»', 'ok', 2200);
+      });
+    });
     const form = document.getElementById('settingsForm');
     if (form) form.addEventListener('submit', async e => {
       e.preventDefault();
@@ -92,6 +176,8 @@ window.Actions = window.Actions || {};
       st.term2Days = U.num(f.get('term2Days')) || 0;
       st.term2Start = f.get('term2Start') || '';
       st.academicYear = U.toLatin(String(f.get('academicYear') || '')).trim();
+      if (Theme.hexOk(f.get('themePrimary'))) st.themePrimary = String(f.get('themePrimary'));
+      if (Theme.hexOk(f.get('themeSecondary'))) st.themeSecondary = String(f.get('themeSecondary'));
       st.updatedAt = new Date().toISOString();
       await DB.setMeta('settings', st);
       App.log('تعديل بيانات المدرسة', 'settings', 'settings', st.schoolName, JSON.stringify(before).slice(0, 300), JSON.stringify(st).slice(0, 300));

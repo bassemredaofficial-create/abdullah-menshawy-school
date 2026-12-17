@@ -190,7 +190,7 @@ window.PassCert = (function () {
           <div>إدارة ${esc(st.administration || '')}</div>
           <div>مدرسة ${esc(st.schoolName || '')}</div>
         </div>
-        <div class="cert-logo"><img src="./logo192.webp" alt=""></div>
+        <div class="cert-logo"><img src="${(typeof Logo !== 'undefined' && Logo.img) ? Logo.img('./logo192.webp') : './logo192.webp'}" alt=""></div>
         <div class="cert-title">
           <div class="t1">بيان نجاح لصف العام</div>
           <div class="t2">${esc(gradeName)}</div>
@@ -248,8 +248,8 @@ window.PassCert = (function () {
 
   function css() {
     return `<style>
-      .cert-page{background:#fff;color:#111;font-family:'Cairo',Arial,sans-serif;padding:10mm 10mm 8mm;box-sizing:border-box;display:flex;flex-direction:column;min-height:262mm;border:2px solid #1b3a2b;border-radius:2px;box-shadow:inset 0 0 0 4px #fff,inset 0 0 0 5px #b08b3e}
-      .cert-page .cert-top{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:3px double #1b3a2b;padding-bottom:10px;margin-bottom:14px}
+      .cert-page{background:#fff;color:#111;font-family:'Cairo',Arial,sans-serif;padding:10mm 10mm 8mm;box-sizing:border-box;display:flex;flex-direction:column;min-height:262mm;border:2px solid var(--maroon,#1b3a2b);border-radius:2px;box-shadow:inset 0 0 0 4px #fff,inset 0 0 0 5px var(--gold,#b08b3e)}
+      .cert-page .cert-top{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:3px double var(--maroon,#1b3a2b);padding-bottom:10px;margin-bottom:14px}
       .cert-page .cert-loc{font-size:13px;line-height:1.8;text-align:right;min-width:30%;font-weight:600}
       .cert-page .cert-logo img{width:84px;height:84px;object-fit:contain}
       .cert-page .cert-title{text-align:center;flex:1}
