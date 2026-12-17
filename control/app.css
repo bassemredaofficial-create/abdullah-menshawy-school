@@ -260,12 +260,10 @@ tr.row-dup td{background:var(--warn-soft)}
 .print-bar{position:sticky;top:0;display:flex;gap:10px;justify-content:center;padding:8px 0 14px;z-index:2}
 .print-bar .btn{box-shadow:0 4px 14px rgba(0,0,0,.3)}
 .page{
-  width:210mm;height:297mm;box-sizing:border-box;background:#fff;margin:0 auto 16px;padding:10mm 9mm 8mm;
-  box-shadow:0 10px 30px rgba(0,0,0,.35);color:#000;font-size:12px;position:relative;overflow:hidden;
+  width:210mm;min-height:297mm;background:#fff;margin:0 auto 16px;padding:12mm 10mm;
+  box-shadow:0 10px 30px rgba(0,0,0,.35);color:#000;font-size:12px;position:relative;
 }
-.page.landscape{width:297mm;height:210mm;padding:9mm 12mm 8mm}
-.page.tight{padding:7mm 6mm 6mm}
-.page.tight table.p-tbl,.page.tight table.gp-tbl{font-size:9.5px}
+.page.landscape{width:297mm;min-height:210mm}
 .p-head{text-align:center;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:10px}
 .p-head .p-gov{font-size:11px}
 .p-head .p-school{font-size:16px;font-weight:700;margin:2px 0}
@@ -295,21 +293,14 @@ table.p-tbl td.name{text-align:right}
 
 /* ---------------- الطباعة الحقيقية ---------------- */
 @media print{
-  @page{size:A4 portrait;margin:0}
-  @page land{size:A4 landscape;margin:0}
+  @page{size:A4;margin:0}
   body{background:#fff}
   body>*{display:none!important}
   #printRoot{display:block!important;position:static;background:#fff;padding:0;overflow:visible}
   .print-bar{display:none!important}
-  .page{box-shadow:none;margin:0;width:210mm;height:297mm;page-break-after:always;break-after:page;page-break-inside:avoid;break-inside:avoid}
-  .page.landscape{page:land;width:297mm;height:210mm}
-  .page:last-child{page-break-after:auto;break-after:auto}
-  table.p-tbl,table.gp-tbl{table-layout:fixed;width:100%}
-  table.p-tbl th,table.p-tbl td,table.gp-tbl th,table.gp-tbl td{overflow-wrap:break-word}
-  table.p-tbl td.name,table.gp-tbl td.c-name{overflow-wrap:anywhere}
-  tr,td,th{page-break-inside:avoid;break-inside:avoid}
-  thead{display:table-header-group}
-  tfoot{display:table-footer-group}
+  .page{box-shadow:none;margin:0;page-break-after:always;break-after:page;width:210mm;min-height:297mm}
+  .page:last-child{page-break-after:auto}
+  .page.landscape{width:297mm}
 }
 
 /* ================= الرصد والدرجات ================= */
@@ -349,7 +340,7 @@ table.grade-tbl tbody tr:nth-child(even){background:#fdfbf8}
 
 /* طباعة كشوف الرصد */
 .gp-page .gp-tbl{font-size:11px;table-layout:fixed}
-.gp-page .gp-tbl th,.gp-page .gp-tbl td{border:1px solid #999;padding:2mm 1mm;text-align:center}
+.gp-page .gp-tbl th,.gp-page .gp-tbl td{border:1px solid #999;padding:2.5mm 1mm;text-align:center}
 .gp-page .gp-tbl th{background:#f2ece7;font-size:10px}
 .gp-page .gp-tbl td.c-name{text-align:right;font-size:11.5px;padding-right:2mm}
 .gp-page .gp-tbl td.c-num{font-variant-numeric:tabular-nums}
@@ -421,3 +412,43 @@ input.ardate-native{position:absolute!important;width:1px;height:1px;opacity:0;p
 .sync-chip.bad .dot{background:#c0392b}
 .sync-chip.idle{background:#eef2f8;color:#33507a}
 .sync-chip.idle .dot{background:#4a72b8}
+
+/* ================= بيان الدرجات (كشف رصد درجات الفصل) ================= */
+.stmt-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:6px}
+.stmt-loc{font-size:12px;font-weight:700;line-height:1.6;text-align:start}
+.stmt-title{text-align:center;flex:1}
+.stmt-title .t{font-size:15px;font-weight:700}
+.stmt-title .s{font-size:12px;margin-top:2px}
+.stmt-page .p-tbl{font-size:10.5px}
+.stmt-page .p-tbl th{background:#d9d9d9;font-weight:700;font-size:10px}
+.stmt-page .p-tbl tr.limits td{background:#f2f2f2;font-size:10px;font-weight:700}
+.stmt-page .p-tbl tr.limits .p-min{font-weight:400;font-size:9px}
+.stmt-page .p-tbl td.name{text-align:start;font-weight:700}
+.stmt-sign{display:flex;justify-content:space-between;margin-top:26px;font-size:11px;text-align:center}
+.stmt-sign > div{flex:1}
+.stmt-tbl{font-size:11px}
+.stmt-tbl th{white-space:nowrap}
+.stmt-tbl .stmt-absent{color:#a11f2c;font-weight:700}
+.stmt-tbl tr.stmt-limits td{background:#faf7f2;font-size:10px}
+.stmt-page .p-tbl td, .stmt-tbl td.num{white-space:nowrap}
+
+/* ===== كارت الجلوس والجدول (٤ كروت في A4 — ٢×٢) ===== */
+.sc-page{padding:8mm}
+.sc-grid{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:4mm;height:265mm}
+.sc-card{border:1.4px solid #000;display:flex;flex-direction:row-reverse;font-size:8.4px;line-height:1.5;overflow:hidden}
+.sc-card .sc-side{width:42%;border-left:1.2px solid #000;padding:2.2mm 2mm;display:flex;flex-direction:column;gap:1.3mm}
+.sc-card .sc-title{text-align:center;font-weight:700;font-size:10.5px;border-bottom:1.2px solid #000;padding-bottom:1mm;margin-bottom:0.6mm}
+.sc-card .sc-line{display:flex;gap:1mm;align-items:baseline}
+.sc-card .sc-line span:first-child{color:#333;white-space:nowrap}
+.sc-card .sc-line b{font-size:9.4px}
+.sc-card .sc-sign{margin-top:auto;display:flex;justify-content:space-between;gap:2mm;text-align:center;font-size:7.8px;padding-top:1.4mm;border-top:1px dashed #777}
+.sc-card .sc-main{flex:1;padding:2mm 1.6mm;display:flex;flex-direction:column}
+.sc-card .sc-sched-title{text-align:center;font-weight:700;font-size:9.6px;margin-bottom:1.2mm}
+table.sc-tbl{width:100%;border-collapse:collapse;font-size:7.9px}
+table.sc-tbl th,table.sc-tbl td{border:1px solid #000;padding:1.5px 1.5px;text-align:center;line-height:1.3}
+table.sc-tbl th{background:#eee;font-weight:700;font-size:7.4px}
+table.sc-tbl td.sc-sub{text-align:right}
+@media print{
+  .sc-page{padding:6mm}
+  .sc-card{break-inside:avoid}
+}
