@@ -36,11 +36,12 @@ window.Committee = (function () {
       <td>${U.esc(m.subject || '—')}</td>
       <td>${U.esc(roleText(m))}</td>
       <td class="num">${U.esc(m.phone || '—')}</td>
-      <td>${m.username ? UI.badge('عنده حساب', 'ok') : UI.badge('بدون حساب', 'mute')}</td>
+      <td>${m.username ? `<b class="keep-latin" style="direction:ltr;display:inline-block">${U.esc(m.username)}</b> ${UI.badge('عنده حساب', 'ok')}` : UI.badge('بدون حساب', 'mute')}</td>
       <td class="num">${canEdit ? `
         <button class="btn btn-sm btn-ghost" data-action="cm-member-up" data-id="${U.esc(m.id)}" title="لأعلى">▲</button>
         <button class="btn btn-sm btn-ghost" data-action="cm-member-down" data-id="${U.esc(m.id)}" title="لأسفل">▼</button>
         <button class="btn btn-sm" data-action="cm-member-edit" data-id="${U.esc(m.id)}">تعديل</button>
+        ${m.username ? `<button class="btn btn-sm btn-ghost" data-action="cm-member-unlink" data-id="${U.esc(m.id)}">فك الحساب</button>` : ''}
         <button class="btn btn-sm btn-danger" data-action="cm-member-del" data-id="${U.esc(m.id)}">حذف</button>` : ''}</td>
     </tr>`).join('') : `<tr><td colspan="7" class="muted" style="text-align:center;padding:18px">لسه مفيش أعضاء. اضغط «+ إضافة عضو».</td></tr>`;
 
@@ -54,7 +55,7 @@ window.Committee = (function () {
       </div>
       <div class="card-body tight">
         <table class="tbl">
-          <thead><tr><th class="num">م</th><th>الاسم</th><th>المادة</th><th>الدور</th><th class="num">الهاتف</th><th>الحساب</th><th class="num">أدوات</th></tr></thead>
+          <thead><tr><th class="num">م</th><th>الاسم</th><th>المادة</th><th>الدور</th><th class="num">الهاتف</th><th>رقم الدخول</th><th class="num">أدوات</th></tr></thead>
           <tbody>${body}</tbody>
         </table>
       </div>
@@ -72,7 +73,7 @@ window.Committee = (function () {
           ${UI.field('الدور', `<select id="cmRole">${ROLE_PRESETS.map(r => `<option value="${U.esc(r)}" ${item && item.role === r ? 'selected' : ''}>${U.esc(r)}</option>`).join('')}
             <option value="${OTHER}" ${item && item.role === OTHER ? 'selected' : ''}>دور آخر (اكتبه)</option></select>`)}
           ${UI.field('الدور الآخر', `<input id="cmCustom" value="${U.esc(item ? (item.customRole || '') : '')}" placeholder="اكتب الدور" ${item && item.role === OTHER ? '' : 'disabled'}>`)}
-          ${UI.field('رقم الهاتف (اختياري)', `<input id="cmPhone" inputmode="tel" class="keep-latin" value="${U.esc(item ? (item.phone || '') : '')}">`)}
+          ${UI.field('رقم الموبايل', `<input id="cmPhone" inputmode="tel" class="keep-latin" placeholder="01xxxxxxxxx" value="${U.esc(item ? (item.phone || '') : '')}">`)}
           ${UI.field('ملاحظة (اختياري)', `<input id="cmNote" value="${U.esc(item ? (item.note || '') : '')}">`)}
         </div>
         <hr>
@@ -82,7 +83,7 @@ window.Committee = (function () {
         </label>
         <div id="cmAccountBox" style="display:${item && item.username ? 'block' : 'none'};margin-top:8px">
           <div class="grid-3">
-            ${UI.field('رقم الدخول', `<input id="cmLogin" class="keep-latin" value="${U.esc(item ? (item.username || '') : '')}" ${item && item.username ? 'disabled' : ''}>`)}
+            ${UI.field('رقم الدخول', `<input id="cmLogin" class="keep-latin" placeholder="رقم الموبايل" value="${U.esc(item ? (item.username || '') : '')}" ${item && item.username ? 'disabled' : ''}>`)}
             ${UI.field('كود الدخول', `<div class="row" style="gap:6px;align-items:center">
               <input id="cmPass" type="text" class="keep-latin" minlength="4" autocomplete="off" placeholder="٦ أرقام" ${item && item.username ? 'disabled' : ''} style="flex:1">
               <button type="button" class="btn btn-sm" id="cmGenCode" ${item && item.username ? 'disabled' : ''}>توليد كود</button>
@@ -108,6 +109,25 @@ window.Committee = (function () {
     const chk = m.body.querySelector('#cmMakeAccount');
     const box = m.body.querySelector('#cmAccountBox');
     chk.addEventListener('change', () => { box.style.display = chk.checked ? 'block' : 'none'; });
+
+    /* رقم الموبايل هو رقم الدخول الافتراضي: بننسخه في خانة رقم الدخول وهي فاضية */
+    const phoneEl = m.body.querySelector('#cmPhone');
+    const loginEl = m.body.querySelector('#cmLogin');
+    let lastAuto = '';
+    const syncLogin = () => {
+      if (!loginEl || loginEl.disabled) return;
+      const phone = U.toLatin(phoneEl.value || '').replace(/[^0-9]/g, '');
+      if (!phone) return;
+      if (!loginEl.value || loginEl.value === lastAuto) {
+        loginEl.value = phone;
+        lastAuto = phone;
+      }
+    };
+    if (phoneEl) {
+      phoneEl.addEventListener('input', syncLogin);
+      phoneEl.addEventListener('change', syncLogin);
+      if (phoneEl.value) syncLogin();
+    }
 
     /* توليد كود دخول من ٦ أرقام — رقم عشوائي آمن قدر الإمكان */
     const genBtn = m.body.querySelector('#cmGenCode');
@@ -148,10 +168,12 @@ window.Committee = (function () {
       const makeAccount = chk.checked && !(item && item.username);
       let accountNote = '';
       if (makeAccount) {
-        const login = m.body.querySelector('#cmLogin').value.trim();
+        const login = U.toLatin(m.body.querySelector('#cmLogin').value).trim();
         const pass = m.body.querySelector('#cmPass').value;
         const level = m.body.querySelector('#cmLevel').value;
-        if (!login || !pass) return UI.toast('اكتب رقم الدخول وكلمة المرور', 'bad');
+        if (!login || !pass) return UI.toast('اكتب رقم الدخول والكود', 'bad');
+        const clash = all().find(x => String(x.username || '').trim() === login && x.id !== rec.id);
+        if (clash) return UI.toast('رقم الدخول «' + login + '» مستخدم بالفعل للعضو: ' + clash.name + ' — اختار رقم تاني.', 'bad', 6000);
         try {
           const created = await Sync.createAccount({ login, password: pass, name, role: level });
           rec.username = login;
@@ -209,6 +231,24 @@ window.Committee = (function () {
     const id = el.dataset.id;
     form(all().find(x => x.id === id));
   };
+  /* فك ارتباط الحساب من العضو: بيفضّي رقم الدخول والصلاحية من السجل المحلي
+     عشان تقدر تحدد رقم دخول جديد. الحساب القديم على السيرفر مابيتمسحش من هنا. */
+  Actions['cm-member-unlink'] = async function (el) {
+    const id = el.dataset.id;
+    const m = all().find(x => x.id === id);
+    if (!m || !m.username) return;
+    const ok = await UI.confirm({
+      title: 'فك حساب الدخول',
+      message: 'فك ارتباط حساب «' + m.username + '» من العضو «' + m.name + '»؟',
+      detail: 'ده بيمسح رقم الدخول من سجل العضو هنا، وبعدها تقدر تحدد رقم دخول جديد. الحساب القديم بيفضل موجود على سيرفر Supabase — لازم تمسحه من لوحة Supabase (Authentication ← Users) لو مش عايزه.',
+      danger: true
+    });
+    if (!ok) return;
+    const next = all().map(x => x.id === id ? Object.assign({}, x, { username: '', level: '', userId: '' }) : x);
+    await persist(next, 'فك حساب دخول عضو', m.name);
+    UI.toast('اتفك الحساب — حدد رقم دخول جديد من «تعديل»', 'ok', 4000);
+  };
+
   Actions['cm-member-del'] = async function (el) {
     const id = el.dataset.id;
     const m = all().find(x => x.id === id);
