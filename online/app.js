@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.٤٠';
+const APP_VERSION = '٢٠٢٦.١٢.٤١';
 
 const App = (function () {
   const PERMS = {
@@ -226,12 +226,14 @@ const App = (function () {
       <div class="card-head"><div><h3>خطوات البدء</h3><div class="sub">من إعداد المدرسة إلى طباعة الكشوف</div></div></div>
       <div class="card-body">
         <div class="row">
-          <button class="btn" data-nav="settings">١. بيانات المدرسة والعام</button>
-          <button class="btn" data-nav="subjects">٢. المواد والنهايات</button>
-          <button class="btn" data-nav="classes">٣. الصفوف والفصول</button>
-          <button class="btn" data-nav="students">٤. التلاميذ والاستيراد</button>
-          <button class="btn" data-nav="seating">٥. أرقام الجلوس واللجان</button>
-          <button class="btn btn-primary" data-nav="print">٦. الطباعة</button>
+          ${[
+            ['settings', 'بيانات المدرسة والعام', 'settings'],
+            ['subjects', 'المواد والنهايات'],
+            ['classes', 'الصفوف والفصول'],
+            ['students', 'التلاميذ والاستيراد'],
+            ['seating', 'أرقام الجلوس واللجان'],
+            ['print', 'الطباعة', '', 'btn-primary']
+          ].filter(x => !x[2] || can(x[2])).map((x, i) => `<button class="btn ${x[3] || ''}" data-nav="${x[0]}">${U.ar(i + 1)}. ${x[1]}</button>`).join('')}
         </div>
       </div>
     </div>
@@ -453,6 +455,28 @@ const App = (function () {
     if (p) p.value = '';
   }
 
+  /* رابط «إعداد المدرسة لأول مرة» بيظهر لمسئول الحاسب بس: جهاز جديد + رقمه هو اللي مكتوب */
+  function maybeShowSetupLink() {
+    const box = document.getElementById('setupLink');
+    const inp = document.getElementById('loginUser');
+    if (!box) return;
+    const typed = U.toLatin((inp && inp.value) || '').replace(/[^0-9]/g, '');
+    box.hidden = !(!state.settings && typed && samePhone(typed));
+  }
+
+  function bindSetupLink() {
+    const goSetup = document.getElementById('goSetup');
+    if (goSetup) goSetup.addEventListener('click', () => {
+      show('setupScreen');
+      if (U.enhanceDates) U.enhanceDates(document.getElementById('setupScreen') || document);
+    });
+    const inp = document.getElementById('loginUser');
+    if (inp) {
+      inp.addEventListener('input', maybeShowSetupLink);
+      inp.addEventListener('change', maybeShowSetupLink);
+    }
+  }
+
   function bindLogin() {
     const form = document.getElementById('loginForm');
     form.addEventListener('submit', async e => {
@@ -463,16 +487,34 @@ const App = (function () {
       err.hidden = true;
       const users = await DB.getAll('users');
       const user = users.find(u => String(u.username).trim() === username);
+      let srvErr = null;
       if (!user && window.Sync && navigator.onLine && pass) {
         // جهاز جديد: الدخول من السيرفر ثم تنزيل البيانات وإنشاء الحساب محلياً
         const remEl = document.getElementById('loginRemember');
         try { await serverLoginAndCreate(username, pass, !remEl || remEl.checked); return; }
-        catch (e) { console.warn('server login', e.message); }
+        catch (e) { srvErr = e; console.warn('server login', e.message); }
       }
       if (!user) {
-        err.innerHTML = 'الرقم ده مش مسجل على الجهاز ده — لو ده أول استخدام اضغط «إنشاء حساب مسئول الحاسب». ' +
-          '<button type="button" class="btn btn-sm" id="selfHealBtn" style="margin-top:6px">إنشاء حساب مسئول الحاسب</button>';
+        const m = String((srvErr && srvErr.message) || '');
+        if (/not confirmed|email_not_confirmed/i.test(m)) {
+          err.textContent = 'الحساب موجود على السيرفر بس لسه محتاج تأكيد الإيميل، والسيرفر بيقفل الدخول لحد ما يتأكد. مسئول الحاسب يقفل «Confirm email» من إعدادات السيرفر، وبعدها الدخول هيفتح.';
+          err.hidden = false;
+          return;
+        }
+        if (srvErr && /رقم الدخول|invalid|credentials|غير صحيحة/i.test(m)) {
+          err.textContent = 'رقم الدخول أو الكود غير صحيح.';
+          err.hidden = false;
+          return;
+        }
+        if (srvErr) {
+          err.textContent = 'تعذر الدخول للسيرفر: ' + m;
+          err.hidden = false;
+          return;
+        }
+        err.innerHTML = 'الرقم ده مش مسجل على الجهاز ده. لو معاك حساب على السيرفر اكتب رقم الدخول والكود ودوس «دخول».' +
+          (samePhone(username) ? ' <button type="button" class="btn btn-sm" id="selfHealBtn" style="margin-top:6px">إنشاء حساب مسئول الحاسب</button>' : '');
         err.hidden = false;
+        maybeShowSetupLink();
         const heal = document.getElementById('selfHealBtn');
         if (heal) heal.addEventListener('click', async () => {
           const created = await ensureOwnerAccount();
@@ -683,6 +725,7 @@ const App = (function () {
       });
     }
     bindLogin();
+    bindSetupLink();
     bindSetup();
     if (App.bindSetPassword) App.bindSetPassword();
     const spBack = document.getElementById('spBack');
@@ -694,8 +737,14 @@ const App = (function () {
       if (created) users = await DB.getAll('users');
     }
     if (!settings || !users.length) {
-      show('setupScreen');
-      if (U.enhanceDates) U.enhanceDates(document.getElementById('setupScreen') || document);
+      /* جهاز جديد: شاشة دخول بس. بيانات المدرسة مش بتظهر لحد —
+         اللي معاه حساب بيدخل برقمه وكوده والبيانات بتنزل من السيرفر،
+         وإعداد المدرسة لأول مرة متاح لمسئول الحاسب بس بعد ما يكتب رقمه. */
+      state.settings = settings || null;
+      show('loginScreen');
+      const foot = document.getElementById('loginFoot');
+      if (foot) foot.textContent = 'أول مرة على الجهاز ده؟ اكتب رقم الدخول والكود وهينزل كل حاجة من سيرفر المدرسة.';
+      maybeShowSetupLink();
     } else {
       state.settings = settings;
       applyBrand();

@@ -368,4 +368,91 @@ window.Actions = window.Actions || {};
     UI.toast(`تم ربط ${U.ar(n)} تلميذاً باللجان`, 'ok');
     App.render();
   };
+
+  /* ------------ خطة اللجان: حفظ + كشف + Excel ------------ */
+
+  Actions['plan-save'] = async function () {
+    if (!App.can('edit')) return UI.toast('غير مسموح لك بالتعديل', 'bad');
+    const st = App.state.settings;
+    const plan = committeePlan();
+    document.querySelectorAll('[data-plan-n]').forEach((inp) => {
+      const n = Number(inp.dataset.planN);
+      const g = inp.dataset.planG;
+      const row = plan.find((p) => p.number === n);
+      if (row) row[g] = U.num(inp.value) || 0;
+    });
+    st.committeePlan = plan;
+    st.updatedAt = new Date().toISOString();
+    await DB.setMeta('settings', st);
+    App.log('تعديل خطة اللجان', 'settings', 'committeePlan', '', '', JSON.stringify(plan));
+    UI.toast('اتحفظت خطة اللجان', 'ok', 2400);
+    await App.render();
+  };
+
+  Actions['plan-print'] = function (el) {
+    const n = Number(el.dataset.n);
+    const plan = committeePlan().find((p) => p.number === n) || { number: n, g1: 0, g2: 0, gender: '' };
+    const list = committeeStudents(n);
+    const order = (App.seatingUI && App.seatingUI.order) || 'seat';
+    Print.open(Print.committeeSheetPage(plan, list, { order }));
+  };
+
+  Actions['plan-excel'] = function (el) {
+    const n = Number(el.dataset.n);
+    const plan = committeePlan().find((p) => p.number === n) || { number: n, g1: 0, g2: 0, gender: '' };
+    const list = committeeStudents(n).slice().sort((a, b) => (Number(a.seatNumber) || 0) - (Number(b.seatNumber) || 0));
+    const st = App.state.settings || {};
+    const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const head = ['م', 'رقم الجلوس', 'اسم التلميذ', 'الصف', 'الفصل', 'النوع'];
+    const th = head.map((h) => `<th style="border:1px solid #000;background:#e8e8e8">${esc(h)}</th>`).join('');
+    const tr = list.map((s, i) => `<tr><td style="border:1px solid #000;text-align:center">${i + 1}</td><td style="border:1px solid #000;text-align:center">${esc(s.seatNumber || '')}</td><td style="border:1px solid #000">${esc(s.name)}</td><td style="border:1px solid #000;text-align:center">${esc(s.grade)}</td><td style="border:1px solid #000;text-align:center">${esc(s.className)}</td><td style="border:1px solid #000;text-align:center">${esc(s.gender || '')}</td></tr>`).join('');
+    const html = `<html dir="rtl"><head><meta charset="utf-8"></head><body>
+      <table cellspacing="0" cellpadding="4" style="font-family:Arial;font-size:10pt">
+        <tr><td colspan="6" style="text-align:center;font-size:13pt;font-weight:bold">كشف لجنة ${esc(n)} — ${esc(plan.gender || '')}</td></tr>
+        <tr><td colspan="6" style="text-align:center">${esc(st.schoolName || '')} — المخطط: أولى ${esc(plan.g1)} · ثانية ${esc(plan.g2)} · الإجمالي ${esc(plan.g1 + plan.g2)}</td></tr>
+        <tr>${th}</tr>${tr}
+      </table></body></html>`;
+    const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'كشف لجنة ' + n + '.xls';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    UI.toast('تم تصدير كشف اللجنة', 'ok');
+  };
+
+  /* ربط شاشة اللجان: ترتيب الكشف + تحديث الإجماليات لحظيًا */
+  App.bindSeating = function () {
+    const po = document.getElementById('planOrder');
+    if (po) {
+      po.addEventListener('change', () => {
+        App.seatingUI = App.seatingUI || {};
+        App.seatingUI.order = po.value;
+        UI.toast('ترتيب كشف اللجنة: ' + (po.value === 'mix' ? 'تناوب أولى وتانية' : 'أرقام الجلوس'), 'ok', 2000);
+      });
+    }
+    const val = (n, g) => {
+      const el = document.querySelector('[data-plan-n="' + n + '"][data-plan-g="' + g + '"]');
+      return el ? (U.num(el.value) || 0) : 0;
+    };
+    const recompute = () => {
+      let t1 = 0, t2 = 0;
+      document.querySelectorAll('[data-plan-n]').forEach((inp) => {
+        const v = U.num(inp.value) || 0;
+        if (inp.dataset.planG === 'g1') t1 += v; else t2 += v;
+      });
+      document.querySelectorAll('[data-plan-total]').forEach((cell) => {
+        const n = cell.dataset.planTotal;
+        cell.textContent = U.ar(val(n, 'g1') + val(n, 'g2'));
+      });
+      const e1 = document.getElementById('planT1'); if (e1) e1.textContent = U.ar(t1);
+      const e2 = document.getElementById('planT2'); if (e2) e2.textContent = U.ar(t2);
+      const ea = document.getElementById('planTAll'); if (ea) ea.textContent = U.ar(t1 + t2);
+    };
+    document.querySelectorAll('[data-plan-n]').forEach((inp) => {
+      inp.addEventListener('input', U.debounce(recompute, 150));
+    });
+  };
+
 })();
