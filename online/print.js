@@ -10,7 +10,7 @@ const Print = (function () {
   function head(title, extra) {
     const s = st();
     return `<div class="p-head">
-      <img class="p-logo" src="${PRINT_LOGO}" alt="">
+      <img class="p-logo" src="${(typeof Logo !== 'undefined' && Logo.img) ? Logo.img(PRINT_LOGO) : PRINT_LOGO}" alt="">
       <div class="p-gov">مديرية التربية والتعليم بمحافظة ${U.esc(s.governorate)} — إدارة ${U.esc(s.administration)} التعليمية</div>
       <div class="p-school">${U.esc(s.schoolName)}</div>
       <div class="p-gov">العام الدراسي ${U.esc(U.ar(s.academicYear))}</div>

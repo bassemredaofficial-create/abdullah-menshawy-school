@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.٣٨';
+const APP_VERSION = '٢٠٢٦.١٢.٣٩';
 
 const App = (function () {
   const PERMS = {
@@ -130,6 +130,7 @@ const App = (function () {
     state.users = users || [];
     state.audit = (audit || []).sort((a, b) => (b.ts || '').localeCompare(a.ts || '')).slice(0, 2000);
     state.settings = await DB.getMeta('settings', null);
+    try { if (window.Logo && Logo.load) await Logo.load(); } catch (e) { /* لا شيء */ }
   }
 
   async function restoreData(data) {
@@ -327,6 +328,8 @@ const App = (function () {
 
   function applyBrand() {
     const st = state.settings || {};
+    try { if (window.Logo && Logo.apply) Logo.apply(); } catch (e) { /* لا شيء */ }
+    try { if (window.Theme && Theme.apply) Theme.apply(st); } catch (e) { /* لا شيء */ }
     const bn = document.getElementById('brandName');
     const by = document.getElementById('brandYear');
     paintCopyright();
