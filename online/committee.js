@@ -83,7 +83,10 @@ window.Committee = (function () {
         <div id="cmAccountBox" style="display:${item && item.username ? 'block' : 'none'};margin-top:8px">
           <div class="grid-3">
             ${UI.field('رقم الدخول', `<input id="cmLogin" class="keep-latin" value="${U.esc(item ? (item.username || '') : '')}" ${item && item.username ? 'disabled' : ''}>`)}
-            ${UI.field('كلمة المرور', `<input id="cmPass" type="password" minlength="4" ${item && item.username ? 'disabled' : ''}>`)}
+            ${UI.field('كود الدخول', `<div class="row" style="gap:6px;align-items:center">
+              <input id="cmPass" type="text" class="keep-latin" minlength="4" autocomplete="off" placeholder="٦ أرقام" ${item && item.username ? 'disabled' : ''} style="flex:1">
+              <button type="button" class="btn btn-sm" id="cmGenCode" ${item && item.username ? 'disabled' : ''}>توليد كود</button>
+            </div>`)}
             ${UI.field('الصلاحية', `<select id="cmLevel" ${item && item.username ? 'disabled' : ''}>
               <option value="viewer">مشاهد — قراءة فقط</option>
               <option value="teacher">مدرس — رصد مواده</option>
@@ -91,7 +94,7 @@ window.Committee = (function () {
               <option value="admin">مسئول الحاسب — كل الصلاحيات</option>
             </select>`)}
           </div>
-          <div class="small muted">لو الحساب اتعمل خلاص، تعديله من شاشة المستخدمين.</div>
+          <div class="small muted" id="cmCodeHint">لو الحساب اتعمل خلاص، تعديله من شاشة المستخدمين. الكود بيستخدمه العضو أول دخول وبعد كده يقدر يغيّره من شاشة «حسابي».</div>
         </div>`,
       footer: `<button class="btn btn-primary" data-save type="button">حفظ</button><button class="btn" data-cancel type="button">إلغاء</button>`
     });
@@ -105,6 +108,24 @@ window.Committee = (function () {
     const chk = m.body.querySelector('#cmMakeAccount');
     const box = m.body.querySelector('#cmAccountBox');
     chk.addEventListener('change', () => { box.style.display = chk.checked ? 'block' : 'none'; });
+
+    /* توليد كود دخول من ٦ أرقام — رقم عشوائي آمن قدر الإمكان */
+    const genBtn = m.body.querySelector('#cmGenCode');
+    if (genBtn) genBtn.addEventListener('click', () => {
+      let code = '';
+      const buf = new Uint32Array(6);
+      if (window.crypto && crypto.getRandomValues) {
+        crypto.getRandomValues(buf);
+        code = Array.from(buf, (n) => String(n % 10)).join('');
+      } else {
+        for (let i = 0; i < 6; i++) code += String(Math.floor(Math.random() * 10));
+      }
+      const passEl = m.body.querySelector('#cmPass');
+      passEl.value = code;
+      passEl.dispatchEvent(new Event('input', { bubbles: true }));
+      const hint = m.body.querySelector('#cmCodeHint');
+      if (hint) hint.textContent = 'الكود: ' + U.ar(code) + ' — اكتبه وابعته للعضو، مش هيتعرض تاني بعد الحفظ.';
+    });
 
     m.foot.querySelector('[data-cancel]').addEventListener('click', () => m.close());
     m.foot.querySelector('[data-save]').addEventListener('click', async () => {

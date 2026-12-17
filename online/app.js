@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.٤١';
+const APP_VERSION = '٢٠٢٦.١٢.٤٢';
 
 const App = (function () {
   const PERMS = {
@@ -20,7 +20,7 @@ const App = (function () {
   const VIEW_TITLES = {
     dashboard: 'الرئيسية', students: 'التلاميذ', inclusion: 'تدقيق الدمج والمعيدين', seating: 'الجلوس واللجان', grades: 'الرصد والدرجات', settings: 'بيانات المدرسة والعام',
     subjects: 'المواد والنهايات', classes: 'الصفوف والفصول', schedule: 'الجدول الامتحاني',
-    print: 'الطباعة', printcalc: 'حاسبة الطباعة', statement: 'بيان الدرجات', passcert: 'بيان نجاح', users: 'المستخدمون', audit: 'سجل التعديلات', backup: 'النسخ الاحتياطي'
+    print: 'الطباعة', printcalc: 'حاسبة الطباعة', statement: 'بيان الدرجات', passcert: 'بيان نجاح', users: 'المستخدمون', audit: 'سجل التعديلات', backup: 'النسخ الاحتياطي', account: 'حسابي'
   };
 
   const COPYRIGHT = () => '© ' + U.ar(new Date().getFullYear()) + ' Mr. Bassem Reda — جميع الحقوق محفوظة';

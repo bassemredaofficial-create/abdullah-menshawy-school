@@ -4,6 +4,62 @@ window.Actions = window.Actions || {};
 
 (function () {
 
+  /* ---------------- شاشة «حسابي» — لكل المستخدمين ---------------- */
+  Screens.account = function () {
+    const u = App.state.user || {};
+    return `
+    <div class="card">
+      <div class="card-head"><div><h3>حسابي</h3><div class="sub">بيانات دخولك على البرنامج</div></div></div>
+      <div class="card-body">
+        <div class="grid-3">
+          ${UI.field('الاسم', `<input value="${U.esc(u.displayName || '')}" disabled>`)}
+          ${UI.field('رقم الدخول', `<input class="keep-latin" value="${U.esc(u.username || '')}" disabled>`)}
+          ${UI.field('الصلاحية', `<input value="${U.esc(App.roleLabel(u.role) || '')}" disabled>`)}
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><div><h3>كلمة المرور</h3><div class="sub">تغيير كلمة مرورك أنت — مش بتظهر لحد، ولا لمسئول الحاسب</div></div></div>
+      <div class="card-body">
+        <form id="passForm" autocomplete="off">
+          <div class="grid-3">
+            ${UI.field('كلمة المرور الحالية', '<input name="old" type="password" required>')}
+            ${UI.field('كلمة المرور الجديدة', '<input name="new1" type="password" required minlength="4">')}
+            ${UI.field('تأكيد الجديدة', '<input name="new2" type="password" required minlength="4">')}
+          </div>
+          <button class="btn btn-primary" type="submit">تغيير كلمة المرور</button>
+        </form>
+        <div class="small muted" style="margin-top:8px">الكود اللي استلمته من مسئول الحاسب بيتغيّر من هنا — بعد التغيير ادخل بكلمة المرور الجديدة.</div>
+      </div>
+    </div>`;
+  };
+
+  App.bindAccount = function () {
+    const pf = document.getElementById('passForm');
+    if (!pf) return;
+    pf.addEventListener('submit', async e => {
+      e.preventDefault();
+      const f = new FormData(pf);
+      const user = App.state.user;
+      const check = await U.hashPassword(String(f.get('old')), user.salt);
+      if (check.hash !== user.passHash) return UI.toast('كلمة المرور الحالية غير صحيحة', 'bad');
+      if (String(f.get('new1')) !== String(f.get('new2'))) return UI.toast('تأكيد كلمة المرور غير مطابق', 'bad');
+      const { hash, salt } = await U.hashPassword(String(f.get('new1')));
+      user.passHash = hash; user.salt = salt;
+      await DB.put('users', user);
+      App.state.users = await DB.getAll('users');
+      App.log('تغيير كلمة المرور', 'users', user.id, user.username, '', '');
+      let serverNote = '';
+      if (window.Sync && Sync.state.signedIn) {
+        try { await Sync.updatePassword(String(f.get('new1'))); serverNote = ' وعلى السيرفر كمان'; }
+        catch (e) { serverNote = ' — لكن تحديث كلمة المرور على السيرفر فشل: ' + e.message; }
+      }
+      UI.toast('تم تغيير كلمة المرور' + serverNote, serverNote.includes('فشل') ? 'warn' : 'ok', 5000);
+      pf.reset();
+    });
+  };
+
   Screens.settings = function () {
     if (!App.can('settings')) {
       return '<div class="card"><div class="card-body"><div class="alert alert-bad">بيانات المدرسة متاحة لمسئول الحاسب فقط.</div></div></div>';
@@ -98,19 +154,7 @@ window.Actions = window.Actions || {};
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-head"><div><h3>كلمة المرور</h3><div class="sub">تغيير كلمة مرور المستخدم الحالي</div></div></div>
-      <div class="card-body">
-        <form id="passForm" autocomplete="off">
-          <div class="grid-3">
-            ${UI.field('كلمة المرور الحالية', '<input name="old" type="password" required>')}
-            ${UI.field('كلمة المرور الجديدة', '<input name="new1" type="password" required minlength="4">')}
-            ${UI.field('تأكيد الجديدة', '<input name="new2" type="password" required minlength="4">')}
-          </div>
-          <button class="btn btn-primary" type="submit">تغيير كلمة المرور</button>
-        </form>
-      </div>
-    </div>`;
+    `;
   };
 
   Actions['logo-reset'] = async function () {
@@ -189,27 +233,6 @@ window.Actions = window.Actions || {};
       App.render();
     });
 
-    const pf = document.getElementById('passForm');
-    if (pf) pf.addEventListener('submit', async e => {
-      e.preventDefault();
-      const f = new FormData(pf);
-      const user = App.state.user;
-      const check = await U.hashPassword(String(f.get('old')), user.salt);
-      if (check.hash !== user.passHash) return UI.toast('كلمة المرور الحالية غير صحيحة', 'bad');
-      if (String(f.get('new1')) !== String(f.get('new2'))) return UI.toast('تأكيد كلمة المرور غير مطابق', 'bad');
-      const { hash, salt } = await U.hashPassword(String(f.get('new1')));
-      user.passHash = hash; user.salt = salt;
-      await DB.put('users', user);
-      App.state.users = await DB.getAll('users');
-      App.log('تغيير كلمة المرور', 'users', user.id, user.username, '', '');
-      let serverNote = '';
-      if (window.Sync && Sync.state.signedIn) {
-        try { await Sync.updatePassword(String(f.get('new1'))); serverNote = ' وعلى السيرفر كمان'; }
-        catch (e) { serverNote = ' — لكن تحديث كلمة المرور على السيرفر فشل: ' + e.message; }
-      }
-      UI.toast('تم تغيير كلمة المرور' + serverNote, serverNote.includes('فشل') ? 'warn' : 'ok', 5000);
-      pf.reset();
-    });
 
     // ===== المزامنة =====
     (function bindSync() {
