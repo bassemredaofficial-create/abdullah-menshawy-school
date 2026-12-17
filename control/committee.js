@@ -36,11 +36,12 @@ window.Committee = (function () {
       <td>${U.esc(m.subject || '—')}</td>
       <td>${U.esc(roleText(m))}</td>
       <td class="num">${U.esc(m.phone || '—')}</td>
-      <td>${m.username ? UI.badge('عنده حساب', 'ok') : UI.badge('بدون حساب', 'mute')}</td>
+      <td>${m.username ? `<b class="keep-latin" style="direction:ltr;display:inline-block">${U.esc(m.username)}</b> ${UI.badge('عنده حساب', 'ok')}` : UI.badge('بدون حساب', 'mute')}</td>
       <td class="num">${canEdit ? `
         <button class="btn btn-sm btn-ghost" data-action="cm-member-up" data-id="${U.esc(m.id)}" title="لأعلى">▲</button>
         <button class="btn btn-sm btn-ghost" data-action="cm-member-down" data-id="${U.esc(m.id)}" title="لأسفل">▼</button>
         <button class="btn btn-sm" data-action="cm-member-edit" data-id="${U.esc(m.id)}">تعديل</button>
+        ${m.username ? `<button class="btn btn-sm btn-ghost" data-action="cm-member-unlink" data-id="${U.esc(m.id)}">فك الحساب</button>` : ''}
         <button class="btn btn-sm btn-danger" data-action="cm-member-del" data-id="${U.esc(m.id)}">حذف</button>` : ''}</td>
     </tr>`).join('') : `<tr><td colspan="7" class="muted" style="text-align:center;padding:18px">لسه مفيش أعضاء. اضغط «+ إضافة عضو».</td></tr>`;
 
@@ -54,7 +55,7 @@ window.Committee = (function () {
       </div>
       <div class="card-body tight">
         <table class="tbl">
-          <thead><tr><th class="num">م</th><th>الاسم</th><th>المادة</th><th>الدور</th><th class="num">الهاتف</th><th>الحساب</th><th class="num">أدوات</th></tr></thead>
+          <thead><tr><th class="num">م</th><th>الاسم</th><th>المادة</th><th>الدور</th><th class="num">الهاتف</th><th>رقم الدخول</th><th class="num">أدوات</th></tr></thead>
           <tbody>${body}</tbody>
         </table>
       </div>
@@ -209,6 +210,24 @@ window.Committee = (function () {
     const id = el.dataset.id;
     form(all().find(x => x.id === id));
   };
+  /* فك ارتباط الحساب من العضو: بيفضّي رقم الدخول والصلاحية من السجل المحلي
+     عشان تقدر تحدد رقم دخول جديد. الحساب القديم على السيرفر مابيتمسحش من هنا. */
+  Actions['cm-member-unlink'] = async function (el) {
+    const id = el.dataset.id;
+    const m = all().find(x => x.id === id);
+    if (!m || !m.username) return;
+    const ok = await UI.confirm({
+      title: 'فك حساب الدخول',
+      message: 'فك ارتباط حساب «' + m.username + '» من العضو «' + m.name + '»؟',
+      detail: 'ده بيمسح رقم الدخول من سجل العضو هنا، وبعدها تقدر تحدد رقم دخول جديد. الحساب القديم بيفضل موجود على سيرفر Supabase — لازم تمسحه من لوحة Supabase (Authentication ← Users) لو مش عايزه.',
+      danger: true
+    });
+    if (!ok) return;
+    const next = all().map(x => x.id === id ? Object.assign({}, x, { username: '', level: '', userId: '' }) : x);
+    await persist(next, 'فك حساب دخول عضو', m.name);
+    UI.toast('اتفك الحساب — حدد رقم دخول جديد من «تعديل»', 'ok', 4000);
+  };
+
   Actions['cm-member-del'] = async function (el) {
     const id = el.dataset.id;
     const m = all().find(x => x.id === id);

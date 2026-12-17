@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.٤٢';
+const APP_VERSION = '٢٠٢٦.١٢.٤٣';
 
 const App = (function () {
   const PERMS = {
@@ -502,7 +502,7 @@ const App = (function () {
           return;
         }
         if (srvErr && /رقم الدخول|invalid|credentials|غير صحيحة/i.test(m)) {
-          err.textContent = 'رقم الدخول أو الكود غير صحيح.';
+          err.textContent = 'رقم الدخول أو الكود غير صحيح. اتأكد إن رقم الدخول مكتوب بالحرف زي ما هو في شاشة «أعضاء الكنترول» — ممكن يكون حروف مش رقم تليفون.';
           err.hidden = false;
           return;
         }
