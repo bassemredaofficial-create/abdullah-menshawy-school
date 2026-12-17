@@ -12,11 +12,14 @@ window.Actions = window.Actions || {};
   }
 
   /* ---------------- خطة اللجان من الكنترول ---------------- */
+  /* أرقام الخطة الرسمية اللي أ. باسم أكدها ١٧ ديسمبر ١٢:١٩:
+     أولى ١٧٤ (٢٠، ٢١، ٢١، ٢١ | ٢٢، ٢٣، ٢٣، ٢٣) وتانية ١٣٠ (١٧، ١٦، ١٥، ١٥ | ١٧، ١٦، ١٧، ١٧) */
+  const PLAN_VERSION = 2;
   const DEFAULT_PLAN = [
     { number: 1, gender: 'بنين', g1: 20, g2: 17 },
     { number: 2, gender: 'بنين', g1: 21, g2: 16 },
     { number: 3, gender: 'بنين', g1: 21, g2: 15 },
-    { number: 4, gender: 'بنين', g1: 20, g2: 16 },
+    { number: 4, gender: 'بنين', g1: 21, g2: 15 },
     { number: 5, gender: 'بنات', g1: 22, g2: 17 },
     { number: 6, gender: 'بنات', g1: 23, g2: 16 },
     { number: 7, gender: 'بنات', g1: 23, g2: 17 },
@@ -26,7 +29,9 @@ window.Actions = window.Actions || {};
   function committeePlan() {
     const st = App.state.settings || {};
     const saved = Array.isArray(st.committeePlan) ? st.committeePlan : null;
-    if (!saved || !saved.length) return DEFAULT_PLAN.map((p) => Object.assign({}, p));
+    /* خطة محفوظة بنسخة قديمة (قبل تصحيح الأرقام) بتتستبدل بالخطة الرسمية */
+    const v = Number(st.committeePlanVersion || 0);
+    if (!saved || !saved.length || v < PLAN_VERSION) return DEFAULT_PLAN.map((p) => Object.assign({}, p));
     return DEFAULT_PLAN.map((d) => {
       const f = saved.find((x) => Number(x.number) === d.number);
       return f ? { number: d.number, gender: f.gender || d.gender, g1: Number(f.g1) || 0, g2: Number(f.g2) || 0 } : Object.assign({}, d);
@@ -103,7 +108,7 @@ window.Actions = window.Actions || {};
             <th class="num" colspan="2">بنين ${U.ar(boys)} · بنات ${U.ar(girls)}</th>
           </tr></tfoot>
         </table></div>
-        <div class="small muted" style="margin-top:8px">الأرقام من كشف الكنترول: أولى ${U.ar(173)} وتانية ${U.ar(131)} بإجمالي ${U.ar(304)} (لجنة ٤ أولى = ٢٠ حسب مجموع الكشف). مفيش توزيع تلقائي — التوزيع يدوي أو من شاشة اللجان.</div>
+        <div class="small muted" style="margin-top:8px">الأرقام الرسمية من كشف الكنترول: أولى ${U.ar(174)} وتانية ${U.ar(130)} بإجمالي ${U.ar(304)} — بنين ${U.ar(146)} وبنات ${U.ar(158)}. اضغط «توزيع على اللجان» وانت تشوف المعاينة قبل أي تطبيق.</div>
       </div>
     </div>`;
   }
@@ -383,6 +388,7 @@ window.Actions = window.Actions || {};
       if (row) row[g] = U.num(inp.value) || 0;
     });
     st.committeePlan = plan;
+    st.committeePlanVersion = PLAN_VERSION;
     st.updatedAt = new Date().toISOString();
     await DB.setMeta('settings', st);
     App.log('تعديل خطة اللجان', 'settings', 'committeePlan', '', '', JSON.stringify(plan));
