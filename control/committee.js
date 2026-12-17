@@ -89,11 +89,9 @@ window.Committee = (function () {
               <button type="button" class="btn btn-sm" id="cmGenCode" ${item && item.username ? 'disabled' : ''}>توليد كود</button>
             </div>`)}
             ${UI.field('الصلاحية', `<select id="cmLevel" ${item && item.username ? 'disabled' : ''}>
-              <option value="viewer">مشاهد — قراءة فقط</option>
-              <option value="teacher">مدرس — رصد مواده</option>
-              <option value="control">رئيس الكنترول — رصد وقفل وطباعة</option>
-              <option value="admin">مسئول الحاسب — كل الصلاحيات</option>
-            </select>`)}
+              ${[['viewer', 'مشاهد — قراءة فقط'], ['teacher', 'مدرس — رصد مواده'], ['control', 'رئيس الكنترول — رصد وقفل وطباعة'], ['admin', 'مسئول الحاسب — كل الصلاحيات']]
+                .map(([v, label]) => `<option value="${v}" ${((item && item.level) || 'viewer') === v ? 'selected' : ''}>${label}</option>`).join('')}
+            </select>`, 'اختار صلاحية العضو — الافتراضي «مشاهد» (قراءة فقط)')}
           </div>
           <div class="small muted" id="cmCodeHint">لو الحساب اتعمل خلاص، تعديله من شاشة المستخدمين. الكود بيستخدمه العضو أول دخول وبعد كده يقدر يغيّره من شاشة «حسابي».</div>
         </div>`,
@@ -244,7 +242,7 @@ window.Committee = (function () {
       danger: true
     });
     if (!ok) return;
-    const next = all().map(x => x.id === id ? Object.assign({}, x, { username: '', level: '', userId: '' }) : x);
+    const next = all().map(x => x.id === id ? Object.assign({}, x, { username: '', userId: '' }) : x);
     await persist(next, 'فك حساب دخول عضو', m.name);
     UI.toast('اتفك الحساب — حدد رقم دخول جديد من «تعديل»', 'ok', 4000);
   };
