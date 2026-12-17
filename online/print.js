@@ -86,41 +86,106 @@ const Print = (function () {
     return pages.join('');
   }
 
-  function examCard(s) {
-    const c = App.state.committees.find(x => x.id === s.committeeId);
-    const cls = App.state.classes.find(x => x.id === s.classId);
-    const sch = App.state.schedule.slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-    const rows = sch.map(r => {
-      const sub = App.state.subjects.find(x => x.id === r.subjectId);
-      return `<tr><td>${U.esc(r.day || '')}</td><td>${r.date ? U.fmtDateShort(r.date) : ''}</td><td>${U.esc(sub ? sub.name : '')}</td><td>${U.esc(r.from || '')}</td><td>${U.esc(r.to || '')}</td></tr>`;
-    }).join('') || '<tr><td colspan="5">لم يُدخل الجدول بعد</td></tr>';
-    return `<div class="exam-card">
-      <div class="ec-head">${U.esc(st().schoolName)} — ${U.esc(U.ar(st().academicYear))}<br><b>كارت الجلوس والجدول</b></div>
-      <div class="ec-name">${U.esc(s.name)}</div>
-      <div class="sc-row" style="display:flex;justify-content:space-between;font-size:9px;margin-bottom:2mm">
-        <span>الفصل: ${U.esc(cls ? cls.name : '—')}</span>
-        <span>اللجنة: ${c ? U.ar(c.number) : '—'}${c && c.location ? ' — ' + U.esc(c.location) : ''}</span>
-        <span>رقم الجلوس: <b>${s.seatNumber ? U.ar(s.seatNumber) : '—'}</b></span>
+  /* ---- كارت جلوس تلميذ + جدول الامتحان (الشكل اللي أ. باسم بعته) ---- */
+  function parseMinutes(t) {
+    const v = U.toLatin(String(t || '')).replace(/[^0-9:.]/g, '').replace('.', ':');
+    const m = v.match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) return null;
+    return Number(m[1]) * 60 + Number(m[2]);
+  }
+
+  function durationWords(from, to) {
+    const a = parseMinutes(from);
+    let b = parseMinutes(to);
+    if (a == null || b == null) return '';
+    /* الساعات في الجدول بنظام ١٢ ساعة: لو «إلى» أصغر من «من» يبقى بعد الضهر */
+    if (b < a) b += (Math.floor(b / 60) < 12 ? 12 : 24) * 60;
+    let d = b - a;
+    if (d === 60) return 'ساعة';
+    if (d === 90) return 'ساعة ونصف';
+    if (d === 120) return 'ساعتان';
+    if (d === 150) return 'ساعتان ونصف';
+    if (d === 180) return 'ثلاث ساعات';
+    return U.ar(d) + ' دقيقة';
+  }
+
+  function scheduleRowsFor() {
+    const sch = App.state.schedule.slice().sort((a, b) =>
+      String(a.date || '').localeCompare(String(b.date || '')) || String(a.from || '').localeCompare(String(b.from || '')));
+    return sch.map((r) => {
+      const sub = App.state.subjects.find((x) => x.id === r.subjectId);
+      return { day: r.day || '', date: r.date || '', subject: sub ? sub.name : '', from: r.from || '', to: r.to || '' };
+    });
+  }
+
+  /* الجدول بعمودي «اليوم» و«التاريخ» مدموجين لنفس اليوم */
+  function scheduleTable(rows, opts) {
+    const o = opts || {};
+    const list = rows || [];
+    if (!list.length) return '<table class="sc-tbl"><tbody><tr><td style="text-align:center;padding:6mm">لم يُدخل الجدول الامتحاني بعد</td></tr></tbody></table>';
+    const body = list.map((r, i) => {
+      const prev = list[i - 1];
+      const sameDay = prev && prev.date && prev.date === r.date;
+      const startOfDay = !sameDay;
+      let count = 0;
+      if (startOfDay) {
+        for (let j = i; j < list.length && (j === i || (list[j].date && list[j].date === r.date)); j++) count++;
+      }
+      return `<tr>
+        ${startOfDay ? `<td rowspan="${count}" class="sc-day">${U.esc(r.day || '')}</td><td rowspan="${count}" class="sc-date">${r.date ? U.fmtDateShort(r.date) : ''}</td>` : ''}
+        <td class="sc-sub">${U.esc(r.subject)}</td>
+        <td class="sc-dur">${U.esc(durationWords(r.from, r.to))}</td>
+        <td class="sc-time">${U.esc(r.from || '')}</td>
+        <td class="sc-time">${U.esc(r.to || '')}</td>
+      </tr>`;
+    }).join('');
+    return `<table class="sc-tbl">
+      <thead><tr><th style="width:14%">اليوم</th><th style="width:14%">التاريخ</th><th>المادة</th><th style="width:15%">الزمن</th><th style="width:11%">من</th><th style="width:11%">إلى</th></tr></thead>
+      <tbody>${body}</tbody>
+    </table>`;
+  }
+
+  function studentCard(s, opts) {
+    const o = opts || {};
+    const st2 = st();
+    const c = App.state.committees.find((x) => x.id === s.committeeId);
+    const cls = App.state.classes.find((x) => x.id === s.classId);
+    const grade = cls ? cls.grade : '';
+    const rows = scheduleRowsFor();
+    const gradeName = o.grade || grade;
+    return `<div class="sc-card">
+      <div class="sc-side">
+        <div class="sc-title">رقم جلوس تلميذ</div>
+        <div class="sc-line"><span>الصف:</span> ${U.esc(gradeName || '—')}</div>
+        <div class="sc-line"><span>المدرسة:</span> ${U.esc(st2.schoolName || '')}</div>
+        <div class="sc-line"><span>اسم التلميذ:</span> ${U.esc(s.name || '')}</div>
+        <div class="sc-line"><span>رقم الجلوس:</span> <b>${s.seatNumber ? U.ar(s.seatNumber) : '—'}</b></div>
+        <div class="sc-line"><span>العام الدراسي:</span> ${U.esc(U.ar(st2.academicYear || ''))}</div>
+        <div class="sc-line"><span>الفصل:</span> ${U.esc(cls ? cls.name : '—')}</div>
+        <div class="sc-line"><span>رقم اللجنة:</span> <b>${c ? U.ar(c.number) : '—'}</b></div>
+        <div class="sc-line"><span>مقر اللجنة:</span> ${U.esc((c && c.location) || '—')}</div>
+        <div class="sc-sign">
+          <span>مسئول الحاسب<br><b>${U.esc(st2.computerOfficer || '................')}</b></span>
+          <span>مدير المدرسة<br><b>${U.esc(st2.principal || '................')}</b></span>
+        </div>
       </div>
-      <table><thead><tr><th>اليوم</th><th>التاريخ</th><th>المادة</th><th>من</th><th>إلى</th></tr></thead><tbody>${rows}</tbody></table>
-      <div style="display:flex;justify-content:space-between;font-size:8px;margin-top:2mm">
-        <span>مسئول الحاسب</span><span>مدير المدرسة</span>
+      <div class="sc-main">
+        <div class="sc-sched-title">جدول امتحان ${U.esc(gradeName || '')}</div>
+        ${scheduleTable(rows)}
       </div>
     </div>`;
   }
 
   function examCardPages(students) {
-    const perPage = 4;
+    const perPage = 4;   // ٤ كروت في ورقة A4 (٢×٢) — طلب أ. باسم
     const pages = [];
     for (let i = 0; i < students.length; i += perPage) {
       const chunk = students.slice(i, i + perPage);
-      pages.push(`<div class="page">
-        ${head('كارت الجلوس والجدول')}
-        <div class="card-grid two">${chunk.map(examCard).join('')}</div>
-      </div>`);
+      pages.push(`<div class="page sc-page"><div class="sc-grid">${chunk.map((s) => studentCard(s)).join('')}</div></div>`);
     }
     return pages.join('');
   }
+
 
   const CLASS_COLS = [
     { key: 'no', label: 'م' },
@@ -349,6 +414,17 @@ const Print = (function () {
     </div>`;
   }
 
+  /* جدول الامتحان كتقرير لوحده للصف */
+  function examSchedulePage(gradeName, rows, opts) {
+    const o = opts || {};
+    const list = (rows || []);
+    return `<div class="page">
+      ${head('جدول امتحان ' + (gradeName || ''), o.label ? U.esc(o.label) : '')}
+      ${scheduleTable(list)}
+      ${sign()}
+    </div>`;
+  }
+
   function open(html) {
     const root = document.getElementById('printRoot');
     root.innerHTML = `<div class="print-bar">
@@ -366,7 +442,7 @@ const Print = (function () {
     root.innerHTML = '';
   }
 
-  return { open, close, head, sign, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, invigilatorsExamPage, invigilatorCardPage, correctorsSheetPage, correctorCardPage, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
+  return { open, close, head, sign, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, invigilatorsExamPage, invigilatorCardPage, correctorsSheetPage, correctorCardPage, studentCard, examSchedulePage, scheduleTable, scheduleRowsFor, durationWords, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
 })();
 
 (function () {
@@ -421,6 +497,22 @@ const Print = (function () {
             ${classes.map(c => `<option value="${c.id}">فصل ${U.esc(c.name)}</option>`).join('')}
           </select>
           <button class="btn btn-primary" data-action="print-examcards">معاينة وطباعة</button>
+          <button class="btn btn-ghost" data-action="seatcards-excel">Excel</button>
+        </div>
+        <div class="small muted" style="margin-top:6px">٤ كروت في ورقة A4 (٢×٢) — كل كارت فيه بيانات التلميذ على اليمين وجدول الامتحان على الشمال.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><div><h3>جدول الامتحان</h3><div class="sub">الجدول الامتحاني كتقرير لوحده للطباعة</div></div></div>
+      <div class="card-body">
+        <div class="row">
+          <select class="inline" id="prSchGrade">
+            <option value="">كل الصفوف</option>
+            ${(App.state.settings.grades || []).map(g => `<option value="${U.esc(g)}">${U.esc(g)}</option>`).join('')}
+          </select>
+          <button class="btn btn-primary" data-action="print-schedule">معاينة وطباعة</button>
+          <button class="btn btn-ghost" data-action="schedule-excel">Excel</button>
         </div>
       </div>
     </div>
@@ -467,6 +559,79 @@ const Print = (function () {
     if (!list.length) return UI.toast('لا يوجد تلاميذ بأرقام جلوس. وزّع أرقام الجلوس أولاً.', 'warn', 4000);
     if (!App.state.schedule.length) UI.toast('الجدول الامتحاني فارغ، سيظهر خالياً', 'warn', 4000);
     Print.open(Print.examCardPages(list));
+  };
+
+  Actions['print-schedule'] = function () {
+    const grade = (document.getElementById('prSchGrade') || {}).value || '';
+    const rows = Print.scheduleRowsFor();
+    if (!rows.length) return UI.toast('الجدول الامتحاني فاضي — أضف المواد والتواريخ الأول', 'warn', 4200);
+    Print.open(Print.examSchedulePage(grade || 'كل الصفوف', rows, { label: 'عدد المواد: ' + U.ar(rows.length) }));
+  };
+
+  Actions['schedule-excel'] = function () {
+    const grade = (document.getElementById('prSchGrade') || {}).value || '';
+    const rows = Print.scheduleRowsFor();
+    const st2 = App.state.settings || {};
+    const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const th = ['م', 'اليوم', 'التاريخ', 'المادة', 'الزمن', 'من', 'إلى'].map((h) => `<th style="border:1px solid #000;background:#e8e8e8">${esc(h)}</th>`).join('');
+    const tr = rows.map((r, i) => `<tr>
+      <td style="border:1px solid #000;text-align:center">${i + 1}</td>
+      <td style="border:1px solid #000;text-align:center">${esc(r.day)}</td>
+      <td style="border:1px solid #000;text-align:center">${esc(U.toLatin(r.date || ''))}</td>
+      <td style="border:1px solid #000">${esc(r.subject)}</td>
+      <td style="border:1px solid #000;text-align:center">${esc(Print.durationWords(r.from, r.to))}</td>
+      <td style="border:1px solid #000;text-align:center">${esc(U.toLatin(r.from || ''))}</td>
+      <td style="border:1px solid #000;text-align:center">${esc(U.toLatin(r.to || ''))}</td>
+    </tr>`).join('');
+    const html = `<html dir="rtl"><head><meta charset="utf-8"></head><body>
+      <table cellspacing="0" cellpadding="4" style="font-family:Arial;font-size:10pt">
+        <tr><td colspan="7" style="text-align:center;font-size:13pt;font-weight:bold">جدول امتحان ${esc(grade || 'كل الصفوف')}</td></tr>
+        <tr><td colspan="7" style="text-align:center">${esc(st2.schoolName || '')} — العام الدراسي ${esc(U.toLatin(st2.academicYear || ''))}</td></tr>
+        <tr>${th}</tr>${tr}
+      </table></body></html>`;
+    const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'جدول الامتحان.xls';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    UI.toast('تم تصدير جدول الامتحان', 'ok');
+  };
+
+  Actions['seatcards-excel'] = function () {
+    const list = scopeStudents(document.getElementById('prExamScope').value);
+    if (!list.length) return UI.toast('لا يوجد تلاميذ بأرقام جلوس', 'warn');
+    const st2 = App.state.settings || {};
+    const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const th = ['م', 'اسم التلميذ', 'الصف', 'الفصل', 'رقم الجلوس', 'رقم اللجنة', 'مقر اللجنة'].map((h) => `<th style="border:1px solid #000;background:#e8e8e8">${esc(h)}</th>`).join('');
+    const tr = list.map((s, i) => {
+      const c = App.state.committees.find((x) => x.id === s.committeeId);
+      const cls = App.state.classes.find((x) => x.id === s.classId);
+      return `<tr>
+        <td style="border:1px solid #000;text-align:center">${i + 1}</td>
+        <td style="border:1px solid #000">${esc(s.name)}</td>
+        <td style="border:1px solid #000;text-align:center">${esc(cls ? cls.grade : '')}</td>
+        <td style="border:1px solid #000;text-align:center">${esc(cls ? cls.name : '')}</td>
+        <td style="border:1px solid #000;text-align:center">${esc(s.seatNumber || '')}</td>
+        <td style="border:1px solid #000;text-align:center">${esc(c ? c.number : '')}</td>
+        <td style="border:1px solid #000;text-align:center">${esc((c && c.location) || '')}</td>
+      </tr>`;
+    }).join('');
+    const html = `<html dir="rtl"><head><meta charset="utf-8"></head><body>
+      <table cellspacing="0" cellpadding="4" style="font-family:Arial;font-size:10pt">
+        <tr><td colspan="7" style="text-align:center;font-size:13pt;font-weight:bold">بيانات كروت الجلوس</td></tr>
+        <tr><td colspan="7" style="text-align:center">${esc(st2.schoolName || '')} — العام الدراسي ${esc(U.toLatin(st2.academicYear || ''))}</td></tr>
+        <tr>${th}</tr>${tr}
+      </table></body></html>`;
+    const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'بيانات كروت الجلوس.xls';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    UI.toast('تم تصدير بيانات الكروت', 'ok');
   };
 
   App.bindPrint = function () {

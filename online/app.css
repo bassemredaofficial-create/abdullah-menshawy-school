@@ -412,3 +412,43 @@ input.ardate-native{position:absolute!important;width:1px;height:1px;opacity:0;p
 .sync-chip.bad .dot{background:#c0392b}
 .sync-chip.idle{background:#eef2f8;color:#33507a}
 .sync-chip.idle .dot{background:#4a72b8}
+
+/* ================= بيان الدرجات (كشف رصد درجات الفصل) ================= */
+.stmt-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:6px}
+.stmt-loc{font-size:12px;font-weight:700;line-height:1.6;text-align:start}
+.stmt-title{text-align:center;flex:1}
+.stmt-title .t{font-size:15px;font-weight:700}
+.stmt-title .s{font-size:12px;margin-top:2px}
+.stmt-page .p-tbl{font-size:10.5px}
+.stmt-page .p-tbl th{background:#d9d9d9;font-weight:700;font-size:10px}
+.stmt-page .p-tbl tr.limits td{background:#f2f2f2;font-size:10px;font-weight:700}
+.stmt-page .p-tbl tr.limits .p-min{font-weight:400;font-size:9px}
+.stmt-page .p-tbl td.name{text-align:start;font-weight:700}
+.stmt-sign{display:flex;justify-content:space-between;margin-top:26px;font-size:11px;text-align:center}
+.stmt-sign > div{flex:1}
+.stmt-tbl{font-size:11px}
+.stmt-tbl th{white-space:nowrap}
+.stmt-tbl .stmt-absent{color:#a11f2c;font-weight:700}
+.stmt-tbl tr.stmt-limits td{background:#faf7f2;font-size:10px}
+.stmt-page .p-tbl td, .stmt-tbl td.num{white-space:nowrap}
+
+/* ===== كارت الجلوس والجدول (٤ كروت في A4 — ٢×٢) ===== */
+.sc-page{padding:8mm}
+.sc-grid{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:4mm;height:265mm}
+.sc-card{border:1.4px solid #000;display:flex;flex-direction:row-reverse;font-size:8.4px;line-height:1.5;overflow:hidden}
+.sc-card .sc-side{width:42%;border-left:1.2px solid #000;padding:2.2mm 2mm;display:flex;flex-direction:column;gap:1.3mm}
+.sc-card .sc-title{text-align:center;font-weight:700;font-size:10.5px;border-bottom:1.2px solid #000;padding-bottom:1mm;margin-bottom:0.6mm}
+.sc-card .sc-line{display:flex;gap:1mm;align-items:baseline}
+.sc-card .sc-line span:first-child{color:#333;white-space:nowrap}
+.sc-card .sc-line b{font-size:9.4px}
+.sc-card .sc-sign{margin-top:auto;display:flex;justify-content:space-between;gap:2mm;text-align:center;font-size:7.8px;padding-top:1.4mm;border-top:1px dashed #777}
+.sc-card .sc-main{flex:1;padding:2mm 1.6mm;display:flex;flex-direction:column}
+.sc-card .sc-sched-title{text-align:center;font-weight:700;font-size:9.6px;margin-bottom:1.2mm}
+table.sc-tbl{width:100%;border-collapse:collapse;font-size:7.9px}
+table.sc-tbl th,table.sc-tbl td{border:1px solid #000;padding:1.5px 1.5px;text-align:center;line-height:1.3}
+table.sc-tbl th{background:#eee;font-weight:700;font-size:7.4px}
+table.sc-tbl td.sc-sub{text-align:right}
+@media print{
+  .sc-page{padding:6mm}
+  .sc-card{break-inside:avoid}
+}
