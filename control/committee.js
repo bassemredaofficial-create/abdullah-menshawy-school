@@ -73,7 +73,7 @@ window.Committee = (function () {
           ${UI.field('الدور', `<select id="cmRole">${ROLE_PRESETS.map(r => `<option value="${U.esc(r)}" ${item && item.role === r ? 'selected' : ''}>${U.esc(r)}</option>`).join('')}
             <option value="${OTHER}" ${item && item.role === OTHER ? 'selected' : ''}>دور آخر (اكتبه)</option></select>`)}
           ${UI.field('الدور الآخر', `<input id="cmCustom" value="${U.esc(item ? (item.customRole || '') : '')}" placeholder="اكتب الدور" ${item && item.role === OTHER ? '' : 'disabled'}>`)}
-          ${UI.field('رقم الهاتف (اختياري)', `<input id="cmPhone" inputmode="tel" class="keep-latin" value="${U.esc(item ? (item.phone || '') : '')}">`)}
+          ${UI.field('رقم الموبايل', `<input id="cmPhone" inputmode="tel" class="keep-latin" placeholder="01xxxxxxxxx" value="${U.esc(item ? (item.phone || '') : '')}">`)}
           ${UI.field('ملاحظة (اختياري)', `<input id="cmNote" value="${U.esc(item ? (item.note || '') : '')}">`)}
         </div>
         <hr>
@@ -83,7 +83,7 @@ window.Committee = (function () {
         </label>
         <div id="cmAccountBox" style="display:${item && item.username ? 'block' : 'none'};margin-top:8px">
           <div class="grid-3">
-            ${UI.field('رقم الدخول', `<input id="cmLogin" class="keep-latin" value="${U.esc(item ? (item.username || '') : '')}" ${item && item.username ? 'disabled' : ''}>`)}
+            ${UI.field('رقم الدخول', `<input id="cmLogin" class="keep-latin" placeholder="رقم الموبايل" value="${U.esc(item ? (item.username || '') : '')}" ${item && item.username ? 'disabled' : ''}>`)}
             ${UI.field('كود الدخول', `<div class="row" style="gap:6px;align-items:center">
               <input id="cmPass" type="text" class="keep-latin" minlength="4" autocomplete="off" placeholder="٦ أرقام" ${item && item.username ? 'disabled' : ''} style="flex:1">
               <button type="button" class="btn btn-sm" id="cmGenCode" ${item && item.username ? 'disabled' : ''}>توليد كود</button>
@@ -109,6 +109,25 @@ window.Committee = (function () {
     const chk = m.body.querySelector('#cmMakeAccount');
     const box = m.body.querySelector('#cmAccountBox');
     chk.addEventListener('change', () => { box.style.display = chk.checked ? 'block' : 'none'; });
+
+    /* رقم الموبايل هو رقم الدخول الافتراضي: بننسخه في خانة رقم الدخول وهي فاضية */
+    const phoneEl = m.body.querySelector('#cmPhone');
+    const loginEl = m.body.querySelector('#cmLogin');
+    let lastAuto = '';
+    const syncLogin = () => {
+      if (!loginEl || loginEl.disabled) return;
+      const phone = U.toLatin(phoneEl.value || '').replace(/[^0-9]/g, '');
+      if (!phone) return;
+      if (!loginEl.value || loginEl.value === lastAuto) {
+        loginEl.value = phone;
+        lastAuto = phone;
+      }
+    };
+    if (phoneEl) {
+      phoneEl.addEventListener('input', syncLogin);
+      phoneEl.addEventListener('change', syncLogin);
+      if (phoneEl.value) syncLogin();
+    }
 
     /* توليد كود دخول من ٦ أرقام — رقم عشوائي آمن قدر الإمكان */
     const genBtn = m.body.querySelector('#cmGenCode');
@@ -149,10 +168,12 @@ window.Committee = (function () {
       const makeAccount = chk.checked && !(item && item.username);
       let accountNote = '';
       if (makeAccount) {
-        const login = m.body.querySelector('#cmLogin').value.trim();
+        const login = U.toLatin(m.body.querySelector('#cmLogin').value).trim();
         const pass = m.body.querySelector('#cmPass').value;
         const level = m.body.querySelector('#cmLevel').value;
-        if (!login || !pass) return UI.toast('اكتب رقم الدخول وكلمة المرور', 'bad');
+        if (!login || !pass) return UI.toast('اكتب رقم الدخول والكود', 'bad');
+        const clash = all().find(x => String(x.username || '').trim() === login && x.id !== rec.id);
+        if (clash) return UI.toast('رقم الدخول «' + login + '» مستخدم بالفعل للعضو: ' + clash.name + ' — اختار رقم تاني.', 'bad', 6000);
         try {
           const created = await Sync.createAccount({ login, password: pass, name, role: level });
           rec.username = login;

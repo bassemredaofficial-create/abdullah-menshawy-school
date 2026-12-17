@@ -134,7 +134,7 @@ window.Sync = (function () {
       up = await api('/auth/v1/signup', { method: 'POST', noAuth: true, body: JSON.stringify({ email, password: pass }) });
     } catch (e) {
       if (e.status === 422 || /already|registered|exists/i.test(String(e.message || ''))) {
-        throw new Error('رقم الدخول ده معمول له حساب قبل كده');
+        throw new Error('رقم الدخول ده معمول له حساب على السيرفر قبل كده — اختار رقم تاني، أو امسح الحساب القديم من لوحة Supabase (Authentication ← Users).');
       }
       throw new Error('تعذر إنشاء الحساب: ' + (e.message || e));
     }
