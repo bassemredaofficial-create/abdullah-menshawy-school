@@ -1,11 +1,12 @@
 /* عامل الخدمة — تحديث تلقائي + عمل بدون إنترنت */
-const VERSION = '2026.12.57';
+const VERSION = '2026.12.59';
 const CACHE = 'menshawy-control-' + VERSION;
 const ASSETS = [
   './', './index.html', './app.css', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png',
   './util.js', './db.js', './sync.js', './xlsx.js', './ui.js', './cols.js', './brand.js', './app.js',
   './students.js', './inclusion.js', './import.js', './seating.js', './settings.js',
-  './subjects.js', './print.js', './printcalc.js', './system.js', './committee.js',
+  './subjects.js',
+  './sched.js', './print.js', './printcalc.js', './system.js', './committee.js',
   './grades.js', './gradeprint.js', './gradeimport.js', './users.js',
   './statement.js', './passcert.js', './invigilators.js', './correctors.js', './conflicts.js'
 ];

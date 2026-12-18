@@ -576,6 +576,7 @@ const Print = (function () {
     const body = list.map((r, i) => `<tr>
       <td class="num">${U.ar(i + 1)}</td>
       <td class="name">${U.esc(r.name || '')}</td>
+      <td>${U.esc(r.job || '')}</td>
       <td>${U.esc(r.type || '')}</td>
       <td>${U.esc(r.students || '')}</td>
       <td>${U.esc(r.note || '')}</td>
@@ -584,8 +585,8 @@ const Print = (function () {
     return `<div class="page">
       ${head('كشف الموانع', `عدد المعلمين: ${U.ar(list.length)}`)}
       <table class="p-tbl">
-        <thead><tr><th style="width:6%">م</th><th style="width:22%">المعلم</th><th style="width:14%">نوع المنع</th><th>الطلبة الأقارب</th><th style="width:14%">نوع القرابة</th><th style="width:14%">التوقيع</th></tr></thead>
-        <tbody>${body || `<tr><td colspan="6" style="text-align:center;padding:14px">لا توجد موانع مسجلة</td></tr>`}</tbody>
+        <thead><tr><th style="width:6%">م</th><th style="width:20%">المعلم</th><th style="width:14%">الوظيفة</th><th style="width:14%">نوع المنع</th><th>الطلبة الأقارب</th><th style="width:14%">نوع القرابة</th><th style="width:14%">التوقيع</th></tr></thead>
+        <tbody>${body || `<tr><td colspan="7" style="text-align:center;padding:14px">لا توجد موانع مسجلة</td></tr>`}</tbody>
       </table>
       <div class="alert alert-info" style="margin-top:5mm;font-size:9pt">المعلم المذكور لا يشارك في مراقبة أو تصحيح أقاربه من طلبة المدرسة.</div>
       ${sign()}
