@@ -264,7 +264,7 @@ window.Actions = window.Actions || {};
     }
     paint();
 
-    m.body.querySelector('[data-add-asg]').addEventListener('click', () => {
+    m.body.querySelector('[data-add-asg]').addEventListener('click', async () => {
       const subjectId = m.body.querySelector('#corAsgSubject').value;
       const grade = m.body.querySelector('#corAsgGrade').value;
       const type = m.body.querySelector('#corAsgType').value;
@@ -277,9 +277,18 @@ window.Actions = window.Actions || {};
           return cl && cl.grade === grade;
         }).map((st) => st.id);
         const hits = App.conflicts.clashes({ correctorId: item.id, name: item.name, kind: 'correct', studentIds: ids });
-        if (hits.length) {
-          UI.toast('مانع: ' + item.name + ' عنده قريب في ' + grade + ' — ' + hits.map((h) => App.conflicts.describeClash(h)).join('، '), 'bad', 9000);
+        const spec = hits.filter((h) => !h.general);
+        if (spec.length) {
+          UI.toast('مانع: ' + item.name + ' عنده قريب في ' + grade + ' — ' + spec.map((h) => App.conflicts.describeClash(h)).join('، '), 'bad', 9000);
           return;
+        }
+        if (hits.some((h) => h.general)) {
+          const ok = await UI.confirm({
+            title: 'تنبيه مانع عام',
+            message: item.name + ' عنده مانع مسجّل بدون طالب محدد (مانع عام) على التصحيح. تحب تكمل الإسناد؟',
+            okText: 'أكمل', danger: false
+          });
+          if (!ok) return;
         }
       }
       if (working.some((a) => a.subjectId === subjectId && a.grade === grade && a.type === type)) {
