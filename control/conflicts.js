@@ -133,6 +133,7 @@ window.Actions = window.Actions || {};
       return `<tr>
         <td class="num">${U.ar(i + 1)}</td>
         <td><b>${U.esc(c.name)}</b>${c.note ? `<div class="small muted">${U.esc(c.note)}</div>` : ''}</td>
+        <td class="small">${U.esc(c.job || '—')}</td>
         <td>${U.esc(TYPES[c.type] || 'مراقبة وتصحيح')}</td>
         <td>${chips}${more}</td>
         <td class="num">${U.ar(sts.length)}</td>
@@ -187,9 +188,9 @@ window.Actions = window.Actions || {};
       <div class="card-body tight">
         <div class="table-wrap">
           <table class="tbl">
-            <thead><tr><th class="num">م</th><th>المعلم</th><th>نوع المنع</th><th>الطلبة الأقارب</th><th class="num">العدد</th><th class="num">أدوات</th></tr></thead>
-            <tbody>${rows || `<tr><td colspan="6" class="muted" style="text-align:center;padding:18px">مفيش موانع مسجلة.</td></tr>`}</tbody>
-            <tfoot><tr><td colspan="3">الإجمالي</td><td>${U.ar(all.length)} معلم · ${U.ar(a.students)} طالب</td><td colspan="2"></td></tr></tfoot>
+            <thead><tr><th class="num">م</th><th>المعلم</th><th>الوظيفة</th><th>نوع المنع</th><th>الطلبة الأقارب</th><th class="num">العدد</th><th class="num">أدوات</th></tr></thead>
+            <tbody>${rows || `<tr><td colspan="7" class="muted" style="text-align:center;padding:18px">مفيش موانع مسجلة.</td></tr>`}</tbody>
+            <tfoot><tr><td colspan="4">الإجمالي</td><td>${U.ar(all.length)} معلم · ${U.ar(a.students)} طالب</td><td colspan="2"></td></tr></tfoot>
           </table>
         </div>
       </div>
@@ -220,6 +221,13 @@ window.Actions = window.Actions || {};
   function form(item) {
     const isNew = !item;
     const working = (item ? (item.studentIds || []) : []).map(studentById).filter(Boolean);
+    const jobOf = (val) => {
+      const inv = (App.state.settings.invigilators || []);
+      const cor = (App.state.settings.correctors || []);
+      if (val && val.indexOf('inv:') === 0) { const x = inv.find((i) => i.id === val.slice(4)); return x ? (x.job || x.role || 'مراقب') : ''; }
+      if (val && val.indexOf('cor:') === 0) { const x = cor.find((c) => c.id === val.slice(4)); return x ? (x.job || 'مصحح') : ''; }
+      return '';
+    };
     const m = UI.modal({
       title: isNew ? 'إضافة مانع' : 'تعديل مانع',
       body: `
@@ -227,7 +235,8 @@ window.Actions = window.Actions || {};
         <div class="small muted" style="margin:-4px 0 8px">مش موجود في القايمة؟ اكتب اسمه تحت.</div>
         ${UI.field('أو اكتب اسم المعلم', `<input id="cfName" value="${U.esc(item ? item.name : '')}" placeholder="اسم المعلم">`)}
         <div class="grid-2">
-          ${UI.field('نوع المنع', `<select id="cfType">
+          ${UI.field('الوظيفة', `<input id="cfJob" value="${U.esc(item ? (item.job || '') : '')}" placeholder="مدرّس لغة عربية / أخصائي / وكيل …">`)}
+        ${UI.field('نوع المنع', `<select id="cfType">
             <option value="both" ${!item || item.type === 'both' ? 'selected' : ''}>مراقبة وتصحيح</option>
             <option value="monitor" ${item && item.type === 'monitor' ? 'selected' : ''}>مراقبة</option>
             <option value="correct" ${item && item.type === 'correct' ? 'selected' : ''}>تصحيح</option>
@@ -294,6 +303,12 @@ window.Actions = window.Actions || {};
     m.body.querySelector('#cfSearch').addEventListener('input', U.debounce(search, 250));
     paintPicked();
 
+    const personSel = m.body.querySelector('#cfPerson');
+    const jobInput = m.body.querySelector('#cfJob');
+    if (personSel && jobInput) personSel.addEventListener('change', () => {
+      const j = jobOf(personSel.value);
+      if (j) jobInput.value = j;
+    });
     m.foot.querySelector('[data-cancel]').addEventListener('click', () => m.close());
     m.foot.querySelector('[data-save]').addEventListener('click', async () => {
       const pick = m.body.querySelector('#cfPerson').value;
@@ -316,6 +331,7 @@ window.Actions = window.Actions || {};
         id: (item && item.id) || ('cf' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)),
         name, invigilatorId, correctorId,
         type: m.body.querySelector('#cfType').value,
+        job: m.body.querySelector('#cfJob').value.trim(),
         note: m.body.querySelector('#cfNote').value.trim(),
         studentIds: working.map((s) => s.id)
       };
@@ -355,6 +371,7 @@ window.Actions = window.Actions || {};
   function printRows() {
     return list().map((c) => ({
       name: c.name,
+      job: c.job || '',
       type: TYPES[c.type] || 'مراقبة وتصحيح',
       note: c.note || '',
       students: studentsOf(c).map((s) => s.name + (s.seatNumber ? ' (' + U.ar(s.seatNumber) + ')' : '')).join('، ')
@@ -370,18 +387,19 @@ window.Actions = window.Actions || {};
     const rows = printRows();
     const st = App.state.settings || {};
     const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    const th = ['م', 'المعلم', 'نوع المنع', 'الطلبة الأقارب', 'نوع القرابة'].map((h) => `<th style="border:1px solid #000;background:#e8e8e8">${esc(h)}</th>`).join('');
+    const th = ['م', 'المعلم', 'الوظيفة', 'نوع المنع', 'الطلبة الأقارب', 'نوع القرابة'].map((h) => `<th style="border:1px solid #000;background:#e8e8e8">${esc(h)}</th>`).join('');
     const tr = rows.map((r, i) => `<tr>
       <td style="border:1px solid #000;text-align:center">${i + 1}</td>
       <td style="border:1px solid #000">${esc(r.name)}</td>
+      <td style="border:1px solid #000;text-align:center">${esc(r.job)}</td>
       <td style="border:1px solid #000;text-align:center">${esc(r.type)}</td>
       <td style="border:1px solid #000">${esc(r.students)}</td>
       <td style="border:1px solid #000;text-align:center">${esc(r.note)}</td>
     </tr>`).join('');
     const html = `<html dir="rtl"><head><meta charset="utf-8"></head><body>
       <table cellspacing="0" cellpadding="4" style="font-family:Arial;font-size:10pt">
-        <tr><td colspan="5" style="text-align:center;font-size:13pt;font-weight:bold">كشف الموانع</td></tr>
-        <tr><td colspan="5" style="text-align:center">${esc(st.schoolName || '')} — العام الدراسي ${esc(U.toLatin(st.academicYear || ''))}</td></tr>
+        <tr><td colspan="6" style="text-align:center;font-size:13pt;font-weight:bold">كشف الموانع</td></tr>
+        <tr><td colspan="6" style="text-align:center">${esc(st.schoolName || '')} — العام الدراسي ${esc(U.toLatin(st.academicYear || ''))}</td></tr>
         <tr>${th}</tr>${tr}
       </table></body></html>`;
     const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });
