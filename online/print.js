@@ -412,13 +412,14 @@ const Print = (function () {
       <td class="name">${U.esc(inv.name || '')}</td>
       <td>${U.esc(inv.role || '')}</td>
       <td>${U.esc(inv.phone || '')}</td>
+      <td class="small">${U.esc((typeof App !== 'undefined' && App.daysLabel) ? App.daysLabel(inv) : '')}</td>
       <td>${U.esc(inv.note || '')}</td>
-      <td style="width:18%"></td>
+      <td style="width:14%"></td>
     </tr>`).join('');
     return `<div class="page">
       ${head(`كشف مراقبي لجنة ${U.ar(number)}`, `${o.label ? U.esc(o.label) + ' — ' : ''}عدد المراقبين: ${U.ar(list.length)}`)}
       <table class="p-tbl">
-        <thead><tr><th style="width:6%">م</th><th>اسم المراقب</th><th style="width:16%">الصفة</th><th style="width:16%">الموبايل</th><th style="width:18%">ملاحظة</th><th style="width:18%">التوقيع</th></tr></thead>
+        <thead><tr><th style="width:6%">م</th><th>اسم المراقب</th><th style="width:14%">الصفة</th><th style="width:14%">الموبايل</th><th style="width:16%">أيام الحضور</th><th style="width:14%">ملاحظة</th><th style="width:14%">التوقيع</th></tr></thead>
         <tbody>${body || `<tr><td colspan="6" style="text-align:center;padding:14px">لا يوجد مراقبون مسجلون على هذه اللجنة</td></tr>`}</tbody>
       </table>
       ${sign()}
@@ -460,7 +461,7 @@ const Print = (function () {
       <td style="width:14%"></td>
     </tr>`).join('');
     return `<div class="page">
-      ${head('جدول مراقبة: ' + (inv && inv.name ? inv.name : ''), `${o.label ? U.esc(o.label) + ' — ' : ''}عدد الامتحانات: ${U.ar((rows || []).length)}`)}
+      ${head('جدول مراقبة: ' + (inv && inv.name ? inv.name : ''), `${o.label ? U.esc(o.label) + ' — ' : ''}عدد الامتحانات: ${U.ar((rows || []).length)}${(typeof App !== 'undefined' && App.daysLabel) ? ' — أيام الحضور: ' + U.esc(App.daysLabel(inv)) : ''}`)}
       <table class="p-tbl">
         <thead><tr><th style="width:6%">م</th><th style="width:16%">التاريخ</th><th>المادة</th><th style="width:20%">الفترة</th><th style="width:16%">اللجنة</th><th style="width:14%">التوقيع</th></tr></thead>
         <tbody>${body || `<tr><td colspan="6" style="text-align:center;padding:14px">لا يوجد توزيع لهذا المراقب</td></tr>`}</tbody>
@@ -476,6 +477,7 @@ const Print = (function () {
       <td>${U.ar(i + 1)}</td>
       <td class="name">${U.esc((r.cor && r.cor.name) || '')}</td>
       <td>${U.esc((r.cor && r.cor.phone) || '')}</td>
+      <td class="small">${U.esc((r.cor && (typeof App !== 'undefined' && App.daysLabel)) ? App.daysLabel(r.cor) : '')}</td>
       <td>${U.esc((r.types || []).join(' / ') || '—')}</td>
       <td>${U.esc((r.cor && r.cor.note) || '')}</td>
       <td style="width:18%"></td>
@@ -483,8 +485,8 @@ const Print = (function () {
     return `<div class="page">
       ${head(`مصححو مادة ${subjectName} — ${gradeName}`, `عدد المصححين: ${U.ar(list.length)}`)}
       <table class="p-tbl">
-        <thead><tr><th style="width:6%">م</th><th>اسم المصحح</th><th style="width:18%">الموبايل</th><th style="width:18%">نوع العمل</th><th style="width:18%">ملاحظة</th><th style="width:16%">التوقيع</th></tr></thead>
-        <tbody>${body || `<tr><td colspan="6" style="text-align:center;padding:14px">لا يوجد مصححون مسجلون على هذه المادة</td></tr>`}</tbody>
+        <thead><tr><th style="width:6%">م</th><th>اسم المصحح</th><th style="width:16%">الموبايل</th><th style="width:16%">أيام الحضور</th><th style="width:16%">نوع العمل</th><th style="width:14%">ملاحظة</th><th style="width:12%">التوقيع</th></tr></thead>
+        <tbody>${body || `<tr><td colspan="7" style="text-align:center;padding:14px">لا يوجد مصححون مسجلون على هذه المادة</td></tr>`}</tbody>
       </table>
       ${sign()}
     </div>`;
@@ -500,7 +502,7 @@ const Print = (function () {
       <td style="width:18%"></td>
     </tr>`).join('');
     return `<div class="page">
-      ${head('إسنادات المصحح: ' + ((cor && cor.name) || ''), `${cor && cor.phone ? 'الموبايل: ' + U.esc(cor.phone) + ' — ' : ''}عدد الإسنادات: ${U.ar((rows || []).length)}`)}
+      ${head('إسنادات المصحح: ' + ((cor && cor.name) || ''), `${cor && cor.phone ? 'الموبايل: ' + U.esc(cor.phone) + ' — ' : ''}عدد الإسنادات: ${U.ar((rows || []).length)}${(typeof App !== 'undefined' && App.daysLabel) ? ' — أيام الحضور: ' + U.esc(App.daysLabel(cor)) : ''}`)}
       <table class="p-tbl">
         <thead><tr><th style="width:6%">م</th><th>المادة</th><th style="width:20%">الصف</th><th style="width:20%">نوع العمل</th><th style="width:18%">التوقيع</th></tr></thead>
         <tbody>${body || `<tr><td colspan="5" style="text-align:center;padding:14px">لا توجد إسنادات لهذا المصحح</td></tr>`}</tbody>
@@ -568,6 +570,28 @@ const Print = (function () {
     </div>`;
   }
 
+  /* كشف الموانع: معلم / نوع المنع / الطلبة الأقارب */
+  function conflictsPage(rows) {
+    const list = rows || [];
+    const body = list.map((r, i) => `<tr>
+      <td class="num">${U.ar(i + 1)}</td>
+      <td class="name">${U.esc(r.name || '')}</td>
+      <td>${U.esc(r.type || '')}</td>
+      <td>${U.esc(r.students || '')}</td>
+      <td>${U.esc(r.note || '')}</td>
+      <td style="width:16%"></td>
+    </tr>`).join('');
+    return `<div class="page">
+      ${head('كشف الموانع', `عدد المعلمين: ${U.ar(list.length)}`)}
+      <table class="p-tbl">
+        <thead><tr><th style="width:6%">م</th><th style="width:22%">المعلم</th><th style="width:14%">نوع المنع</th><th>الطلبة الأقارب</th><th style="width:14%">نوع القرابة</th><th style="width:14%">التوقيع</th></tr></thead>
+        <tbody>${body || `<tr><td colspan="6" style="text-align:center;padding:14px">لا توجد موانع مسجلة</td></tr>`}</tbody>
+      </table>
+      <div class="alert alert-info" style="margin-top:5mm;font-size:9pt">المعلم المذكور لا يشارك في مراقبة أو تصحيح أقاربه من طلبة المدرسة.</div>
+      ${sign()}
+    </div>`;
+  }
+
   function open(html) {
     const p = applyPrintSettings();
     const root = document.getElementById('printRoot');
@@ -588,7 +612,7 @@ const Print = (function () {
     root.innerHTML = '';
   }
 
-  return { open, close, head, sign, settings: settingsModal, printSettings, applyPrintSettings, sortStudents, PRINT_DEFAULTS, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, invigilatorsExamPage, invigilatorCardPage, correctorsSheetPage, correctorCardPage, studentCard, examSchedulePage, scheduleTable, scheduleRowsFor, durationWords, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
+  return { open, close, head, sign, settings: settingsModal, printSettings, applyPrintSettings, sortStudents, PRINT_DEFAULTS, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, invigilatorsExamPage, invigilatorCardPage, correctorsSheetPage, correctorCardPage, conflictsPage, studentCard, examSchedulePage, scheduleTable, scheduleRowsFor, durationWords, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
 })();
 
 (function () {

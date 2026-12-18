@@ -76,7 +76,7 @@ window.Actions = window.Actions || {};
   }
 
   function tableRows(rows) {
-    if (!rows.length) return `<tr><td colspan="6" class="muted" style="text-align:center;padding:18px">مفيش مصححين مطابقين.</td></tr>`;
+    if (!rows.length) return `<tr><td colspan="7" class="muted" style="text-align:center;padding:18px">مفيش مصححين مطابقين.</td></tr>`;
     return rows.map((cor, i) => {
       const asg = corAssignments(cor);
       const chips = asg.length
@@ -88,6 +88,7 @@ window.Actions = window.Actions || {};
         <td class="num keep-latin" style="direction:ltr">${U.esc(cor.phone || '—')}</td>
         <td>${chips}</td>
         <td class="small muted">${U.esc(cor.note || '—')}</td>
+        <td class="small">${U.esc(App.daysLabel ? App.daysLabel(cor) : '—')}</td>
         <td class="num">
           <button class="btn btn-sm" data-action="cor-card-print" data-id="${U.esc(cor.id)}">كشفه</button>
           <button class="btn btn-sm btn-ghost" data-action="cor-card-excel" data-id="${U.esc(cor.id)}">Excel</button>
@@ -186,7 +187,7 @@ window.Actions = window.Actions || {};
           <table class="tbl" id="corTable">
             <thead><tr>
               <th class="num">م</th><th>الاسم</th><th class="num">الموبايل</th>
-              <th>الإسنادات</th><th>ملاحظة</th><th class="num">أدوات</th>
+              <th>الإسنادات</th><th>ملاحظة</th><th>أيام الحضور</th><th class="num">أدوات</th>
             </tr></thead>
             <tbody>${tableRows(rows)}</tbody>
           </table>
@@ -222,6 +223,16 @@ window.Actions = window.Actions || {};
           ${UI.field('رقم الموبايل', `<input id="corPhone" class="keep-latin" inputmode="tel" placeholder="01xxxxxxxxx" value="${U.esc(item ? (item.phone || '') : '')}">`)}
         </div>
         ${UI.field('ملاحظة (اختياري)', `<input id="corNote" value="${U.esc(item ? (item.note || '') : '')}">`)}
+        <div style="margin-top:8px">
+          <div class="small muted" style="margin-bottom:6px">أيام الحضور (من الجدول الامتحاني) — سايبها فاضية = موجود كل الأيام</div>
+          <div class="row" style="gap:10px;flex-wrap:wrap">
+            ${(App.examDates ? App.examDates() : []).map((d) => `<label class="row" style="gap:4px;align-items:center">
+              <input type="checkbox" class="cor-day" value="${U.esc(d.date)}" ${item && item.days && item.days[d.date] ? 'checked' : ''}>
+              <span class="small">${U.esc(d.day)} ${U.fmtDateShort(d.date)}</span>
+            </label>`).join('') || '<span class="small muted">مفيش جدول امتحاني بعد</span>'}
+          </div>
+          <button class="btn btn-sm" type="button" data-all-days style="margin-top:6px">كل الأيام</button>
+        </div>
         <div style="margin-top:10px">
           <div class="small muted" style="margin-bottom:6px">الإسنادات — المادة والصف ونوع العمل (ممكن أكتر من إسناد)</div>
           <div class="row" style="gap:6px;align-items:flex-end;flex-wrap:wrap">
@@ -259,13 +270,37 @@ window.Actions = window.Actions || {};
       const type = m.body.querySelector('#corAsgType').value;
       if (!subjectId) return UI.toast('اختار المادة', 'warn');
       if (!grade) return UI.toast('اختار الصف', 'warn');
+      /* الموانع: ممنوع مصحح على صف فيه قريبه */
+      if (App.conflicts && item) {
+        const ids = (App.state.students || []).filter((st) => {
+          const cl = (App.state.classes || []).find((x) => x.id === st.classId);
+          return cl && cl.grade === grade;
+        }).map((st) => st.id);
+        const hits = App.conflicts.clashes({ correctorId: item.id, name: item.name, kind: 'correct', studentIds: ids });
+        if (hits.length) {
+          UI.toast('مانع: ' + item.name + ' عنده قريب في ' + grade + ' — ' + hits.map((h) => App.conflicts.describeClash(h)).join('، '), 'bad', 9000);
+          return;
+        }
+      }
       if (working.some((a) => a.subjectId === subjectId && a.grade === grade && a.type === type)) {
         return UI.toast('الإسناد ده موجود بالفعل', 'warn');
+      }
+      /* أيام الحضور: لازم يكون موجود في يوم امتحان المادة */
+      if (item && App.personAvailableOn) {
+        const dates = (App.state.schedule || []).filter((r) => r.subjectId === subjectId && r.date).map((r) => r.date);
+        const anyOk = !dates.length || dates.some((d) => App.personAvailableOn({ days: (() => { const o = {}; [...m.body.querySelectorAll('.cor-day:checked')].forEach((x) => { o[x.value] = true; }); return o; })() }, d));
+        if (!anyOk) return UI.toast('أيام حضور ' + item.name + ' مش بتشمل يوم امتحان المادة دي', 'bad', 6000);
       }
       working.push({ id: 'ca' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), subjectId, grade, type });
       paint();
     });
 
+    const allDaysBtn2 = m.body.querySelector('[data-all-days]');
+    if (allDaysBtn2) allDaysBtn2.addEventListener('click', () => {
+      const boxes = [...m.body.querySelectorAll('.cor-day')];
+      const allOn = boxes.every((b) => b.checked);
+      boxes.forEach((b) => { b.checked = !allOn; });
+    });
     m.foot.querySelector('[data-cancel]').addEventListener('click', () => m.close());
     m.foot.querySelector('[data-save]').addEventListener('click', async () => {
       const name = m.body.querySelector('#corName').value.trim();
@@ -275,6 +310,11 @@ window.Actions = window.Actions || {};
         name,
         phone: U.toLatin(m.body.querySelector('#corPhone').value).trim(),
         note: m.body.querySelector('#corNote').value.trim(),
+        days: (() => {
+          const out = {};
+          [...m.body.querySelectorAll('.cor-day:checked')].forEach((x) => { out[x.value] = true; });
+          return out;
+        })(),
         assignments: working
       });
       const next = list().filter((x) => x.id !== rec.id).concat([rec]);
