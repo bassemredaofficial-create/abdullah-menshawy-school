@@ -321,12 +321,15 @@ const Print = (function () {
           return { day: r.day || '', date: r.date || '', subject: sub ? sub.name : '', from: r.from || '', to: r.to || '', duration: App.scheduleSheets.rowDuration(r) };
         });
         return `<div class="sc-card-official">${App.schedulePrintHtml(sheet, rows, {
+          card: true,
           student: {
             name: s.name || '',
             seatNumber: s.seatNumber,
             cls: cls ? cls.name : '',
             committee: c ? c.number : '',
-            location: (c && c.location) || ''
+            room: c ? (c.room || c.location || '') : '',
+            location: (c && c.location) || '',
+            schoolName: st2.schoolName || ''
           }
         })}</div>`;
       }

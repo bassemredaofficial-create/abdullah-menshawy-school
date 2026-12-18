@@ -206,7 +206,8 @@ table.tbl.compact th,table.tbl.compact td{padding:6px 9px;font-size:13px}
 .alert b{font-weight:700}
 
 /* ---------------- النوافذ ---------------- */
-.modal-back{position:fixed;inset:0;background:rgba(30,18,22,.5);display:flex;align-items:flex-start;justify-content:center;padding:36px 16px;z-index:100;overflow:auto}
+#modalRoot{position:relative;z-index:600}
+.modal-back{position:fixed;inset:0;background:rgba(30,18,22,.55);display:flex;align-items:center;justify-content:center;padding:24px 16px;z-index:600;overflow:auto}
 .modal{background:var(--white);border-radius:16px;width:100%;max-width:720px;box-shadow:0 30px 80px rgba(0,0,0,.28);overflow:hidden;animation:pop .14s ease-out}
 .modal.wide{max-width:1040px}
 .modal.narrow{max-width:460px}
@@ -219,7 +220,7 @@ table.tbl.compact th,table.tbl.compact td{padding:6px 9px;font-size:13px}
 .modal-x:hover{background:#f0e9e4;color:var(--bad)}
 
 /* ---------------- التوست ---------------- */
-#toastRoot{position:fixed;bottom:20px;left:20px;display:flex;flex-direction:column;gap:8px;z-index:200}
+#toastRoot{position:fixed;bottom:20px;left:20px;display:flex;flex-direction:column;gap:8px;z-index:700}
 .toast{background:#2b2024;color:#fff;padding:10px 16px;border-radius:10px;font-size:13.5px;box-shadow:0 10px 30px rgba(0,0,0,.25);animation:pop .15s ease-out}
 .toast.ok{background:var(--ok)}
 .toast.bad{background:var(--bad)}

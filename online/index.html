@@ -56,7 +56,7 @@
     </div>
     <form id="setupForm" autocomplete="off">
       <div class="grid-2">
-        <label class="field"><span>اسم المدرسة</span><input name="schoolName" required value="مدرسة عبد الله المنشاوي الإعدادية"></label>
+        <label class="field"><span>اسم المدرسة</span><input name="schoolName" required value="مدرسة عبدالله المنشاوي للتعليم الأساسي"></label>
         <label class="field"><span>المحافظة</span><input name="governorate" required value="الغربية"></label>
         <label class="field"><span>الإدارة التعليمية</span><input name="administration" required value="شرق المحلة الكبرى"></label>
         <label class="field"><span>العام الدراسي</span><input name="academicYear" required value="٢٠٢٦/٢٠٢٧"></label>
@@ -136,6 +136,7 @@
       <button data-nav="grades" class="nav-item"><i>✎</i><span>الرصد والدرجات</span></button>
       <button data-nav="statement" class="nav-item"><i>▦</i><span>بيان الدرجات</span></button>
       <button data-nav="passcert" class="nav-item"><i>❏</i><span>بيان نجاح</span></button>
+      <button data-nav="certpct" class="nav-item"><i>٪</i><span>شهادة النسبة المئوية</span></button>
       <div class="nav-group">الإعداد</div>
       <button data-nav="settings" class="nav-item"><i>⚙</i><span>بيانات المدرسة والعام</span></button>
       <button data-nav="subjects" class="nav-item"><i>◫</i><span>المواد والنهايات</span></button>
@@ -153,7 +154,7 @@
     <div class="side-foot">
       <span id="offlineBadge" class="badge badge-ok">يعمل بدون إنترنت</span>
       <span id="syncChip" class="sync-chip off" hidden></span>
-      <span class="ver" id="appVersion">الإصدار ٢٠٢٦.١٢.٦٣</span>
+      <span class="ver" id="appVersion">الإصدار ٢٠٢٦.١٢.٦٥</span>
       <button class="btn btn-sm btn-gold" id="forceUpdate" type="button" style="margin-top:4px">تحديث البرنامج</button>
       <div class="copy" id="copyright"></div>
     </div>
@@ -212,5 +213,6 @@
 <script src="./conflicts.js"></script>
 <script src="./statement.js"></script>
 <script src="./passcert.js"></script>
+<script src="./certpct.js"></script>
 </body>
 </html>

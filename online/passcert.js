@@ -236,7 +236,7 @@ window.PassCert = (function () {
 
       <p class="cert-note">وقد استخرج هذا البيان بناء على طلب ولي الأمر.</p>
       <div class="cert-notes"><span>ملاحظات:</span><div class="lines"></div></div>
-      <div class="cert-issued">حُرِّر في ${ar(new Date().toLocaleDateString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo' }).replace(/\//g, '/'))}</div>
+      <div class="cert-issued">حُرِّر في ${U.fmtDateShort(U.todayISO())}</div>
 
       <div class="cert-sign">
         <div><span>مسئول الحاسب الآلي</span><b>${esc(st.computerOfficer || '')}</b></div>

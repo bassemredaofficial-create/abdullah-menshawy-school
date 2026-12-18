@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.٦٣';
+const APP_VERSION = '٢٠٢٦.١٢.٦٥';
 
 const App = (function () {
   const PERMS = {
@@ -23,7 +23,7 @@ const App = (function () {
   const VIEW_TITLES = {
     dashboard: 'الرئيسية', students: 'التلاميذ', inclusion: 'تدقيق الدمج والمعيدين', seating: 'الجلوس واللجان', grades: 'الرصد والدرجات', settings: 'بيانات المدرسة والعام',
     subjects: 'المواد والنهايات', classes: 'الصفوف والفصول', schedule: 'الجدول الامتحاني',
-    print: 'الطباعة', printcalc: 'حاسبة الطباعة', invigilators: 'المراقبون', correctors: 'المصححون', conflicts: 'الموانع', statement: 'بيان الدرجات', passcert: 'بيان نجاح', users: 'المستخدمون', audit: 'سجل التعديلات', backup: 'النسخ الاحتياطي', account: 'حسابي'
+    print: 'الطباعة', printcalc: 'حاسبة الطباعة', invigilators: 'المراقبون', correctors: 'المصححون', conflicts: 'الموانع', statement: 'بيان الدرجات', passcert: 'بيان نجاح', certpct: 'شهادة النسبة المئوية', users: 'المستخدمون', audit: 'سجل التعديلات', backup: 'النسخ الاحتياطي', account: 'حسابي'
   };
 
   const COPYRIGHT = () => '© ' + U.ar(new Date().getFullYear()) + ' Mr. Bassem Reda — جميع الحقوق محفوظة';
@@ -331,8 +331,30 @@ const App = (function () {
     render();
   }
 
+  /* ---------------- الهوية الرسمية للمدرسة ----------------
+     الاسم الرسمي: مدرسة عبدالله المنشاوي للتعليم الأساسي
+     والتوقيعات: مسئول الحاسب والجدول أ/ باسم رضا حلمي — مدير المدرسة أ/ إيناس فتحي غانم */
+  const SCHOOL_NAME_OFFICIAL = 'مدرسة عبدالله المنشاوي للتعليم الأساسي';
+  const LEGACY_SCHOOL_NAMES = ['مدرسة عبد الله المنشاوي الإعدادية', 'مدرسة عبدالله المنشاوي الإعدادية', 'مدرسة عبد الله المنشاوي', 'مدرسة عبدالله المنشاوي'];
+  function normalizeIdentity(st) {
+    if (!st) return false;
+    let changed = false;
+    const nm = String(st.schoolName || '').trim();
+    if (!nm || LEGACY_SCHOOL_NAMES.includes(nm)) { st.schoolName = SCHOOL_NAME_OFFICIAL; changed = true; }
+    const pr = String(st.principal || '').trim();
+    if (!pr || pr === 'إبراهيم السيد') { st.principal = 'أ/ إيناس فتحي غانم'; changed = true; }
+    const co = String(st.computerOfficer || '').trim();
+    if (!co || co === 'باسم رضا') { st.computerOfficer = 'أ/ باسم رضا حلمي'; changed = true; }
+    if (changed) {
+      try { DB.setMeta('settings', st); } catch (e) { /* لا شيء */ }
+      try { App.log('ضبط الاسم الرسمي للمدرسة والتوقيعات', 'settings', 'settings', st.schoolName, '', ''); } catch (e) { /* لا شيء */ }
+    }
+    return changed;
+  }
+
   function applyBrand() {
     const st = state.settings || {};
+    try { normalizeIdentity(st); } catch (e) { /* لا شيء */ }
     try { if (window.Logo && Logo.apply) Logo.apply(); } catch (e) { /* لا شيء */ }
     try { if (window.Theme && Theme.apply) Theme.apply(st); } catch (e) { /* لا شيء */ }
     const bn = document.getElementById('brandName');
@@ -341,7 +363,7 @@ const App = (function () {
     const verEl = document.getElementById('appVersion');
     if (verEl) verEl.textContent = 'الإصدار ' + APP_VERSION;
     const tbs = document.getElementById('tbSchool');
-    const name = st.schoolName || 'مدرسة عبد الله المنشاوي';
+    const name = st.schoolName || SCHOOL_NAME_OFFICIAL;
     if (bn) {
       bn.textContent = name;
       // تصغير الخط تدريجياً حتى يظهر الاسم كامل في سطرين بدون قطع
@@ -356,8 +378,8 @@ const App = (function () {
     if (tbs) tbs.textContent = name;
     if (by) by.textContent = U.ar(st.academicYear || '');
     const ls = document.getElementById('loginSchool');
-    if (ls) ls.textContent = st.schoolName || 'مدرسة عبد الله المنشاوي الإعدادية';
-    document.title = 'كنترول ' + (st.schoolName || 'مدرسة عبد الله المنشاوي');
+    if (ls) ls.textContent = st.schoolName || SCHOOL_NAME_OFFICIAL;
+    document.title = 'كنترول ' + (st.schoolName || SCHOOL_NAME_OFFICIAL);
     const chip = document.getElementById('userName');
     const role = document.getElementById('userRole');
     if (chip && state.user) chip.textContent = state.user.displayName || state.user.username;
