@@ -735,7 +735,8 @@
           <span><b>رقم الجلوس:</b> ${o.student.seatNumber ? U.ar(o.student.seatNumber) : '—'}</span>
           <span><b>الصف:</b> ${U.esc(o.student.cls || sheet.grade || '')}</span>
           <span><b>اللجنة:</b> ${o.student.committee ? U.ar(o.student.committee) : '—'}</span>
-          <span><b>مقر اللجنة:</b> ${U.esc(o.student.location || '—')}</span>
+          <span><b>فصل اللجنة:</b> ${U.esc(o.student.room || o.student.location || '—')}</span>
+          <span><b>مقر اللجنة:</b> ${U.esc(o.student.schoolName || s.schoolName || '—')}</span>
         </div>` : ''}
         ${(() => {
           const ex = extraRows(sheet);
@@ -752,14 +753,17 @@
           <thead><tr>${headTop.join('')}</tr><tr>${headSecond.join('')}</tr></thead>
           <tbody>${body}</tbody>
         </table>
-        <div class="sched-notes-title">ملاحظات هامة :-</div>
-        <div class="sched-notes">${notes || '<div class="sc-note">لا توجد ملاحظات</div>'}</div>
-        ${style.signs ? `${style.endorse ? '<div class="sched-endorse">يعتمد، مدير المديرية</div>' : ''}
+        ${o.card ? '' : `<div class="sched-notes-title">ملاحظات هامة :-</div>
+        <div class="sched-notes">${notes || '<div class="sc-note">لا توجد ملاحظات</div>'}</div>`}
+        ${o.card ? `<div class="sched-sign sc-sign-card">
+          <div>مسئول الحاسب والجدول<br><br><b>${U.esc(s.computerOfficer || '___________________')}</b></div>
+          <div>مدير المدرسة<br><br><b>${U.esc(s.principal || '___________________')}</b></div>
+        </div>` : (style.signs ? `${style.endorse ? '<div class="sched-endorse">يعتمد، مدير المديرية</div>' : ''}
         <div class="sched-sign">
           <div>مدير إدارة شئون الطلبة و الامتحانات<br><br>___________________</div>
           <div>مدير عام التعليم العام<br><br>___________________</div>
           <div>مدير عام الشئون التنفيذية<br><br>___________________</div>
-        </div>` : ''}
+        </div>` : '')}
       </div>
     </div>`;
   }

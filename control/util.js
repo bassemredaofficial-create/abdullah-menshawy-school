@@ -73,16 +73,21 @@ const U = (function () {
     return ar(d.getDate()) + ' ' + AR_MONTHS[d.getMonth()] + ' ' + ar(d.getFullYear());
   }
 
+  /* التاريخ في سياق عربي: RLM بين الأجزاء عشان اليوم يطلع على اليمين
+     ثم الشهر ثم السنة (بدل ما الأرقام تترتب LTR والسنة تبان على الشمال) */
+  const RLM = '\u200F';
   function fmtDateShort(iso) {
     const d = parseISO(iso);
     if (!d) return '';
-    return ar(String(d.getDate()).padStart(2, '0')) + '/' + ar(String(d.getMonth() + 1).padStart(2, '0')) + '/' + ar(d.getFullYear());
+    return RLM + ar(String(d.getDate()).padStart(2, '0')) + RLM + '/' + RLM
+      + ar(String(d.getMonth() + 1).padStart(2, '0')) + RLM + '/' + RLM + ar(d.getFullYear()) + RLM;
   }
 
   function fmtDateTime(ts) {
     const d = ts ? new Date(ts) : new Date();
     const p = n => String(n).padStart(2, '0');
-    return `${ar(p(d.getDate()))}/${ar(p(d.getMonth() + 1))}/${ar(d.getFullYear())} - ${ar(p(d.getHours()))}:${ar(p(d.getMinutes()))}`;
+    return RLM + ar(p(d.getDate())) + RLM + '/' + RLM + ar(p(d.getMonth() + 1)) + RLM + '/' + RLM + ar(d.getFullYear()) + RLM
+      + ' - ' + RLM + ar(p(d.getHours())) + RLM + ':' + RLM + ar(p(d.getMinutes())) + RLM;
   }
 
   /** عمر بالسنوات والأشهر عند تاريخ معيّن */

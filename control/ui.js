@@ -100,5 +100,13 @@ const UI = (function () {
     return `<div class="stat ${kind || ''}"><div class="k">${U.esc(k)}</div><div class="v">${v}</div>${x ? `<div class="x">${x}</div>` : ''}</div>`;
   }
 
+  /* Esc يقفل أعلى نافذة مفتوحة */
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Escape' && ev.key !== 'Esc') return;
+    if (!stack.length) return;
+    const top = stack[stack.length - 1];
+    if (top && typeof top.close === 'function') { ev.preventDefault(); top.close(); }
+  });
+
   return { toast, modal, closeAll, confirm, emptyState, badge, field, options, stat };
 })();
