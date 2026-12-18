@@ -5,7 +5,7 @@
    التخزين: settings.conflicts = [{
      id, name,                    // اسم المعلم كما اتكتب
      invigilatorId, correctorId,  // لو مربوط بجدول المراقبين أو المصححين
-     studentIds: [],              // الطلبة الأقارب
+     studentIds: [],              // الطلبة الأقارب (اختياري)
      type: 'monitor' | 'correct' | 'both',
      note,                        // نوع القرابة
      order
@@ -64,7 +64,9 @@ window.Actions = window.Actions || {};
       const t = c.type || 'both';
       const applies = t === 'both' || (kind === 'monitor' && t === 'monitor') || (kind === 'correct' && t === 'correct');
       if (!applies) return;
-      (c.studentIds || []).forEach((sid) => {
+      const sids = c.studentIds || [];
+      if (!sids.length) { out.push({ conflict: c, student: null, general: true }); return; }
+      sids.forEach((sid) => {
         if (ids.has(sid)) {
           const st = studentById(sid);
           if (st) out.push({ conflict: c, student: st });
@@ -98,6 +100,7 @@ window.Actions = window.Actions || {};
           const inCommittee = (App.state.students || []).filter((s) => s.committeeId === committee.id);
           const hits = (c.studentIds || []).filter((sid) => inCommittee.some((s) => s.id === sid));
           if (hits.length) badInvig.push({ conflict: c, inv, examId, committee, hits });
+          else if (!(c.studentIds || []).length) badInvig.push({ conflict: c, inv, examId, committee, hits: [], general: true });
         });
       });
     });
@@ -113,6 +116,7 @@ window.Actions = window.Actions || {};
           return s && gradeOfStudent(s) === a.grade;
         });
         if (hits.length) badCorr.push({ conflict: c, cor, assignment: a, hits });
+        else if (!(c.studentIds || []).length) badCorr.push({ conflict: c, cor, assignment: a, hits: [], general: true });
       });
     });
     return { total: all.length, students: new Set(all.reduce((acc, c) => acc.concat(c.studentIds || []), [])).size, badInvig, badCorr };
@@ -128,7 +132,7 @@ window.Actions = window.Actions || {};
       const sts = studentsOf(c);
       const chips = sts.length
         ? sts.slice(0, 4).map((s) => `<span class="badge" style="margin:1px">${U.esc(s.name)}${s.seatNumber ? ' · ' + U.ar(s.seatNumber) : ''}</span>`).join(' ')
-        : UI.badge('مفيش طلبة', 'warn');
+        : UI.badge('بدون طالب محدد — مانع عام', 'warn');
       const more = sts.length > 4 ? ` <span class="small muted">+${U.ar(sts.length - 4)}</span>` : '';
       return `<tr>
         <td class="num">${U.ar(i + 1)}</td>
@@ -152,7 +156,7 @@ window.Actions = window.Actions || {};
         <td>${U.esc(b.inv.name)}</td>
         <td>لجنة ${U.ar(b.committee.number)}</td>
         <td>${U.esc(sub || '—')}${exam && exam.date ? ' — ' + U.fmtDateShort(exam.date) : ''}</td>
-        <td>${b.hits.map((sid) => { const s = studentById(sid); return U.esc(s ? s.name : ''); }).join('، ')}</td>
+        <td>${b.general ? 'مانع عام — بدون طالب محدد (يحتاج مراجعة)' : b.hits.map((sid) => { const s = studentById(sid); return U.esc(s ? s.name : ''); }).join('، ')}</td>
       </tr>`;
     }).join('');
 
@@ -162,7 +166,7 @@ window.Actions = window.Actions || {};
         <td>${U.esc(b.cor.name)}</td>
         <td>${U.esc(sub.name || '—')} — ${U.esc(b.assignment.grade || '')}</td>
         <td>${U.esc(b.assignment.type || '')}</td>
-        <td>${b.hits.map((sid) => { const s = studentById(sid); return U.esc(s ? s.name : ''); }).join('، ')}</td>
+        <td>${b.general ? 'مانع عام — بدون طالب محدد (يحتاج مراجعة)' : b.hits.map((sid) => { const s = studentById(sid); return U.esc(s ? s.name : ''); }).join('، ')}</td>
       </tr>`;
     }).join('');
 
@@ -326,7 +330,6 @@ window.Actions = window.Actions || {};
         name = cor ? cor.name : typed;
       }
       if (!name) return UI.toast('اختار المعلم أو اكتب اسمه', 'bad');
-      if (!working.length) return UI.toast('أضف طالب واحد على الأقل', 'bad');
       const rec = {
         id: (item && item.id) || ('cf' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)),
         name, invigilatorId, correctorId,
@@ -374,7 +377,9 @@ window.Actions = window.Actions || {};
       job: c.job || '',
       type: TYPES[c.type] || 'مراقبة وتصحيح',
       note: c.note || '',
-      students: studentsOf(c).map((s) => s.name + (s.seatNumber ? ' (' + U.ar(s.seatNumber) + ')' : '')).join('، ')
+      students: studentsOf(c).length
+        ? studentsOf(c).map((s) => s.name + (s.seatNumber ? ' (' + U.ar(s.seatNumber) + ')' : '')).join('، ')
+        : 'بدون طالب محدد (مانع عام)'
     }));
   }
 

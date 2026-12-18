@@ -436,11 +436,14 @@ window.Actions = window.Actions || {};
         ${options.map((i) => {
           const cm = (App.state.committees || []).find((x) => Number(x.number) === Number(n));
           const ids = cm ? (App.state.students || []).filter((st) => st.committeeId === cm.id).map((st) => st.id) : [];
-          const blocked = (App.conflicts && ids.length) ? App.conflicts.clashes({ invigilatorId: i.id, name: i.name, kind: 'monitor', studentIds: ids }).length : 0;
+          const all = (App.conflicts && ids.length) ? App.conflicts.clashes({ invigilatorId: i.id, name: i.name, kind: 'monitor', studentIds: ids }) : [];
+          const blocked = all.filter((h) => !h.general).length;
+          const general = all.filter((h) => h.general).length;
           return `<label class="row" style="gap:8px;align-items:center;padding:4px 0">
           <input type="checkbox" class="inv-pick" value="${U.esc(i.id)}" ${blocked ? 'disabled' : ''}>
           <span>${U.esc(i.name)} <span class="small muted">— ${U.esc(i.role || '')}${i.phone ? ' · ' + U.esc(i.phone) : ''}</span></span>
           ${blocked ? UI.badge('عنده قريب في اللجنة — ممنوع', 'bad') : ''}
+          ${(!blocked && general) ? UI.badge('مانع عام (بدون طالب محدد) — تنبيه', 'warn') : ''}
         </label>`;
         }).join('')}
         </div>`,
@@ -456,16 +459,27 @@ window.Actions = window.Actions || {};
       if (App.conflicts && inCommittee.length) {
         const studentIds = inCommittee.map((st) => st.id);
         const bad = [];
+        const warn = [];
         picked.forEach((id) => {
           const inv = list().find((x) => x.id === id);
           if (!inv) return;
           const hits = App.conflicts.clashes({ invigilatorId: id, name: inv.name, kind: 'monitor', studentIds });
-          if (hits.length) bad.push({ inv, hits });
+          const spec = hits.filter((h) => !h.general);
+          if (spec.length) bad.push({ inv, hits: spec });
+          else if (hits.some((h) => h.general)) warn.push(inv);
         });
         if (bad.length) {
           const msg = bad.map((b) => `${b.inv.name}: ${b.hits.map((h) => App.conflicts.describeClash(h)).join('، ')}`).join(' | ');
           UI.toast('مانع: ' + msg, 'bad', 9000);
           return;
+        }
+        if (warn.length) {
+          const ok = await UI.confirm({
+            title: 'تنبيه مانع عام',
+            message: warn.map((w) => w.name).join('، ') + ' — عندهم مانع مسجّل بدون طالب محدد (مانع عام). تحب تكمل التوزيع؟',
+            okText: 'أكمل', danger: false
+          });
+          if (!ok) return;
         }
       }
       const duty = dutyAll();
