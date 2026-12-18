@@ -288,14 +288,52 @@ const Print = (function () {
     </table>`;
   }
 
+  /* جدول المواد التي لا تضاف للمجموع الخاص بصف التلميذ */
+  function extraTableFor(gradeName) {
+    const sheets = (App.scheduleSheets && typeof App.scheduleSheets.list === 'function') ? App.scheduleSheets.list() : [];
+    if (!sheets.length) return '';
+    const sh = sheets.find((x) => x.grade === gradeName) || sheets[0];
+    const ex = (sh && Array.isArray(sh.extra)) ? sh.extra.slice() : [];
+    if (!ex.length) return '';
+    const body = ex.map((x) => `<tr>
+      <td class="sc-day">${U.esc(x.day || '')}</td>
+      <td class="sc-date">${x.date ? U.fmtDateShort(x.date) : ''}</td>
+      <td class="sc-sub">${U.esc(x.subject || '')}</td>
+      <td class="sc-time">${U.esc(x.from || '')} — ${U.esc(x.to || '')}</td>
+    </tr>`).join('');
+    return `<div class="sc-sched-title" style="margin-top:1mm">امتحان المواد التي لا تضاف للمجموع</div>
+      <table class="sc-tbl"><thead><tr><th style="width:20%">اليوم</th><th style="width:20%">التاريخ</th><th>المادة</th><th style="width:24%">من — إلى</th></tr></thead><tbody>${body}</tbody></table>`;
+  }
+
   function studentCard(s, opts) {
     const o = opts || {};
     const st2 = st();
     const c = App.state.committees.find((x) => x.id === s.committeeId);
     const cls = App.state.classes.find((x) => x.id === s.classId);
-    const grade = cls ? cls.grade : '';
+    const grade = o.grade || (cls ? cls.grade : '');
+    /* نستخدم نفس ورقة الجدول الرسمية، ونضيف بيانات التلميذ في ترويسة الكارت */
+    if (App.scheduleSheets && typeof App.scheduleSheets.list === 'function' && typeof App.schedulePrintHtml === 'function') {
+      const sheets = App.scheduleSheets.list();
+      const sheet = sheets.find((x) => x.grade === grade) || sheets[0];
+      if (sheet) {
+        const rows = App.scheduleSheets.rowsOf(sheet).map((r) => {
+          const sub = App.state.subjects.find((x) => x.id === r.subjectId);
+          return { day: r.day || '', date: r.date || '', subject: sub ? sub.name : '', from: r.from || '', to: r.to || '', duration: App.scheduleSheets.rowDuration(r) };
+        });
+        return `<div class="sc-card-official">${App.schedulePrintHtml(sheet, rows, {
+          student: {
+            name: s.name || '',
+            seatNumber: s.seatNumber,
+            cls: cls ? cls.name : '',
+            committee: c ? c.number : '',
+            location: (c && c.location) || ''
+          }
+        })}</div>`;
+      }
+    }
+    /* احتياطي: الشكل القديم لو الجداول مش متاحة */
     const rows = scheduleRowsFor();
-    const gradeName = o.grade || grade;
+    const gradeName = grade;
     return `<div class="sc-card">
       <div class="sc-side">
         <div class="sc-title">رقم جلوس تلميذ</div>
@@ -313,7 +351,8 @@ const Print = (function () {
         </div>
       </div>
       <div class="sc-main">
-        <div class="sc-sched-title">جدول امتحان ${U.esc(gradeName || '')}</div>
+        ${extraTableFor(gradeName)}
+        <div class="sc-sched-title">جدول نصف العام — ${U.esc(gradeName || '')}</div>
         ${scheduleTable(rows)}
       </div>
     </div>`;

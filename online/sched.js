@@ -122,7 +122,7 @@
     const base = {
       fontScale: 100, cols: COLS.map((c) => c.key), hidden: [],
       widths: {}, aligns: {}, borders: true, frame: true, signs: true,
-      title: '', headerLines: [], timeSplit: true
+      title: '', headerLines: [], timeSplit: true, logo: false, endorse: false
     };
     const stl = (sheet && sheet.style) ? sheet.style : {};
     return Object.assign(base, stl, {
@@ -199,19 +199,7 @@
 
     <div class="card">
       <div class="card-head">
-        <div><h3>مواد الجدول</h3><div class="sub">${U.esc(sheet.grade)} — ${U.esc(sheet.period)} — ${U.esc(sheet.term)}</div></div>
-        <button class="btn btn-primary" data-action="schedule-add">إضافة مادة للجدول</button>
-      </div>
-      <div class="card-body tight">
-        ${rows.length ? `<table class="tbl">
-          <thead><tr><th>اليوم والتاريخ</th><th>المادة</th><th class="num">الوقت (من / إلى)</th><th class="num">زمن الإجابة</th><th class="num">أدوات</th></tr></thead>
-          <tbody>${body}</tbody></table>` : UI.emptyState('الجدول فارغ', 'أضف مواعيد المواد لهذا الصف')}
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-head">
-        <div><h3>امتحان المواد التي لا تضاف للمجموع</h3><div class="sub">قسم منفصل تحت الجدول الأساسي — ما يطبعش لو فاضي</div></div>
+        <div><h3>امتحان المواد التي لا تضاف للمجموع</h3><div class="sub">جدول منفصل فوق الجدول الأساسي — ما يطبعش لو فاضي</div></div>
         <button class="btn btn-primary" data-action="sch-extra-add">إضافة مادة</button>
       </div>
       <div class="card-body tight">
@@ -231,6 +219,18 @@
           </tr>`).join('');
           return `<table class="tbl"><thead><tr><th>اليوم والتاريخ</th><th>المادة</th><th class="num">الوقت (من / إلى)</th><th class="num">أدوات</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
         })()}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div><h3>مواد الجدول</h3><div class="sub">${U.esc(sheet.grade)} — ${U.esc(sheet.period)} — ${U.esc(sheet.term)}</div></div>
+        <button class="btn btn-primary" data-action="schedule-add">إضافة مادة للجدول</button>
+      </div>
+      <div class="card-body tight">
+        ${rows.length ? `<table class="tbl">
+          <thead><tr><th>اليوم والتاريخ</th><th>المادة</th><th class="num">الوقت (من / إلى)</th><th class="num">زمن الإجابة</th><th class="num">أدوات</th></tr></thead>
+          <tbody>${body}</tbody></table>` : UI.emptyState('الجدول فارغ', 'أضف مواعيد المواد لهذا الصف')}
       </div>
     </div>
 
@@ -453,6 +453,8 @@
           <label class="row" style="gap:6px"><input type="checkbox" id="styBorders" ${style.borders ? 'checked' : ''}> خطوط الجدول</label>
           <label class="row" style="gap:6px"><input type="checkbox" id="styFrame" ${style.frame ? 'checked' : ''}> إطار الصفحة</label>
           <label class="row" style="gap:6px"><input type="checkbox" id="stySigns" ${style.signs ? 'checked' : ''}> التوقيعات</label>
+          <label class="row" style="gap:6px"><input type="checkbox" id="styLogo" ${style.logo ? 'checked' : ''}> شعار المدرسة في الترويسة</label>
+          <label class="row" style="gap:6px"><input type="checkbox" id="styEndorse" ${style.endorse ? 'checked' : ''}> سطر «يعتمد، مدير المديرية»</label>
           <label class="row" style="gap:6px"><input type="checkbox" id="stySplit" ${style.timeSplit !== false ? 'checked' : ''}> فصل عمود الوقت (من / إلى)</label>
         </div>
         ${UI.field('ترويسة الصفحة (كل سطر لوحده — اتركها فاضية للترويسة الافتراضية)', `<textarea id="styHead" rows="4" style="width:100%">${U.esc((style.headerLines || []).join('\n'))}</textarea>`)}
@@ -479,6 +481,8 @@
         borders: m.body.querySelector('#styBorders').checked,
         frame: m.body.querySelector('#styFrame').checked,
         signs: m.body.querySelector('#stySigns').checked,
+        logo: m.body.querySelector('#styLogo').checked,
+        endorse: m.body.querySelector('#styEndorse').checked,
         timeSplit: m.body.querySelector('#stySplit').checked,
         headerLines: headLines, hidden, widths, aligns,
         cols: (style.cols || COLS.map((c) => c.key)).slice()
@@ -648,7 +652,8 @@
   App.scheduleSheets = { list: sheets, current: currentSheet, rowsOf, durationText, rowDuration, NOTE_DEFAULTS };
 
   /* ---------------- صفحة الطباعة الرسمية ---------------- */
-  function scheduleSheetHtml(sheet, rows) {
+  function scheduleSheetHtml(sheet, rows, opts) {
+    const o = opts || {};
     const s = st();
     const style = styleOf(sheet);
     const gov = s.governorate || 'الغربية';
@@ -707,19 +712,30 @@
 .sched-notes{font-size:${(9.5 * fs).toFixed(1)}pt;line-height:1.7}
 .sc-note{margin-bottom:1.5mm}
 .sched-sign{display:flex;justify-content:space-between;gap:6mm;margin-top:6mm;text-align:center}
-.sched-sign>div{flex:1}
+.sched-sign>div{flex:1;font-size:${(9 * fs).toFixed(1)}pt;white-space:nowrap}
+.sched-top{display:flex;align-items:flex-start;gap:4mm}
+.sched-logo{width:18mm;height:18mm;object-fit:contain}
+.sched-top .sched-gov{flex:1}
+.sched-endorse{text-align:center;font-weight:700;margin-top:4mm;font-size:${(10.5 * fs).toFixed(1)}pt}
+.sc-student{display:flex;flex-wrap:wrap;gap:4mm 8mm;justify-content:space-between;border:1px solid #000;padding:2mm 3mm;margin-bottom:3mm;font-size:${(10.5 * fs).toFixed(1)}pt}
 </style>`;
     return style2 + `
 <div class="doc sched-doc">
       <div class="sched-frame">
-        <div class="sched-gov">${lines.map((l) => U.esc(l)).join('<br>')}</div>
+        <div class="sched-top">
+          ${style.logo ? `<img class="sched-logo" src="${(typeof Logo !== 'undefined' && Logo.img) ? Logo.img('') : ''}" alt="">` : ''}
+          <div class="sched-gov">${lines.map((l) => U.esc(l)).join('<br>')}</div>
+        </div>
+        <div class="doc-sub" style="margin-bottom:0">${U.esc(sub)}</div>
         <div class="doc-title">${U.esc(title)}</div>
-        <div class="doc-sub">${U.esc(sub)}</div>
         <div class="sched-term">${U.esc(line)}</div>
-        <table class="sched-tbl">
-          <thead><tr>${headTop.join('')}</tr><tr>${headSecond.join('')}</tr></thead>
-          <tbody>${body}</tbody>
-        </table>
+        ${o.student ? `<div class="sc-student">
+          <span><b>اسم التلميذ:</b> ${U.esc(o.student.name || '')}</span>
+          <span><b>رقم الجلوس:</b> ${o.student.seatNumber ? U.ar(o.student.seatNumber) : '—'}</span>
+          <span><b>الصف:</b> ${U.esc(o.student.cls || sheet.grade || '')}</span>
+          <span><b>اللجنة:</b> ${o.student.committee ? U.ar(o.student.committee) : '—'}</span>
+          <span><b>مقر اللجنة:</b> ${U.esc(o.student.location || '—')}</span>
+        </div>` : ''}
         ${(() => {
           const ex = extraRows(sheet);
           if (!ex.length) return '';
@@ -728,12 +744,17 @@
             <td style="text-align:right">${U.esc(x.subject || '')}</td>
             <td style="text-align:center;white-space:nowrap" colspan="2">${U.esc(x.from || '')} — ${U.esc(x.to || '')}</td>
           </tr>`).join('');
-          return `<div class="sched-notes-title" style="margin-top:4mm">امتحان المواد التي لا تضاف للمجموع :-</div>
+          return `<div class="sched-notes-title" style="margin:3mm 0 1mm">امتحان المواد التي لا تضاف للمجموع :-</div>
           <table class="sched-tbl"><thead><tr><th style="width:34%">اليوم والتاريخ</th><th>المادة</th><th colspan="2" style="width:26%">الوقت</th></tr></thead><tbody>${exBody}</tbody></table>`;
         })()}
+        <table class="sched-tbl">
+          <thead><tr>${headTop.join('')}</tr><tr>${headSecond.join('')}</tr></thead>
+          <tbody>${body}</tbody>
+        </table>
         <div class="sched-notes-title">ملاحظات هامة :-</div>
         <div class="sched-notes">${notes || '<div class="sc-note">لا توجد ملاحظات</div>'}</div>
-        ${style.signs ? `<div class="sched-sign">
+        ${style.signs ? `${style.endorse ? '<div class="sched-endorse">يعتمد، مدير المديرية</div>' : ''}
+        <div class="sched-sign">
           <div>مدير إدارة شئون الطلبة و الامتحانات<br><br>___________________</div>
           <div>مدير عام التعليم العام<br><br>___________________</div>
           <div>مدير عام الشئون التنفيذية<br><br>___________________</div>
