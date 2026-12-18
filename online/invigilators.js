@@ -185,7 +185,8 @@ window.Actions = window.Actions || {};
       title: isNew ? 'إضافة مراقب' : 'تعديل مراقب',
       body: `
         <div class="grid-2">
-          ${UI.field('الاسم *', `<input id="invName" value="${U.esc(item ? item.name : '')}" required>`)}
+          ${UI.field('الاسم * (اكتبه أو اختاره من المصححين)', `<input id="invName" list="invNameList" value="${U.esc(item ? item.name : '')}" required>
+            <datalist id="invNameList">${(App.state.settings.correctors || []).map((c) => `<option value="${U.esc(c.name)}"></option>`).join('')}</datalist>`)}
           ${UI.field('رقم الموبايل', `<input id="invPhone" class="keep-latin" inputmode="tel" placeholder="01xxxxxxxxx" value="${U.esc(item ? (item.phone || '') : '')}">`)}
           ${UI.field('الصفة', `<select id="invRole">${ROLES.map((r) => `<option value="${U.esc(r)}" ${item && item.role === r ? 'selected' : ''}>${U.esc(r)}</option>`).join('')}</select>`)}
           ${UI.field('اللجنة الأساسية (اختياري)', `<select id="invCommittee">
@@ -206,6 +207,20 @@ window.Actions = window.Actions || {};
         </div>`,
       footer: `<button class="btn btn-primary" data-save type="button">حفظ</button><button class="btn" data-cancel type="button">إلغاء</button>`
     });
+    const nameEl = m.body.querySelector('#invName');
+    if (nameEl) nameEl.addEventListener('change', () => {
+      const nm = nameEl.value.trim();
+      const src = (App.state.settings.correctors || []).find((c) => String(c.name).trim() === nm);
+      if (!src) return;
+      const ph = m.body.querySelector('#invPhone');
+      if (ph && !ph.value.trim() && src.phone) ph.value = src.phone;
+      const nt = m.body.querySelector('#invNote');
+      if (nt && !nt.value.trim() && src.job) nt.value = src.job;
+      if (src.days && Object.keys(src.days).length) {
+        m.body.querySelectorAll('.inv-day').forEach((x) => { if (src.days[x.value]) x.checked = true; });
+      }
+      UI.toast('اتملأت بياناته من قايمة المصححين — عدّلها لو محتاج', 'ok');
+    });
     const allDaysBtn = m.body.querySelector('[data-all-days]');
     if (allDaysBtn) allDaysBtn.addEventListener('click', () => {
       const boxes = [...m.body.querySelectorAll('.inv-day')];
@@ -216,6 +231,8 @@ window.Actions = window.Actions || {};
     m.foot.querySelector('[data-save]').addEventListener('click', async () => {
       const name = m.body.querySelector('#invName').value.trim();
       if (!name) return UI.toast('اكتب اسم المراقب', 'bad');
+      const dup = list().find((x) => String(x.name).trim() === name && x.id !== (item && item.id));
+      if (dup) return UI.toast('الاسم ده موجود بالفعل في المراقبين — عدّله بدل ما تضيفه مرتين', 'bad', 6000);
       const rec = Object.assign({}, item || {}, {
         id: (item && item.id) || ('inv' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)),
         name,

@@ -219,7 +219,8 @@ window.Actions = window.Actions || {};
       title: isNew ? 'إضافة مصحح' : 'تعديل مصحح',
       body: `
         <div class="grid-2">
-          ${UI.field('الاسم *', `<input id="corName" value="${U.esc(item ? item.name : '')}" required>`)}
+          ${UI.field('الاسم * (اكتبه أو اختاره من المراقبين)', `<input id="corName" list="corNameList" value="${U.esc(item ? item.name : '')}" required>
+            <datalist id="corNameList">${(App.state.settings.invigilators || []).map((i) => `<option value="${U.esc(i.name)}"></option>`).join('')}</datalist>`)}
           ${UI.field('رقم الموبايل', `<input id="corPhone" class="keep-latin" inputmode="tel" placeholder="01xxxxxxxxx" value="${U.esc(item ? (item.phone || '') : '')}">`)}
         </div>
         ${UI.field('ملاحظة (اختياري)', `<input id="corNote" value="${U.esc(item ? (item.note || '') : '')}">`)}
@@ -304,6 +305,20 @@ window.Actions = window.Actions || {};
       paint();
     });
 
+    const corNameEl = m.body.querySelector('#corName');
+    if (corNameEl) corNameEl.addEventListener('change', () => {
+      const nm = corNameEl.value.trim();
+      const src = (App.state.settings.invigilators || []).find((i) => String(i.name).trim() === nm);
+      if (!src) return;
+      const ph = m.body.querySelector('#corPhone');
+      if (ph && !ph.value.trim() && src.phone) ph.value = src.phone;
+      const nt = m.body.querySelector('#corNote');
+      if (nt && !nt.value.trim() && src.role) nt.value = src.role;
+      if (src.days && Object.keys(src.days).length) {
+        m.body.querySelectorAll('.cor-day').forEach((x) => { if (src.days[x.value]) x.checked = true; });
+      }
+      UI.toast('اتملأت بياناته من قايمة المراقبين — عدّلها لو محتاج', 'ok');
+    });
     const allDaysBtn2 = m.body.querySelector('[data-all-days]');
     if (allDaysBtn2) allDaysBtn2.addEventListener('click', () => {
       const boxes = [...m.body.querySelectorAll('.cor-day')];
@@ -313,6 +328,8 @@ window.Actions = window.Actions || {};
     m.foot.querySelector('[data-cancel]').addEventListener('click', () => m.close());
     m.foot.querySelector('[data-save]').addEventListener('click', async () => {
       const name = m.body.querySelector('#corName').value.trim();
+      const dupCor = list().find((x) => String(x.name).trim() === name && x.id !== (item && item.id));
+      if (dupCor) return UI.toast('الاسم ده موجود بالفعل في المصححين — عدّله بدل ما تضيفه مرتين', 'bad', 6000);
       if (!name) return UI.toast('اكتب اسم المصحح', 'bad');
       const rec = Object.assign({}, item || {}, {
         id: (item && item.id) || ('cor' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)),
