@@ -18,14 +18,23 @@
 
   function st() { return App.state.settings || {}; }
 
+  const STD_GRADES = ['الصف الأول الإعدادي', 'الصف الثاني الإعدادي', 'الصف الثالث الإعدادي'];
+
   function gradesList() {
-    const g = (st().grades || []).slice();
-    return g.length ? g : ['الصف الأول الإعدادي', 'الصف الثاني الإعدادي'];
+    const out = [];
+    const push = (v) => { const t = String(v == null ? '' : v).trim(); if (t && out.indexOf(t) < 0) out.push(t); };
+    (st().grades || []).forEach(push);
+    (App.state.classes || []).forEach((c) => push(c.grade));
+    (App.state.students || []).forEach((s2) => { const c = (App.state.classes || []).find((x) => x.id === s2.classId); if (c) push(c.grade); });
+    if (!out.length) STD_GRADES.forEach(push);
+    return out;
   }
 
-  function newSheet(order) {
+  const DEFAULT_SHEET_ID = 'sh-default';
+
+  function newSheet(order, id) {
     return {
-      id: U.uid('sh'),
+      id: id || U.uid('sh'),
       grade: gradesList()[0],
       type: TYPES[0],
       period: PERIODS[0],
@@ -36,9 +45,19 @@
     };
   }
 
+  /* الجدول الافتراضي ثابت الهوية — عشان صفوف الجدول القديمة تفضل ظاهرة */
+  function defaultSheet() { return newSheet(0, DEFAULT_SHEET_ID); }
+
   function sheets() {
-    const list = (st().scheduleSheets || []).slice().sort((a, b) => (a.order || 0) - (b.order || 0));
-    return list.length ? list : [newSheet(0)];
+    const raw = st().scheduleSheets;
+    const list = Array.isArray(raw) ? raw.filter((x) => x && typeof x === 'object').slice() : [];
+    list.sort((a, b) => (a.order || 0) - (b.order || 0));
+    if (!list.length) return [defaultSheet()];
+    if (!list.some((x) => x.id === DEFAULT_SHEET_ID)) {
+      const legacy = (App.state.schedule || []).filter((r) => !r.sheetId);
+      if (legacy.length) list.push(defaultSheet());
+    }
+    return list;
   }
 
   async function saveSheets(list) {
@@ -57,7 +76,8 @@
   function rowsOf(sheet) {
     const all = App.state.schedule || [];
     const first = sheets()[0];
-    return all.filter((r) => (r.sheetId || first.id) === sheet.id)
+    const target = sheet && sheet.id ? sheet.id : (first && first.id);
+    return all.filter((r) => (r.sheetId || (first && first.id) || DEFAULT_SHEET_ID) === target)
       .sort((a, b) => {
         const ao = (a.order == null ? null : a.order), bo = (b.order == null ? null : b.order);
         if (ao != null && bo != null && ao !== bo) return ao - bo;
@@ -114,6 +134,13 @@
     });
   }
 
+  const EXTRA_DEFAULT_DATE = '2027-01-03';
+
+  function extraRows(sheet) {
+    const list = (sheet && Array.isArray(sheet.extra)) ? sheet.extra.slice() : [];
+    return list.map((x, i) => Object.assign({ order: i }, x)).sort((a, b) => (a.order || 0) - (b.order || 0));
+  }
+
   function visibleCols(style) {
     return style.cols.filter((k) => style.hidden.indexOf(k) < 0);
   }
@@ -151,6 +178,7 @@
         <div class="row" style="gap:6px;flex-wrap:wrap">
           <button class="btn btn-sm" data-action="sch-add-sheet">+ جدول لصف تاني</button>
           <button class="btn btn-sm" data-action="sch-copy-sheet">انسخ من صف تاني</button>
+          <button class="btn btn-sm btn-danger" data-action="sch-del-sheet">حذف الجدول</button>
           <button class="btn btn-sm" data-action="sch-style">تنسيق الجدول</button>
           <button class="btn btn-sm" data-action="sch-reset">إرجاع للنموذج الرسمي</button>
           <button class="btn btn-sm" data-action="sch-print">طباعة الجدول</button>
@@ -178,6 +206,31 @@
         ${rows.length ? `<table class="tbl">
           <thead><tr><th>اليوم والتاريخ</th><th>المادة</th><th class="num">الوقت (من / إلى)</th><th class="num">زمن الإجابة</th><th class="num">أدوات</th></tr></thead>
           <tbody>${body}</tbody></table>` : UI.emptyState('الجدول فارغ', 'أضف مواعيد المواد لهذا الصف')}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div><h3>امتحان المواد التي لا تضاف للمجموع</h3><div class="sub">قسم منفصل تحت الجدول الأساسي — ما يطبعش لو فاضي</div></div>
+        <button class="btn btn-primary" data-action="sch-extra-add">إضافة مادة</button>
+      </div>
+      <div class="card-body tight">
+        ${(() => {
+          const ex = extraRows(sheet);
+          if (!ex.length) return UI.emptyState('مفيش مواد غير مضافة', 'ضيف المواد اللي امتحانها خارج المجموع (زي الدين والأنشطة)');
+          const rowsHtml = ex.map((x) => `<tr>
+            <td class="num">${U.esc(x.day || '')}${x.date ? ' — ' + U.fmtDateShort(x.date) : ''}</td>
+            <td>${U.esc(x.subject || '—')}</td>
+            <td class="num">${U.esc(x.from || '')} — ${U.esc(x.to || '')}</td>
+            <td class="num" style="white-space:nowrap">
+              <button class="btn btn-sm" data-action="sch-extra-up" data-id="${U.esc(x.id)}">↑</button>
+              <button class="btn btn-sm" data-action="sch-extra-down" data-id="${U.esc(x.id)}">↓</button>
+              <button class="btn btn-sm" data-action="sch-extra-edit" data-id="${U.esc(x.id)}">تعديل</button>
+              <button class="btn btn-sm btn-danger" data-action="sch-extra-del" data-id="${U.esc(x.id)}">حذف</button>
+            </td>
+          </tr>`).join('');
+          return `<table class="tbl"><thead><tr><th>اليوم والتاريخ</th><th>المادة</th><th class="num">الوقت (من / إلى)</th><th class="num">أدوات</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
+        })()}
       </div>
     </div>
 
@@ -470,6 +523,102 @@
     });
   };
 
+  async function saveExtra(list) {
+    const sheet = currentSheet();
+    const next = list.map((x, i) => Object.assign({}, x, { order: i }));
+    await saveSheetPatch({ extra: next });
+  }
+
+  function extraForm(item) {
+    const v = item || { day: 'الأحد', date: EXTRA_DEFAULT_DATE, subject: '', from: '٨:٠٠', to: '١٠:٠٠' };
+    const subs = (App.state.subjects || []).map((x) => x.name);
+    const m = UI.modal({
+      title: item ? 'تعديل مادة غير مضافة' : 'إضافة مادة غير مضافة',
+      narrow: true,
+      body: `
+        <div class="grid-2">
+          ${UI.field('اليوم', `<select id="exDay">${UI.options(DAYS.map((d) => ({ value: d, label: d })), v.day)}</select>`)}
+          ${UI.field('التاريخ', `<input id="exDate" type="date" value="${U.esc(v.date || '')}">`)}
+        </div>
+        ${UI.field('المادة', `<input id="exSub" value="${U.esc(v.subject || '')}" list="exSubs" placeholder="مثال: التربية الدينية">
+          <datalist id="exSubs">${subs.map((n) => `<option value="${U.esc(n)}"></option>`).join('')}</datalist>`)}
+        <div class="grid-2">
+          ${UI.field('من', `<input id="exFrom" value="${U.esc(v.from || '')}">`)}
+          ${UI.field('إلى', `<input id="exTo" value="${U.esc(v.to || '')}">`)}
+        </div>`,
+      footer: `<button class="btn btn-primary" data-save>حفظ</button><button class="btn" data-cancel>إلغاء</button>`
+    });
+    m.foot.querySelector('[data-cancel]').addEventListener('click', () => m.close());
+    m.foot.querySelector('[data-save]').addEventListener('click', async () => {
+      const subject = m.body.querySelector('#exSub').value.trim();
+      if (!subject) return UI.toast('اكتب اسم المادة', 'warn');
+      const rec = {
+        id: (item && item.id) || U.uid('ex'),
+        day: m.body.querySelector('#exDay').value,
+        date: m.body.querySelector('#exDate').value,
+        subject,
+        from: m.body.querySelector('#exFrom').value.trim(),
+        to: m.body.querySelector('#exTo').value.trim()
+      };
+      const list = extraRows(currentSheet()).filter((x) => x.id !== rec.id).concat([rec]);
+      await saveExtra(list);
+      m.close();
+      UI.toast('اتحفظت المادة', 'ok');
+    });
+  }
+
+  Actions['sch-extra-add'] = () => { if (!App.can('edit')) return UI.toast('غير مسموح لك بالتعديل', 'bad'); extraForm(null); };
+  Actions['sch-extra-edit'] = (el) => {
+    if (!App.can('edit')) return UI.toast('غير مسموح لك بالتعديل', 'bad');
+    const it = extraRows(currentSheet()).find((x) => x.id === el.dataset.id);
+    if (it) extraForm(it);
+  };
+  Actions['sch-extra-del'] = async (el) => {
+    if (!App.can('edit')) return UI.toast('غير مسموح لك بالتعديل', 'bad');
+    const it = extraRows(currentSheet()).find((x) => x.id === el.dataset.id);
+    if (!it) return;
+    const ok = await UI.confirm({ title: 'حذف مادة', message: 'حذف «' + (it.subject || 'المادة') + '» من قسم المواد غير المضافة؟', danger: true, okText: 'حذف' });
+    if (!ok) return;
+    await saveExtra(extraRows(currentSheet()).filter((x) => x.id !== it.id));
+    UI.toast('اتحذفت', 'ok');
+  };
+  Actions['sch-extra-up'] = async (el) => {
+    const list = extraRows(currentSheet());
+    const i = list.findIndex((x) => x.id === el.dataset.id);
+    if (i <= 0) return;
+    const t = list[i - 1]; list[i - 1] = list[i]; list[i] = t;
+    await saveExtra(list);
+  };
+  Actions['sch-extra-down'] = async (el) => {
+    const list = extraRows(currentSheet());
+    const i = list.findIndex((x) => x.id === el.dataset.id);
+    if (i < 0 || i >= list.length - 1) return;
+    const t = list[i + 1]; list[i + 1] = list[i]; list[i] = t;
+    await saveExtra(list);
+  };
+
+  Actions['sch-del-sheet'] = async () => {
+    if (!App.can('edit')) return UI.toast('غير مسموح لك بالتعديل', 'bad');
+    const cur = currentSheet();
+    const list = sheets();
+    const rows = rowsOf(cur);
+    const ok = await UI.confirm({
+      title: 'حذف الجدول',
+      message: 'هيتحذف جدول «' + cur.grade + ' — ' + cur.period + '» ومعاه ' + U.ar(rows.length) + ' مادة. مش هينفع نرجّعهم. تحب تكمل؟',
+      danger: true, okText: 'احذف'
+    });
+    if (!ok) return;
+    for (const r of rows) await DB.del('schedule', r.id);
+    const rest = list.filter((x) => x.id !== cur.id);
+    await saveSheets(rest);
+    const s2 = st();
+    s2.scheduleSheetId = rest.length ? rest[0].id : '';
+    await DB.setMeta('settings', s2);
+    await App.reload();
+    App.render();
+    UI.toast('اتحذف الجدول', 'ok');
+  };
+
   Actions['sch-reset'] = async () => {
     if (!App.can('edit')) return UI.toast('غير مسموح لك بالتعديل', 'bad');
     const ok = await UI.confirm({ title: 'إرجاع للنموذج الرسمي', message: 'هيرجع شكل الجدول للقالب الرسمي (الخطوط والأعمدة والعنوان). البيانات والملاحظات مش هتتغير.', danger: false, okText: 'إرجاع' });
@@ -481,17 +630,25 @@
   Actions['sch-print'] = () => {
     const sheet = currentSheet();
     const rows = rowsOf(sheet);
-    if (!rows.length) return UI.toast('الجدول فاضي', 'warn');
-    Print.open(Print.scheduleSheetPage(sheet, rows.map((r) => {
+    if (!rows.length) return UI.toast('الجدول فاضي — ضيف مادة واحدة على الأقل قبل الطباعة', 'warn', 5000);
+    const pageFn = (typeof Print !== 'undefined' && typeof Print.scheduleSheetPage === 'function') ? Print.scheduleSheetPage : scheduleSheetHtml;
+    if (typeof Print === 'undefined' || typeof Print.open !== 'function') {
+      return UI.toast('تعذّر فتح الطباعة — اعمل تحديث للصفحة (F5) وجرب تاني', 'bad', 6000);
+    }
+    try {
+      Print.open(pageFn(sheet, rows.map((r) => {
       const s = (App.state.subjects || []).find((x) => x.id === r.subjectId);
-      return { day: r.day || '', date: r.date || '', subject: s ? s.name : '', from: r.from || '', to: r.to || '', duration: rowDuration(r) };
-    })));
+        return { day: r.day || '', date: r.date || '', subject: s ? s.name : '', from: r.from || '', to: r.to || '', duration: rowDuration(r) };
+      })));
+    } catch (e) {
+      UI.toast('تعذّر تجهيز الطباعة: ' + (e && e.message ? e.message : 'خطأ غير معروف'), 'bad', 7000);
+    }
   };
 
   App.scheduleSheets = { list: sheets, current: currentSheet, rowsOf, durationText, rowDuration, NOTE_DEFAULTS };
 
   /* ---------------- صفحة الطباعة الرسمية ---------------- */
-  Print.scheduleSheetPage = function (sheet, rows) {
+  function scheduleSheetHtml(sheet, rows) {
     const s = st();
     const style = styleOf(sheet);
     const gov = s.governorate || 'الغربية';
@@ -563,6 +720,17 @@
           <thead><tr>${headTop.join('')}</tr><tr>${headSecond.join('')}</tr></thead>
           <tbody>${body}</tbody>
         </table>
+        ${(() => {
+          const ex = extraRows(sheet);
+          if (!ex.length) return '';
+          const exBody = ex.map((x) => `<tr>
+            <td style="text-align:center;white-space:nowrap">${U.esc(x.day || '')}${x.date ? ' — ' + U.fmtDateShort(x.date) : ''}</td>
+            <td style="text-align:right">${U.esc(x.subject || '')}</td>
+            <td style="text-align:center;white-space:nowrap" colspan="2">${U.esc(x.from || '')} — ${U.esc(x.to || '')}</td>
+          </tr>`).join('');
+          return `<div class="sched-notes-title" style="margin-top:4mm">امتحان المواد التي لا تضاف للمجموع :-</div>
+          <table class="sched-tbl"><thead><tr><th style="width:34%">اليوم والتاريخ</th><th>المادة</th><th colspan="2" style="width:26%">الوقت</th></tr></thead><tbody>${exBody}</tbody></table>`;
+        })()}
         <div class="sched-notes-title">ملاحظات هامة :-</div>
         <div class="sched-notes">${notes || '<div class="sc-note">لا توجد ملاحظات</div>'}</div>
         ${style.signs ? `<div class="sched-sign">
@@ -572,5 +740,9 @@
         </div>` : ''}
       </div>
     </div>`;
-  };
+  }
+
+  /* ربط دالة الطباعة — محمي عشان ترتيب تحميل الملفات ما يكسرش الشاشة */
+  try { if (typeof Print !== 'undefined') Print.scheduleSheetPage = scheduleSheetHtml; } catch (e) { /* ignore */ }
+  App.schedulePrintHtml = scheduleSheetHtml;
 })();
