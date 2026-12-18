@@ -22,6 +22,34 @@ window.Actions = window.Actions || {};
     return Number(inv && inv.committeeNumber) || 0;
   }
 
+  /* أيام الامتحانات الفعلية من الجدول الامتحاني */
+  function examDates() {
+    const map = {};
+    (App.state.schedule || []).forEach((r) => {
+      if (!r.date) return;
+      if (!map[r.date]) map[r.date] = { date: r.date, day: r.day || '' };
+    });
+    return Object.keys(map).sort().map((d) => map[d]);
+  }
+
+  function dayKeys(days) {
+    return Object.keys(days || {}).filter((k) => days[k]);
+  }
+
+  /* المعلم اللي أيامه مش محددة = موجود كل الأيام (افتراضي، عشان التوزيع القديم ما يتكسرش) */
+  function availableOn(person, date) {
+    const keys = dayKeys(person && person.days);
+    if (!keys.length) return true;
+    if (!date) return true;
+    return keys.indexOf(date) >= 0;
+  }
+
+  function daysLabel(person) {
+    const keys = dayKeys(person && person.days).sort();
+    if (!keys.length) return 'كل الأيام';
+    return keys.map((d) => U.fmtDateShort(d)).join('، ');
+  }
+
   function planNumbers() {
     const st = App.state.settings || {};
     const plan = Array.isArray(st.committeePlan) && st.committeePlan.length ? st.committeePlan : null;
@@ -50,7 +78,7 @@ window.Actions = window.Actions || {};
   }
 
   function tableRows(rows) {
-    if (!rows.length) return `<tr><td colspan="7" class="muted" style="text-align:center;padding:18px">مفيش مراقبين مطابقين.</td></tr>`;
+    if (!rows.length) return `<tr><td colspan="8" class="muted" style="text-align:center;padding:18px">مفيش مراقبين مطابقين.</td></tr>`;
     return rows.map((inv, i) => {
       const n = invCommitteeOf(inv);
       return `<tr>
@@ -60,6 +88,7 @@ window.Actions = window.Actions || {};
         <td class="num keep-latin" style="direction:ltr">${U.esc(inv.phone || '—')}</td>
         <td>${n ? U.esc(committeeLabel(n)) : UI.badge('بدون لجنة', 'warn')}</td>
         <td class="small muted">${U.esc(inv.note || '—')}</td>
+        <td class="small">${U.esc(daysLabel(inv))}</td>
         <td class="num">
           <button class="btn btn-sm" data-action="inv-card-print" data-id="${U.esc(inv.id)}">جدوله</button>
           <button class="btn btn-sm btn-ghost" data-action="inv-card-excel" data-id="${U.esc(inv.id)}">Excel</button>
@@ -122,7 +151,7 @@ window.Actions = window.Actions || {};
           <table class="tbl" id="invTable">
             <thead><tr>
               <th class="num">م</th><th>الاسم</th><th>الصفة</th><th class="num">الموبايل</th>
-              <th>اللجنة</th><th>ملاحظة</th><th class="num">أدوات</th>
+              <th>اللجنة</th><th>ملاحظة</th><th>أيام الحضور</th><th class="num">أدوات</th>
             </tr></thead>
             <tbody>${tableRows(invRows(''))}</tbody>
           </table>
@@ -164,8 +193,24 @@ window.Actions = window.Actions || {};
             ${numbers.map((n) => `<option value="${n}" ${item && Number(item.committeeNumber) === n ? 'selected' : ''}>${U.esc(committeeLabel(n))}</option>`).join('')}
           </select>`)}
         </div>
-        ${UI.field('ملاحظة (اختياري)', `<input id="invNote" value="${U.esc(item ? (item.note || '') : '')}">`)}`,
+        ${UI.field('ملاحظة (اختياري)', `<input id="invNote" value="${U.esc(item ? (item.note || '') : '')}">`)}
+        <div style="margin-top:8px">
+          <div class="small muted" style="margin-bottom:6px">أيام الحضور (من الجدول الامتحاني) — سايبها فاضية = موجود كل الأيام</div>
+          <div class="row" style="gap:10px;flex-wrap:wrap">
+            ${examDates().map((d) => `<label class="row" style="gap:4px;align-items:center">
+              <input type="checkbox" class="inv-day" value="${U.esc(d.date)}" ${item && dayKeys(item.days).indexOf(d.date) >= 0 ? 'checked' : ''}>
+              <span class="small">${U.esc(d.day)} ${U.fmtDateShort(d.date)}</span>
+            </label>`).join('') || '<span class="small muted">مفيش جدول امتحاني بعد</span>'}
+          </div>
+          <button class="btn btn-sm" type="button" data-all-days style="margin-top:6px">كل الأيام</button>
+        </div>`,
       footer: `<button class="btn btn-primary" data-save type="button">حفظ</button><button class="btn" data-cancel type="button">إلغاء</button>`
+    });
+    const allDaysBtn = m.body.querySelector('[data-all-days]');
+    if (allDaysBtn) allDaysBtn.addEventListener('click', () => {
+      const boxes = [...m.body.querySelectorAll('.inv-day')];
+      const allOn = boxes.every((b) => b.checked);
+      boxes.forEach((b) => { b.checked = !allOn; });
     });
     m.foot.querySelector('[data-cancel]').addEventListener('click', () => m.close());
     m.foot.querySelector('[data-save]').addEventListener('click', async () => {
@@ -177,9 +222,13 @@ window.Actions = window.Actions || {};
         phone: U.toLatin(m.body.querySelector('#invPhone').value).trim(),
         role: m.body.querySelector('#invRole').value,
         committeeNumber: Number(m.body.querySelector('#invCommittee').value) || 0,
-        note: m.body.querySelector('#invNote').value.trim()
+        note: m.body.querySelector('#invNote').value.trim(),
+        days: (() => {
+          const out = {};
+          [...m.body.querySelectorAll('.inv-day:checked')].forEach((x) => { out[x.value] = true; });
+          return out;
+        })()
       });
-      if (!Array.isArray(rec.days)) rec.days = {};
       const next = list().filter((x) => x.id !== rec.id).concat([rec]);
       await persist(next, item ? 'تعديل مراقب' : 'إضافة مراقب', name);
       m.close();
@@ -249,6 +298,9 @@ window.Actions = window.Actions || {};
   };
 
   App.bindInvigilators = function () {};
+  App.examDates = examDates;
+  App.personAvailableOn = availableOn;
+  App.daysLabel = daysLabel;
 
   /* ---------------- توزيع المراقبين على الامتحانات ----------------
      كل امتحان = سجل في «الجدول الامتحاني» (المادة + التاريخ + من/إلى).
@@ -373,16 +425,24 @@ window.Actions = window.Actions || {};
     const busy = assignedElsewhere(examId, n);
     const map = dutyOf(examId);
     const cur = map[n] || [];
-    const options = list().filter((i) => !busy[i.id] && !cur.includes(i.id));
-    if (!options.length) return UI.toast('مفيش مراقبين متاحين للجنة دي (الباقي متوزعين على لجان تانية في نفس الامتحان)', 'warn', 5000);
+    const examObj = exams().find((e) => e.id === examId) || {};
+    const examDay = examObj.date || '';
+    const options = list().filter((i) => !busy[i.id] && !cur.includes(i.id) && availableOn(i, examDay));
+    if (!options.length) return UI.toast('مفيش مراقبين متاحين للجنة دي في اليوم ده (الباقي متوزعين على لجان تانية أو أيام حضورهم مش بتشمل اليوم)', 'warn', 6000);
     const m = UI.modal({
       title: 'إضافة مراقب — ' + committeeLabel(n),
       body: `<div class="small muted" style="margin-bottom:8px">المراقب اللي متوزّع على لجنة تانية في نفس الامتحان مش بيظهر هنا.</div>
         <div style="max-height:320px;overflow:auto">
-        ${options.map((i) => `<label class="row" style="gap:8px;align-items:center;padding:4px 0">
-          <input type="checkbox" class="inv-pick" value="${U.esc(i.id)}">
+        ${options.map((i) => {
+          const cm = (App.state.committees || []).find((x) => Number(x.number) === Number(n));
+          const ids = cm ? (App.state.students || []).filter((st) => st.committeeId === cm.id).map((st) => st.id) : [];
+          const blocked = (App.conflicts && ids.length) ? App.conflicts.clashes({ invigilatorId: i.id, name: i.name, kind: 'monitor', studentIds: ids }).length : 0;
+          return `<label class="row" style="gap:8px;align-items:center;padding:4px 0">
+          <input type="checkbox" class="inv-pick" value="${U.esc(i.id)}" ${blocked ? 'disabled' : ''}>
           <span>${U.esc(i.name)} <span class="small muted">— ${U.esc(i.role || '')}${i.phone ? ' · ' + U.esc(i.phone) : ''}</span></span>
-        </label>`).join('')}
+          ${blocked ? UI.badge('عنده قريب في اللجنة — ممنوع', 'bad') : ''}
+        </label>`;
+        }).join('')}
         </div>`,
       footer: `<button class="btn btn-primary" data-save type="button">إضافة</button><button class="btn" data-cancel type="button">إلغاء</button>`
     });
@@ -390,6 +450,24 @@ window.Actions = window.Actions || {};
     m.foot.querySelector('[data-save]').addEventListener('click', async () => {
       const picked = [...m.body.querySelectorAll('.inv-pick:checked')].map((x) => x.value);
       if (!picked.length) return UI.toast('اختار مراقب واحد على الأقل', 'warn');
+      /* الموانع: ممنوع مراقب على لجنة فيها قريبه */
+      const committee = (App.state.committees || []).find((cm) => Number(cm.number) === Number(n));
+      const inCommittee = committee ? (App.state.students || []).filter((st) => st.committeeId === committee.id) : [];
+      if (App.conflicts && inCommittee.length) {
+        const studentIds = inCommittee.map((st) => st.id);
+        const bad = [];
+        picked.forEach((id) => {
+          const inv = list().find((x) => x.id === id);
+          if (!inv) return;
+          const hits = App.conflicts.clashes({ invigilatorId: id, name: inv.name, kind: 'monitor', studentIds });
+          if (hits.length) bad.push({ inv, hits });
+        });
+        if (bad.length) {
+          const msg = bad.map((b) => `${b.inv.name}: ${b.hits.map((h) => App.conflicts.describeClash(h)).join('، ')}`).join(' | ');
+          UI.toast('مانع: ' + msg, 'bad', 9000);
+          return;
+        }
+      }
       const duty = dutyAll();
       if (!duty[examId]) duty[examId] = {};
       duty[examId][n] = (duty[examId][n] || []).concat(picked);
