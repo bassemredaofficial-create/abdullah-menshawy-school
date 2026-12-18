@@ -122,7 +122,7 @@
     const base = {
       fontScale: 100, cols: COLS.map((c) => c.key), hidden: [],
       widths: {}, aligns: {}, borders: true, frame: true, signs: true,
-      title: '', headerLines: [], timeSplit: true, logo: false, endorse: false
+      title: '', headerLines: [], timeSplit: true, logo: true, endorse: false
     };
     const stl = (sheet && sheet.style) ? sheet.style : {};
     return Object.assign(base, stl, {
@@ -660,8 +660,9 @@
     const dir = s.directorate || 'مديرية التربية والتعليم';
     const admRaw = (s.administration || 'شرق المحلة الكبرى').trim();
     const adm = /^إدارة/.test(admRaw) ? admRaw : ('إدارة ' + admRaw);
+    const schoolName = (s.schoolName || '').trim();
     const lines = (style.headerLines && style.headerLines.length) ? style.headerLines
-      : ['محافظة ' + gov, dir, adm, 'إدارة شئون الطلبة والامتحانات'];
+      : ['محافظة ' + gov, dir, adm].concat(schoolName ? [schoolName] : []).concat(['إدارة شئون الطلبة والامتحانات']);
     const typePart = (sheet.type === 'لغات') ? ' ( لغات )' : ' ( عربي - لغات )';
     const title = style.title && style.title.trim() ? style.title.trim()
       : ('أولًا: - جدول امتحان ' + sheet.grade + ' العام' + typePart);
@@ -713,8 +714,8 @@
 .sc-note{margin-bottom:1.5mm}
 .sched-sign{display:flex;justify-content:space-between;gap:6mm;margin-top:6mm;text-align:center}
 .sched-sign>div{flex:1;font-size:${(9 * fs).toFixed(1)}pt;white-space:nowrap}
-.sched-top{display:flex;align-items:flex-start;gap:4mm}
-.sched-logo{width:18mm;height:18mm;object-fit:contain}
+.sched-top{display:flex;align-items:flex-start;justify-content:space-between;gap:6mm}
+.sched-logo{width:20mm;height:20mm;object-fit:contain;margin-left:2mm}
 .sched-top .sched-gov{flex:1}
 .sched-endorse{text-align:center;font-weight:700;margin-top:4mm;font-size:${(10.5 * fs).toFixed(1)}pt}
 .sc-student{display:flex;flex-wrap:wrap;gap:4mm 8mm;justify-content:space-between;border:1px solid #000;padding:2mm 3mm;margin-bottom:3mm;font-size:${(10.5 * fs).toFixed(1)}pt}
@@ -723,8 +724,8 @@
 <div class="doc sched-doc">
       <div class="sched-frame">
         <div class="sched-top">
-          ${style.logo ? `<img class="sched-logo" src="${(typeof Logo !== 'undefined' && Logo.img) ? Logo.img('') : ''}" alt="">` : ''}
           <div class="sched-gov">${lines.map((l) => U.esc(l)).join('<br>')}</div>
+          ${(style.logo && typeof Logo !== 'undefined' && Logo.img && Logo.img('')) ? `<img class="sched-logo" src="${Logo.img('')}" alt="">` : ''}
         </div>
         <div class="doc-sub" style="margin-bottom:0">${U.esc(sub)}</div>
         <div class="doc-title">${U.esc(title)}</div>

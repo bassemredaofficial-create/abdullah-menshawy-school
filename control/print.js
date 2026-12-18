@@ -363,7 +363,12 @@ const Print = (function () {
     const pages = [];
     for (let i = 0; i < students.length; i += perPage) {
       const chunk = students.slice(i, i + perPage);
-      pages.push(`<div class="page sc-page"><div class="sc-grid" style="${gridStyle(printSettings())}">${chunk.map((s) => studentCard(s)).join('')}</div></div>`);
+      const ps = printSettings();
+      const compact = Number(ps.perPage) >= 4 ? 0.5 : (Number(ps.perPage) === 2 ? 0.7 : 1);
+      const cardHtml = (s) => compact < 1
+        ? `<div class="sc-shrink" style="zoom:${compact}"><div class="sc-shrink-inner">${studentCard(s)}</div></div>`
+        : studentCard(s);
+      pages.push(`<div class="page sc-page"><div class="sc-grid" style="${gridStyle(ps)}">${chunk.map(cardHtml).join('')}</div></div>`);
     }
     return pages.join('');
   }
