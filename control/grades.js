@@ -7,7 +7,7 @@ const Grades = (function () {
     { key: 'monthly', label: 'اختبارات شهرية' },
     { key: 'behavior', label: 'سلوك ومواظبة' },
     { key: 'homework', label: 'كراس الواجب' },
-    { key: 'weekly', label: 'اختبارات أسبوعية' }
+    { key: 'weekly', label: 'التقييمات الأسبوعية' }
   ];
   const STAGES = { yearwork: 'أعمال السنة', exam: 'الامتحان' };
 
