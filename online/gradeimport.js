@@ -144,7 +144,7 @@ window.Actions = window.Actions || {};
           const max = c.key === 'exam' ? Grades.examMax(subject)
             : c.key === 'practical' ? Grades.pracMax(subject)
             : c.key === 'yearWorkTotal' ? Grades.ywMax(subject)
-            : c.key === 'absenceDays' ? Grades.absenceMax()
+            : c.key === 'absenceDays' ? Grades.termDays(u.term)
             : Grades.compMax(subject, c.key);
           if (v < 0 || v > max) { errs.push(`${headers[map[c.key]] || c.key}: ${U.ar(v)} أكبر من ${U.ar(max)}`); values[c.key] = null; return; }
           values[c.key] = v;

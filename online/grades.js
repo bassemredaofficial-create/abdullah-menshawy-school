@@ -30,9 +30,6 @@ const Grades = (function () {
     const s = App.state.settings || {};
     return term === 2 ? (Number(s.term2Days) || 90) : (Number(s.term1Days) || 93);
   }
-  /* النهاية العظمى لخانة أيام الغياب في كشوف الرصد (١٠٠) — منفصلة عن أيام الترم
-     اللي بتُستخدم في حساب نسبة الحضور في الشهادة */
-  function absenceMax() { return 100; }
   function activeStudents() {
     return App.state.students.filter(s => (s.status || 'مقيد') !== 'محوَّل خارجاً');
   }
@@ -174,7 +171,7 @@ const Grades = (function () {
         (detailed
           ? `<th class="num">أعمال السنة<div class="th-max">من ${U.ar(ywMax(s))}</div></th>`
           : `<th class="num">المجموع</th>`) +
-        `<th class="num">أيام الغياب<div class="th-max">من ${U.ar(absenceMax())}</div></th>`;
+        `<th class="num">أيام الغياب<div class="th-max">من ${U.ar(termDays(u.term))}</div></th>`;
 
     const blocks = classes.map(c => {
       const list = classStudents(c.id);
@@ -202,7 +199,7 @@ const Grades = (function () {
             cells += `<td class="num"><input class="g-inp" inputmode="decimal" data-col="practical" data-sid="${st.id}" data-cid="${c.id}" data-max="${pracMax(s)}" value="${rec && num(rec.practical) !== null ? U.ar(rec.practical) : ''}" ${locked ? 'disabled' : ''}></td>`;
           }
           cells += `<td class="num g-total" data-total="${st.id}">${totalText(rec, s)}</td>
-            <td class="num"><input class="g-inp abs" inputmode="numeric" data-col="absenceDays" data-sid="${st.id}" data-cid="${c.id}" data-max="${absenceMax()}" value="${rec && num(rec.absenceDays) !== null ? U.ar(rec.absenceDays) : ''}" ${locked ? 'disabled' : ''}></td>`;
+            <td class="num"><input class="g-inp abs" inputmode="numeric" data-col="absenceDays" data-sid="${st.id}" data-cid="${c.id}" data-max="${termDays(u.term)}" value="${rec && num(rec.absenceDays) !== null ? U.ar(rec.absenceDays) : ''}" ${locked ? 'disabled' : ''}></td>`;
         }
         return `<tr data-row="${st.id}">
           <td class="num">${U.ar(i + 1)}</td>${nameCell}${cells}
@@ -287,7 +284,7 @@ const Grades = (function () {
         const done = recs.filter(r => ywDone(r, s)).length;
         return `<td class="num"><div class="foot-sum">${U.ar(sum)}</div><div class="tiny muted">مكتمل ${U.ar(done)} من ${U.ar(count)}</div></td>`;
       })();
-      cells += cell(recs.map(r => num(r && r.absenceDays)), absenceMax());
+      cells += cell(recs.map(r => num(r && r.absenceDays)), termDays(u.term));
     }
     return cells;
   }
@@ -376,7 +373,7 @@ const Grades = (function () {
           if (!rec.examAbsent && ex === null) add('warn', 'الامتحان فاضي (لا درجة ولا «غ»)', 'exam');
         }
         const abs = num(rec.absenceDays);
-        if (abs !== null && (abs < 0 || abs > absenceMax())) add('bad', `أيام الغياب ${U.ar(abs)} أكبر من ${U.ar(absenceMax())}`, 'absenceDays');
+        if (abs !== null && (abs < 0 || abs > termDays(u.term))) add('bad', `أيام الغياب ${U.ar(abs)} أكبر من أيام الترم ${U.ar(termDays(u.term))}`, 'absenceDays');
         const yw = recYw(rec, s);
         const allZero = (u.mode === 'detailed' || rec.mode === 'detailed')
           ? COMPS.every(cm => num((rec.comp || {})[cm.key]) === 0)
@@ -750,5 +747,5 @@ const Grades = (function () {
     UI.toast('تم تصدير ملف CSV', 'ok');
   };
 
-  return { COMPS, STAGES, subj, canSubject, cls, classStudents, scopeClasses, recId, recOf, recYw, recYwPartial, appComps, ywDone, examDone, compMax, ywMax, examMax, pracMax, termDays, absenceMax, lockOf, isLocked, gradesOf, label, num, totalText };
+  return { COMPS, STAGES, subj, canSubject, cls, classStudents, scopeClasses, recId, recOf, recYw, recYwPartial, appComps, ywDone, examDone, compMax, ywMax, examMax, pracMax, termDays, lockOf, isLocked, gradesOf, label, num, totalText };
 })();
