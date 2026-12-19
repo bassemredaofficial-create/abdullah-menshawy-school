@@ -396,6 +396,89 @@ window.Sync = (function () {
     });
   }
 
+  /* ---------------- دمج إعدادات المدرسة ----------------
+     إعدادات المدرسة كلها (المراقبون، المصححون، أعضاء الكنترول، خطة اللجان،
+     بيانات المدرسة...) في صف واحد على السيرفر. عشان جهازين ما يمسحوش شغل
+     بعض، بنعمل دمج ثلاثي: الأساس = آخر نسخة شفناها من السيرفر. */
+  const BASE_KEY = 'settingsBase';
+  async function getBase() { try { return await DB.getMeta(BASE_KEY, null); } catch (e) { return null; } }
+  async function setBase(obj) { try { await DB.setMeta(BASE_KEY, obj); } catch (e) {} }
+  function same(a, b) { return JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b); }
+  function tsOf(v) { const t = new Date(v || 0).getTime(); return isNaN(t) ? 0 : t; }
+  function isNewer(a, b) { return tsOf(a) > tsOf(b); }
+
+  /* قايمة عناصر ليها id (مراقبين/مصححين/أعضاء كنترول) */
+  function idList(arr) {
+    if (!Array.isArray(arr)) return null;
+    const m = new Map();
+    for (const x of arr) { if (!x || x.id == null) return null; m.set(String(x.id), x); }
+    return m;
+  }
+
+  /* بنضم إضافات الجهازين، واللي اتشال من ناحية بيتشال،
+     واللي اتعدّل في الاتنين بناخد نسخة الجهة الأحدث. */
+  function mergeList(base, local, remote, preferLocal) {
+    const B = idList(base) || new Map();
+    const L = idList(local) || new Map();
+    const R = idList(remote) || new Map();
+    const out = [];
+    R.forEach((v, k) => {
+      if (B.has(k) && !L.has(k)) return;                 /* اتشال من المحلي */
+      out.push(L.has(k) && preferLocal ? L.get(k) : v);
+    });
+    L.forEach((v, k) => {
+      if (R.has(k)) return;
+      if (B.has(k)) return;                              /* اتشال من السيرفر */
+      out.push(v);                                       /* إضافة محلية جديدة */
+    });
+    return out.map((x, i) => (x && typeof x === 'object' && x.order != null) ? Object.assign({}, x, { order: i }) : x);
+  }
+
+  function mergeSettings(base, local, remote, preferLocal) {
+    const b = base || {}, l = local || {}, r = remote || {};
+    const out = Object.assign({}, r);
+    Object.keys(l).forEach((k) => {
+      if (k === 'updatedAt') return;
+      const lv = l[k], rv = r[k], bv = b[k];
+      if (base && same(lv, bv)) { if (!(k in r)) out[k] = lv; return; }  /* المحلي زي الأساس */
+      if (base && same(rv, bv)) { out[k] = lv; return; }                  /* السيرفر زي الأساس */
+      const lm = idList(lv), rm = idList(rv);
+      if (lm && rm) { out[k] = mergeList(bv, lv, rv, preferLocal); return; }
+      if (preferLocal) out[k] = lv;                                       /* تعارض: الأحدث */
+    });
+    Object.keys(b).forEach((k) => { if (!(k in l) && (k in r) && same(r[k], b[k])) delete out[k]; });
+    return out;
+  }
+
+  /* رفع صف الإعدادات: بيدمج مع نسخة السيرفر قبل الرفع بدل ما يكتب فوقها */
+  async function pushSettings(items) {
+    const list = items.slice().sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0));
+    const latest = list[list.length - 1];
+    const local = latest && latest.payload ? latest.payload : null;
+    if (!local) { for (const it of items) await DB.del('outbox', it.seq); return 0; }
+    let remoteRow = null;
+    try {
+      const cur = await api('/rest/v1/settings?select=*&id=eq.settings');
+      remoteRow = (cur || [])[0] || null;
+    } catch (e) {
+      return 0;               /* معرفناش حالة السيرفر — منرفعش ومنمسحش الطابور */
+    }
+    const base = await getBase();
+    const remote = remoteRow ? fromServer('settings', remoteRow) : null;
+    const preferLocal = !remote || !isNewer(remote.updatedAt, local.updatedAt);
+    const next = remote ? mergeSettings(base, local, remote, preferLocal) : local;
+    const stamp = new Date().toISOString();
+    const row = toServer('settings', Object.assign({}, next, { updatedAt: stamp }));
+    await api('/rest/v1/settings?on_conflict=id', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify([row])
+    });
+    await setBase(Object.assign({}, next, { updatedAt: stamp }));
+    for (const it of items) await DB.del('outbox', it.seq);
+    return items.length;
+  }
+
   /* ---------------- الرفع ---------------- */
   async function push() {
     const items = await DB.getAll('outbox');
@@ -420,6 +503,7 @@ window.Sync = (function () {
       delete byTable.audit;
     }
     for (const table of Object.keys(byTable)) {
+      if (table === 'settings') { sent += await pushSettings(byTable[table]); continue; }
       const all = byTable[table];
       /* أحدث مدخل لكل معرّف: بيمنع إن نفس الصف يتبعت مرتين في نفس الدفعة،
          وبيمسح التكرار المتراكم في الطابور في نفس اللفة */
@@ -430,7 +514,7 @@ window.Sync = (function () {
         if (!cur || (Number(it.ts) || 0) >= (Number(cur.ts) || 0)) latest.set(k, it);
       });
       const list = Array.from(latest.values()).slice(0, 200);
-      const sentIds = new Set(list.map(i => String(i.id)));
+      const sentIds = new Set();
       const upserts = dedupeById(list.filter(i => i.op !== 'delete' && i.payload).map(i => toServer(table, i.payload)));
       const deletes = list.filter(i => i.op === 'delete');
       // حماية من الكتابة القديمة فوق الأحدث: نقارن updated_at الموجود على السيرفر
@@ -452,13 +536,17 @@ window.Sync = (function () {
           headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
           body: JSON.stringify(sameKeys(toSend))
         });
+        toSend.forEach(u => sentIds.add(String(u.id)));
       }
       if (deletes.length) {
         const ids = deletes.map(d => d.id);
         await api(`/rest/v1/${table}?id=in.(${ids.map(encodeURIComponent).join(',')})`, { method: 'DELETE' });
+        deletes.forEach(d => sentIds.add(String(d.id)));
       }
+      /* بنمسح من الطابور اللي اترفع فعلًا بس. اللي اتخطى (السيرفر أحدث منه)
+         بيفضل في الطابور زي ما هو بدل ما يضيع بصمت. */
       for (const it of all) { if (sentIds.has(String(it.id))) await DB.del('outbox', it.seq); }
-      sent += list.length;
+      sent += sentIds.size;
     }
     await refreshPending();
     return sent;
@@ -534,15 +622,30 @@ window.Sync = (function () {
 
         try {
         if (table === 'settings') {
-          const remote = rows[rows.length - 1];
-          if (remote.updated_at > maxTs) maxTs = remote.updated_at;
+          const remoteRow = rows[rows.length - 1];
+          if (remoteRow.updated_at > maxTs) maxTs = remoteRow.updated_at;
+          const remote = fromServer('settings', remoteRow);
           const localSettings = await DB.getMeta('settings', null);
-          const localTs = (localSettings && localSettings.updatedAt) || '';
-          if (!localTs || new Date(remote.updated_at) > new Date(localTs)) {
-            const obj = fromServer('settings', remote);
+          const base = await getBase();
+          let next = null;
+          if (!localSettings) {
+            next = remote;                                  /* جهاز جديد: نسخة السيرفر كاملة */
+          } else if (isNewer(remote.updatedAt, localSettings.updatedAt)) {
+            next = mergeSettings(base, localSettings, remote, false);  /* السيرفر أحدث → دمج */
+          }
+          if (next) {
             applyingRemote = true;
-            try { await DB.setMeta('settings', obj); } finally { applyingRemote = false; }
+            try { await DB.setMeta('settings', next); } finally { applyingRemote = false; }
+            await setBase(next);
             changed++;
+            /* لو الدمج فيه حاجات محلية مش على السيرفر، بترجع للطابور للرفع */
+            if (!same(next, remote)) {
+              try {
+                await DB.put('outbox', { table: 'settings', op: 'upsert', id: 'settings', payload: next, ts: Date.now(), device: deviceId() });
+              } catch (e) { /* لا شيء */ }
+            }
+          } else {
+            await setBase(remote);
           }
         } else {
           const local = await DB.getAll(table);
@@ -618,37 +721,77 @@ window.Sync = (function () {
     return syncNow('resync');
   }
 
-  async function pushAll() {
-    if (!canSync()) throw new Error('سجّل الدخول للسيرفر الأول');
-    await ensureToken();
-    const tables = ['settings', 'classes', 'students', 'subjects', 'committees', 'schedule', 'grades', 'locks'];
-    let total = 0;
-    for (const t of tables) {
-      let rows = [];
-      if (t === 'settings') {
-        const st = await DB.getMeta('settings', null);
-        if (st) rows = [Object.assign({ id: 'settings' }, st)];
-      } else {
-        rows = dedupeById(await DB.getAll(t));
-      }
-      if (!rows.length) continue;
-      for (let i = 0; i < rows.length; i += 200) {
-        const batch = sameKeys(rows.slice(i, i + 200).map(r => toServer(t, r)));
-        await api(`/rest/v1/${t}?on_conflict=id`, {
-          method: 'POST',
-          headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-          body: JSON.stringify(batch)
-        });
-        total += batch.length;
+  /* أختام السيرفر لدفعة معرّفات — لو النداء فشل بنعتبر الحالة «مش معروفة»
+     ومانرفعش الصف (أأمن من إننا نكتب فوق الأحدث). */
+  async function serverStamps(table, ids) {
+    const map = {};
+    for (let i = 0; i < ids.length; i += 100) {
+      const batch = ids.slice(i, i + 100);
+      try {
+        const rows = await api(`/rest/v1/${table}?select=id,updated_at&id=in.(${batch.map(encodeURIComponent).join(',')})`);
+        (rows || []).forEach(r => { map[String(r.id)] = r.updated_at || ''; });
+      } catch (e) {
+        batch.forEach(id => { map[String(id)] = '__unknown__'; });
       }
     }
-    state.lastSync = new Date().toISOString();
-    saveJSON('mc_sync_last', state.lastSync);
-    renderChip();
-    return total;
+    return map;
   }
 
-  /* ---------------- النسخ الاحتياطي على السيرفر ---------------- */
+  /* إعادة رفع كاملة آمنة: بترفع الصفوف المحلية اللي أحدث من السيرفر بس،
+     وتتخطى اللي السيرفر أحدث منه، ومش بتمسح أي حاجة من الطابور. */
+  async function pushAll() {
+    if (!canSync()) throw new Error('سجّل الدخول للسيرفر الأول');
+    if (busy) throw new Error('فيه مزامنة شغالة دلوقتي — استنى لحظة وجرب تاني');
+    busy = true; state.running = true; state.error = ''; renderChip();
+    const report = { sent: 0, skipped: 0, failed: 0, byTable: {} };
+    try {
+      await ensureToken();
+      for (const t of TABLES) {
+        let rows = [];
+        if (t === 'settings') {
+          const st = await DB.getMeta('settings', null);
+          if (st) rows = [Object.assign({ id: 'settings' }, st)];
+        } else {
+          rows = dedupeById(await DB.getAll(t));
+        }
+        rows = rows.filter(r => r && r.id != null && !r.deleted);
+        const stat = { sent: 0, skipped: 0 };
+        for (let i = 0; i < rows.length; i += 100) {
+          const batch = rows.slice(i, i + 100);
+          const server = await serverStamps(t, batch.map(r => String(r.id)));
+          const out = batch.filter(r => {
+            const s = server[String(r.id)];
+            if (s === '__unknown__') return false;
+            if (s === undefined) return true;              /* مش موجود على السيرفر */
+            const local = r.updatedAt || '';
+            return !!local && new Date(local) > new Date(s); /* الأحدث بس */
+          });
+          stat.skipped += batch.length - out.length;
+          if (!out.length) continue;
+          try {
+            const body = sameKeys(out.map(r => toServer(t, r)));
+            await api(`/rest/v1/${t}?on_conflict=id`, {
+              method: 'POST',
+              headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+              body: JSON.stringify(body)
+            });
+            stat.sent += body.length;
+          } catch (e) {
+            stat.skipped += out.length;
+            report.failed += out.length;
+          }
+        }
+        report.sent += stat.sent; report.skipped += stat.skipped;
+        report.byTable[t] = stat;
+      }
+      state.lastSync = new Date().toISOString();
+      saveJSON('mc_sync_last', state.lastSync);
+      return report;
+    } finally {
+      busy = false; state.running = false; renderChip();
+    }
+  }
+
   async function backupToServer(label) {
     if (!canSync()) throw new Error('المزامنة غير متصلة');
     await ensureToken();
@@ -705,10 +848,15 @@ window.Sync = (function () {
         ${needPass ? `<label class="field"><span>كلمة المرور</span><input id="syncPanelPass" type="password" autocomplete="off"></label>
         <div class="small muted">رقم الدخول على السيرفر: <b class="keep-latin">${U.esc(emailFor(user.username || ''))}</b></div>` : ''}
         <div class="small muted" style="margin-top:8px">المزامنة بتشتغل لوحدها كل ٣٠ ثانية — «مزامنة الآن» للتزامن الفوري.</div>
-        <div class="small muted" style="margin-top:4px">«إعادة سحب كاملة» بتنزّل كل البيانات من السيرفر من الأول — آمنة: مش بتمسح أي بيانات عندك، والأحدث بس هو اللي بيتكتب فوق الأقدم.</div>`,
+        <div class="small muted" style="margin-top:4px">«إعادة سحب كاملة» بتنزّل كل البيانات من السيرفر من الأول — آمنة: مش بتمسح أي بيانات عندك، والأحدث بس هو اللي بيتكتب فوق الأقدم.</div>
+        ${needPass ? '' : `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+          <button class="btn" data-resync type="button">إعادة سحب كاملة</button>
+          <button class="btn" data-pushall type="button">إعادة رفع كاملة آمنة</button>
+        </div>
+        <div class="small muted" style="margin-top:6px">«إعادة رفع كاملة آمنة» ترفع اللي عندك اللي أحدث من السيرفر بس، وتتخطى اللي السيرفر أحدث منه — ومش بتمسح أي حاجة من طابور الرفع.</div>`}`,
       footer: `<button class="btn" data-close>إغلاق</button>
         ${needPass ? '<button class="btn btn-primary" data-signin>تسجيل الدخول للسيرفر</button>'
-                  : '<button class="btn" data-resync>إعادة سحب كاملة</button><button class="btn btn-primary" data-now>مزامنة الآن</button>'}`
+                  : '<button class="btn btn-primary" data-now>مزامنة الآن</button>'}`
     });
     const paint = () => {
       const el = m.body.querySelector('#syncPanelStatus');
@@ -725,7 +873,7 @@ window.Sync = (function () {
       else UI.toast(`تم التزامن: رفع ${U.ar(r.sent || 0)} وسحب ${U.ar(r.got || 0)}`, 'ok', 4000);
       paint();
     });
-    const resyncBtn = m.foot.querySelector('[data-resync]');
+    const resyncBtn = m.body.querySelector('[data-resync]');
     if (resyncBtn) resyncBtn.addEventListener('click', async () => {
       resyncBtn.disabled = true; resyncBtn.textContent = 'جارٍ السحب الكامل…';
       const r = await (window.Sync && Sync.resyncAll ? Sync.resyncAll() : resyncAll());
@@ -734,6 +882,25 @@ window.Sync = (function () {
       else if (r && r.skipped) UI.toast('فيه مزامنة شغالة دلوقتي — استنى لحظة وجرب تاني', 'warn');
       else UI.toast(`تم السحب الكامل: رفع ${U.ar(r.sent || 0)} وسحب ${U.ar(r.got || 0)}`, 'ok', 5000);
       paint();
+    });
+    const pushAllBtn = m.body.querySelector('[data-pushall]');
+    if (pushAllBtn) pushAllBtn.addEventListener('click', async () => {
+      const ok = await UI.confirm({
+        title: 'إعادة رفع كاملة آمنة',
+        message: 'هيتم رفع البيانات الموجودة على الجهاز اللي أحدث من نسخة السيرفر بس.',
+        detail: 'اللي السيرفر أحدث منه هيتخطى، ومش هيتكتب فوق أي صف أحدث. مفيش أي مسح للبيانات.'
+      });
+      if (!ok) return;
+      pushAllBtn.disabled = true; pushAllBtn.textContent = 'جارٍ الرفع الآمن…';
+      try {
+        const r = await (window.Sync && Sync.pushAll ? Sync.pushAll() : pushAll());
+        UI.toast(`تم الرفع الآمن: رفع ${U.ar(r.sent || 0)} وتخطى ${U.ar(r.skipped || 0)}` + (r.failed ? ` — فشل ${U.ar(r.failed)}` : ''), r.failed ? 'warn' : 'ok', 6000);
+      } catch (e) {
+        UI.toast('فشل الرفع الآمن: ' + e.message, 'bad', 6000);
+      } finally {
+        pushAllBtn.disabled = false; pushAllBtn.textContent = 'إعادة رفع كاملة آمنة';
+        paint();
+      }
     });
     const signBtn = m.foot.querySelector('[data-signin]');
     if (signBtn) signBtn.addEventListener('click', async () => {
@@ -779,6 +946,7 @@ window.Sync = (function () {
   } catch (e) { /* لا شيء */ }
 
   return {
+    _merge: { settings: mergeSettings, list: mergeList, newer: isNewer },
     init, configure, signIn, signOut, syncNow, resyncAll, pushAll, panel, statusBits, backupToServer, updatePassword, createAccount, ensureFreshSession, onAuthLost, state, renderChip, emailFor,
     get cfg() { return cfg; }, get session() { return session; }
   };
