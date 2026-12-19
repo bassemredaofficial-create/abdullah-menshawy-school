@@ -16,11 +16,13 @@ window.Sync = (function () {
   const EMAIL_DOMAIN = '@menshawy.local';
 
   let cfg = null, session = null, busy = false, timer = null, applyingRemote = false;
+  /* فرق ساعة الجهاز عن السيرفر (بالمللي ثانية) — بناخده من هيدر Date */
+  let skewMs = 0, serverTimeSeen = null;
   let authLostHandler = null;
   const state = { configured: false, signedIn: false, online: navigator.onLine, pending: 0, lastSync: null, error: '', running: false, errors: [], lastPulled: null, pullStats: {} };
 
   /* سجل أخطاء المزامنة: بنسجّل كل جدول فشل وسببه، بدل ما الخطأ يتخفي */
-  function clearErrors() { state.errors = []; state.pullStats = {}; }
+  function clearErrors() { state.errors = []; state.pullStats = {}; state.futureRows = 0; }
   function noteError(op, table, e) {
     const msg = (e && e.message) ? String(e.message) : String(e || 'خطأ غير معروف');
     const status = (e && e.status) || 0;
@@ -132,6 +134,10 @@ window.Sync = (function () {
     const token = session && session.access_token;
     if (token && !o.noAuth) headers.Authorization = 'Bearer ' + token;
     const res = await fetch(cfg.url.replace(/\/$/, '') + path, { method: o.method || 'GET', headers, body: o.body });
+    try {
+      const dh = res.headers.get('date');
+      if (dh) { const t = new Date(dh).getTime(); if (!isNaN(t)) { skewMs = t - Date.now(); serverTimeSeen = new Date(t).toISOString(); } }
+    } catch (e) { /* لا شيء */ }
     const text = await res.text();
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
@@ -314,7 +320,7 @@ window.Sync = (function () {
   };
 
   function toServer(table, row) {
-    const base = { updated_at: row.updatedAt || new Date().toISOString(), device_id: deviceId(), deleted: !!row.deleted };
+    const base = { updated_at: clampStamp(row.updatedAt || serverIso()), device_id: deviceId(), deleted: !!row.deleted };
     if (table === 'students' || table === 'grades') {
       const map = table === 'students' ? STUDENT_MAP : GRADE_MAP;
       const out = Object.assign({ id: row.id }, base);
@@ -417,6 +423,15 @@ window.Sync = (function () {
   function same(a, b) { return JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b); }
   function tsOf(v) { const t = new Date(v || 0).getTime(); return isNaN(t) ? 0 : t; }
   function isNewer(a, b) { return tsOf(a) > tsOf(b); }
+  /* وقت السيرفر بدل وقت الجهاز: لو ساعة الجهاز مقدمة، التواريخ بتتصحح */
+  function serverNow() { return Date.now() + skewMs; }
+  function serverIso() { return new Date(serverNow()).toISOString(); }
+  function clampStamp(iso) {
+    const t = new Date(iso || 0).getTime();
+    if (!t || isNaN(t)) return serverIso();
+    return new Date(Math.min(t, serverNow() + 1000)).toISOString();
+  }
+  function isFutureStamp(iso) { return tsOf(iso) > serverNow() + 120000; }
 
   /* قايمة عناصر ليها id (مراقبين/مصححين/أعضاء كنترول) */
   function idList(arr) {
@@ -543,7 +558,14 @@ window.Sync = (function () {
           const cur = await api(`/rest/v1/${table}?select=id,updated_at&id=in.(${ids.map(encodeURIComponent).join(',')})`);
           (cur || []).forEach(row => {
             const local = upserts.find(u => u.id === row.id);
-            if (local && row.updated_at && new Date(row.updated_at) > new Date(local.updated_at)) skipIds.add(row.id);
+            if (!local || !row.updated_at) return;
+            if (!(new Date(row.updated_at) > new Date(local.updated_at))) return;
+            if (isFutureStamp(row.updated_at)) {
+              /* تاريخ مستقبلي على السيرفر = ساعة جهاز كانت مقدمة → بنرفع تعديل المستخدم */
+              state.futureRows = (state.futureRows || 0) + 1;
+              return;
+            }
+            skipIds.add(row.id);
           });
         } catch (e) { /* لو الجدول فاضي أو مش موجود نكمل عادي */ }
       }
@@ -789,8 +811,9 @@ window.Sync = (function () {
             const s = server[String(r.id)];
             if (s === '__unknown__') return false;
             if (s === undefined) return true;              /* مش موجود على السيرفر */
+            if (isFutureStamp(s)) return true;                 /* تاريخ مستقبلي تالف → نرفع نسختنا */
             const local = r.updatedAt || '';
-            return !!local && new Date(local) > new Date(s); /* الأحدث بس */
+            return !!local && new Date(local) > new Date(s);   /* الأحدث بس */
           });
           stat.skipped += batch.length - out.length;
           if (!out.length) continue;
@@ -867,6 +890,10 @@ window.Sync = (function () {
 
   /* تفاصيل المزامنة: آخر صف اتسحب + أخطاء الجداول بالنص */
   function detailBits() {
+    const skewSec = Math.round(skewMs / 1000);
+    const clock = '<div style="margin-top:4px">وقت السيرفر: ' + (serverTimeSeen ? U.esc(U.fmtDateTime(serverTimeSeen)) : '—') +
+      ' · فرق الساعة: ' + U.ar(skewSec) + ' ثانية' +
+      (state.futureRows ? ' · صفوف بتاريخ مستقبلي اترفع فوقها: ' + U.ar(state.futureRows) : '') + '</div>';
     const lp = state.lastPulled;
     const line1 = '<div>آخر صف اتسحب: ' + (lp
       ? ('<b>' + U.esc(lp.table) + '</b> · <span class="keep-latin">' + U.esc(String(lp.id)) + '</span> · ' + U.esc(U.fmtDateTime(lp.at)))
@@ -882,12 +909,12 @@ window.Sync = (function () {
       }).join('') + '</div>';
     }
     if (!state.errors.length) {
-      return line1 + stats + '<div style="margin-top:4px">مفيش أخطاء في آخر مزامنة.</div>';
+      return clock + line1 + stats + '<div style="margin-top:4px">مفيش أخطاء في آخر مزامنة.</div>';
     }
     const rows = state.errors.map((e) => '<div style="margin-top:5px"><b>' + U.esc(e.table) + '</b> — ' + U.esc(e.op) +
       (e.status ? ' · <span class="keep-latin">HTTP ' + e.status + '</span>' : '') +
       '<div class="small muted" style="direction:ltr;text-align:left">' + U.esc(e.msg) + '</div></div>').join('');
-    return line1 + stats + '<div class="alert alert-warn" style="margin-top:6px">فشل ' + U.ar(state.errors.length) + ' جدول:' + rows + '</div>';
+    return clock + line1 + stats + '<div class="alert alert-warn" style="margin-top:6px">فشل ' + U.ar(state.errors.length) + ' جدول:' + rows + '</div>';
   }
 
   function panel() {
@@ -1005,6 +1032,7 @@ window.Sync = (function () {
 
   return {
     _merge: { settings: mergeSettings, list: mergeList, newer: isNewer },
+    nowIso: serverIso, skewSeconds: function () { return Math.round(skewMs / 1000); },
     init, configure, signIn, signOut, syncNow, resyncAll, pushAll, panel, statusBits, detailBits, backupToServer, updatePassword, createAccount, ensureFreshSession, onAuthLost, state, renderChip, emailFor,
     get cfg() { return cfg; }, get session() { return session; }
   };

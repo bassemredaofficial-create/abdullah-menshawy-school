@@ -546,7 +546,7 @@ const Grades = (function () {
     }
     if (col === 'yearWorkTotal') rec.mode = 'combined';
     rec.yearWorkTotal = rec.mode === 'combined' ? num(rec.yearWorkTotal) : (appComps(s).every(c => num((rec.comp || {})[c.key]) !== null) ? ywSum(rec.comp) : null);
-    rec.updatedAt = new Date().toISOString();
+    rec.updatedAt = (window.Sync && Sync.nowIso) ? Sync.nowIso() : new Date().toISOString();
     rec.updatedBy = App.state.user ? (App.state.user.displayName || App.state.user.username) : '';
     await DB.put('grades', rec);
     const i = gradesOf().findIndex(g => g.id === rec.id);
