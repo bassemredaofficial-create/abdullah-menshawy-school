@@ -78,11 +78,17 @@ window.Statement = (function () {
     const comp = rec.comp || {};
     const ywMax = Number(s.yearWork) || 0;
     const exMax = Number(s.exam) || 0;
+    const prMax = Number(s.practical) || 0;
+    const prac = Number(rec.practical) || 0;
     let yw = null;
     if (rec.mode === 'combined') yw = rec.yearWorkTotal == null ? null : Number(rec.yearWorkTotal);
     else {
-      const parts = ['monthly', 'behavior', 'homework', 'weekly'].map((k) => comp[k]);
-      if (parts.every((p) => p !== null && p !== undefined && p !== '')) yw = parts.reduce((a, b) => a + Number(b), 0);
+      /* بنجمع المكوّنات المسجّلة فعلًا — لو فيه مكوّن فاضي مش بنسقط باقي الدرجات */
+      const parts = ['monthly', 'behavior', 'homework', 'weekly']
+        .map((k) => comp[k])
+        .filter((v) => v !== null && v !== undefined && v !== '')
+        .map(Number);
+      if (parts.length) yw = parts.reduce((a, b) => a + b, 0);
     }
     const examAbsent = !!rec.examAbsent || rec.exam === 'غ';
     const exam = (rec.exam == null || rec.exam === '' || rec.exam === 'غ') ? null : Number(rec.exam);
@@ -92,11 +98,10 @@ window.Statement = (function () {
     if (home) {
       // منازل: درجة التحريري بتتحوّل على (تحريري + عملي)
       if (exam === null) return { empty: false, value: null, absent: true };
-      total = yw === null ? exam : exam * ((ywMax + exMax) / (exMax || 1)) + yw * 0;
-      total = exam * ((ywMax + exMax) / (exMax || 1));
+      total = exam * ((ywMax + exMax + prMax) / (exMax || 1));
     } else {
       if (examAbsent) return { empty: false, value: null, absent: true };
-      total = (yw || 0) + (exam || 0);
+      total = (yw || 0) + prac + (exam || 0);
     }
     return { empty: false, value: total, absent: false };
   }

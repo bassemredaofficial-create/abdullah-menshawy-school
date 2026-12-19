@@ -35,7 +35,7 @@ const GradePrint = (function () {
       const rec = recs[i];
       const v = (x) => (rec && x !== null && x !== undefined) ? U.ar(x) : '';
       const comp = (rec && rec.comp) || {};
-      const yw = rec ? Grades.recYw(rec, subject) : null;
+      const yw = rec ? Grades.recYwPartial(rec, subject) : null;
       const total = rec ? ((yw || 0) + (Grades.num(rec.practical) || 0) + (rec.examAbsent ? 0 : (Grades.num(rec.exam) || 0))) : null;
       return `<tr>
         <td class="c-num">${U.ar(i + 1)}</td>
@@ -54,7 +54,7 @@ const GradePrint = (function () {
       const vals = recs.map(r => Grades.num(r && (r.comp || {})[c.key])).filter(x => x !== null);
       return { sum: vals.reduce((a, b) => a + b, 0), n: vals.length };
     });
-    const ywVals = recs.map(r => (r ? Grades.recYw(r, subject) : null)).filter(x => x !== null);
+    const ywVals = recs.map(r => (r ? Grades.recYwPartial(r, subject) : null)).filter(x => x !== null);
     const exVals = recs.filter(r => r && !r.examAbsent).map(r => Grades.num(r.exam)).filter(x => x !== null);
     const foot = filled ? `<tfoot><tr>
       <td colspan="2" class="c-foot">المجموع</td>
@@ -62,7 +62,7 @@ const GradePrint = (function () {
       <td class="c-num b">${U.ar(ywVals.reduce((a, b) => a + b, 0))}</td>
       ${hasPrac ? `<td class="c-num b">${U.ar(recs.reduce((a, r) => a + (Grades.num(r && r.practical) || 0), 0))}</td>` : ''}
       ${hasExam ? `<td class="c-num b">${U.ar(exVals.reduce((a, b) => a + b, 0))}</td>` : ''}
-      <td class="c-num b">${U.ar(recs.reduce((a, r) => a + (r ? ((Grades.recYw(r, subject) || 0) + (Grades.num(r.practical) || 0) + (r.examAbsent ? 0 : (Grades.num(r.exam) || 0))) : 0), 0))}</td>
+      <td class="c-num b">${U.ar(recs.reduce((a, r) => a + (r ? ((Grades.recYwPartial(r, subject) || 0) + (Grades.num(r.practical) || 0) + (r.examAbsent ? 0 : (Grades.num(r.exam) || 0))) : 0), 0))}</td>
       <td class="c-num b">${U.ar(recs.reduce((a, r) => a + (Grades.num(r && r.absenceDays) || 0), 0))}</td>
     </tr>
     <tr><td colspan="2" class="c-foot">المتوسط</td>
