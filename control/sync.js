@@ -52,9 +52,25 @@ window.Sync = (function () {
   function canSync() { return state.configured && state.signedIn && state.online; }
 
   /* ---------------- الطابور ---------------- */
-  async function enqueue(table, op, rows) {
+  let enqueueChain = Promise.resolve();
+  function enqueue(table, op, rows) {
+    /* كل الإضافات بتمشي ورا بعضها عشان مايحصلش إدخالين لنفس الصف في نفس اللحظة */
+    enqueueChain = enqueueChain.then(() => enqueueInner(table, op, rows)).catch((e) => console.warn('enqueue', e));
+    return enqueueChain;
+  }
+
+  async function enqueueInner(table, op, rows) {
     if (applyingRemote) return;
     if (!SYNCED.includes(table) || !rows || !rows.length) return;
+    /* لو نفس الصف جاي مرتين في نفس النداء نحتفظ بواحد */
+    if (rows.length > 1) {
+      const seen = new Map();
+      rows.forEach((r) => {
+        const k = String(r && r.id !== undefined ? r.id : (r && r.key));
+        seen.set(k, r);
+      });
+      rows = Array.from(seen.values());
+    }
     try {
       const existing = await DB.getAll('outbox');
       for (const row of rows) {
@@ -351,6 +367,22 @@ window.Sync = (function () {
 
   /* PostgREST بيرفض أي مصفوفة فيها كائنات بمفاتيح مختلفة
      ("All object keys must match")، فبنوحّد المفاتيح ونكمّل الناقص بـnull */
+  /* منع تكرار نفس المعرّف في نفس الدفعة — Postgres بيرفض الدفعة كلها
+     لو نفس الصف جه مرتين في نفس الـupsert (ON CONFLICT ... second time) */
+  function dedupeById(rows) {
+    const map = new Map();
+    (rows || []).forEach((r) => {
+      if (!r || r.id === undefined || r.id === null) return;
+      const k = String(r.id);
+      const cur = map.get(k);
+      if (!cur) { map.set(k, r); return; }
+      const a = String(cur.updated_at || cur.updatedAt || '');
+      const b = String(r.updated_at || r.updatedAt || '');
+      if (b >= a) map.set(k, r);
+    });
+    return Array.from(map.values());
+  }
+
   function sameKeys(rows) {
     if (!Array.isArray(rows) || rows.length < 2) return rows || [];
     const keys = [];
@@ -374,7 +406,7 @@ window.Sync = (function () {
     // سجل التعديلات: جدول إضافي فقط (بدون تعديل/حذف)
     if (byTable.audit) {
       const items2 = byTable.audit.slice(0, 300);
-      const rows = items2.filter(i => i.payload).map(i => toAudit(i.payload));
+      const rows = dedupeById(items2.filter(i => i.payload).map(i => toAudit(i.payload)));
       if (rows.length) {
         await api('/rest/v1/audit?on_conflict=id', {
           method: 'POST',
@@ -387,8 +419,18 @@ window.Sync = (function () {
       delete byTable.audit;
     }
     for (const table of Object.keys(byTable)) {
-      const list = byTable[table].slice(0, 200);
-      const upserts = list.filter(i => i.op !== 'delete' && i.payload).map(i => toServer(table, i.payload));
+      const all = byTable[table];
+      /* أحدث مدخل لكل معرّف: بيمنع إن نفس الصف يتبعت مرتين في نفس الدفعة،
+         وبيمسح التكرار المتراكم في الطابور في نفس اللفة */
+      const latest = new Map();
+      all.forEach(it => {
+        const k = String(it.id);
+        const cur = latest.get(k);
+        if (!cur || (Number(it.ts) || 0) >= (Number(cur.ts) || 0)) latest.set(k, it);
+      });
+      const list = Array.from(latest.values()).slice(0, 200);
+      const sentIds = new Set(list.map(i => String(i.id)));
+      const upserts = dedupeById(list.filter(i => i.op !== 'delete' && i.payload).map(i => toServer(table, i.payload)));
       const deletes = list.filter(i => i.op === 'delete');
       // حماية من الكتابة القديمة فوق الأحدث: نقارن updated_at الموجود على السيرفر
       let skipIds = new Set();
@@ -414,7 +456,7 @@ window.Sync = (function () {
         const ids = deletes.map(d => d.id);
         await api(`/rest/v1/${table}?id=in.(${ids.map(encodeURIComponent).join(',')})`, { method: 'DELETE' });
       }
-      for (const it of list) await DB.del('outbox', it.seq);
+      for (const it of all) { if (sentIds.has(String(it.id))) await DB.del('outbox', it.seq); }
       sent += list.length;
     }
     await refreshPending();
@@ -577,7 +619,7 @@ window.Sync = (function () {
         const st = await DB.getMeta('settings', null);
         if (st) rows = [Object.assign({ id: 'settings' }, st)];
       } else {
-        rows = await DB.getAll(t);
+        rows = dedupeById(await DB.getAll(t));
       }
       if (!rows.length) continue;
       for (let i = 0; i < rows.length; i += 200) {
