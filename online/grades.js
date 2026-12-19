@@ -54,12 +54,25 @@ const Grades = (function () {
   function examMax(s) { return Number(s.exam) || 0; }
   function pracMax(s) { return Number(s.practical) || 0; }
   function ywSum(comp) { return COMPS.reduce((a, c) => a + (num((comp || {})[c.key]) || 0), 0); }
+  /* المكوّنات اللي المادة بتاعتها فعلًا (لها نهاية عظمى) — الباقي مش بيتطلب */
+  function appComps(s) {
+    const on = COMPS.filter(c => compMax(s || {}, c.key) > 0);
+    return on.length ? on : COMPS;
+  }
+  /* جمع أعمال السنة بالكامل — بيستخدم للاكتمال (شارات «ناقص») */
   function recYw(rec, s) {
     if (!rec) return null;
     if (rec.mode === 'combined') return num(rec.yearWorkTotal);
-    return COMPS.every(c => num((rec.comp || {})[c.key]) !== null) ? ywSum(rec.comp) : null;
+    const comp = rec.comp || {};
+    return appComps(s).every(c => num(comp[c.key]) !== null) ? ywSum(comp) : null;
   }
-  function ywDone(rec) { return rec ? recYw(rec) !== null : false; }
+  /* جمع أعمال السنة المسجّل فعلًا (حتى لو فيه مكوّن لسه فاضي) — بيستخدم في المجاميع */
+  function recYwPartial(rec, s) {
+    if (!rec) return 0;
+    if (rec.mode === 'combined') return num(rec.yearWorkTotal) || 0;
+    return ywSum(rec.comp);
+  }
+  function ywDone(rec, s) { return rec ? recYw(rec, s) !== null : false; }
   function examDone(rec, s) {
     if (!rec) return false;
     if (examMax(s) === 0) return true;
@@ -234,11 +247,11 @@ const Grades = (function () {
 
   function totalText(rec, s) {
     if (!rec) return '';
-    const yw = recYw(rec, s);
-    if (yw === null && num(rec.exam) === null && !rec.examAbsent) return '';
+    const yw = recYwPartial(rec, s);
     const prac = pracMax(s) > 0 ? (num(rec.practical) || 0) : 0;
     const exam = rec.examAbsent ? 0 : (num(rec.exam) || 0);
-    const total = (yw || 0) + prac + exam;
+    if (!yw && !prac && num(rec.exam) === null && !rec.examAbsent) return '';
+    const total = yw + prac + exam;
     return U.ar(total) + (rec.examAbsent ? ' <span class="tiny muted">(غياب)</span>' : '');
   }
 
@@ -262,7 +275,12 @@ const Grades = (function () {
       if (detailed) cells += COMPS.map(cm => cell(recs.map(r => num((r && r.comp || {})[cm.key])), compMax(s, cm.key))).join('');
       else cells += cell(recs.map(r => num(r && r.yearWorkTotal)), ywMax(s));
       if (pracMax(s) > 0) cells += cell(recs.map(r => num(r && r.practical)), pracMax(s));
-      cells += cell(recs.map(r => recYw(r, s)), ywMax(s));
+      cells += (() => {
+        const vals = recs.map(r => recYwPartial(r, s));
+        const sum = vals.reduce((a, b) => a + b, 0);
+        const done = recs.filter(r => ywDone(r, s)).length;
+        return `<td class="num"><div class="foot-sum">${U.ar(sum)}</div><div class="tiny muted">مكتمل ${U.ar(done)} من ${U.ar(count)}</div></td>`;
+      })();
       cells += cell(recs.map(r => num(r && r.absenceDays)), termDays(u.term));
     }
     return cells;
@@ -524,7 +542,7 @@ const Grades = (function () {
       rec.mode = 'detailed';
     }
     if (col === 'yearWorkTotal') rec.mode = 'combined';
-    rec.yearWorkTotal = rec.mode === 'combined' ? num(rec.yearWorkTotal) : (COMPS.every(c => num((rec.comp || {})[c.key]) !== null) ? ywSum(rec.comp) : null);
+    rec.yearWorkTotal = rec.mode === 'combined' ? num(rec.yearWorkTotal) : (appComps(s).every(c => num((rec.comp || {})[c.key]) !== null) ? ywSum(rec.comp) : null);
     rec.updatedAt = new Date().toISOString();
     rec.updatedBy = App.state.user ? (App.state.user.displayName || App.state.user.username) : '';
     await DB.put('grades', rec);
@@ -726,5 +744,5 @@ const Grades = (function () {
     UI.toast('تم تصدير ملف CSV', 'ok');
   };
 
-  return { COMPS, STAGES, subj, canSubject, cls, classStudents, scopeClasses, recId, recOf, recYw, ywDone, examDone, compMax, ywMax, examMax, pracMax, termDays, lockOf, isLocked, gradesOf, label, num, totalText };
+  return { COMPS, STAGES, subj, canSubject, cls, classStudents, scopeClasses, recId, recOf, recYw, recYwPartial, appComps, ywDone, examDone, compMax, ywMax, examMax, pracMax, termDays, lockOf, isLocked, gradesOf, label, num, totalText };
 })();
