@@ -17,7 +17,18 @@ window.Sync = (function () {
 
   let cfg = null, session = null, busy = false, timer = null, applyingRemote = false;
   let authLostHandler = null;
-  const state = { configured: false, signedIn: false, online: navigator.onLine, pending: 0, lastSync: null, error: '', running: false };
+  const state = { configured: false, signedIn: false, online: navigator.onLine, pending: 0, lastSync: null, error: '', running: false, errors: [], lastPulled: null };
+
+  /* سجل أخطاء المزامنة: بنسجّل كل جدول فشل وسببه، بدل ما الخطأ يتخفي */
+  function clearErrors() { state.errors = []; }
+  function noteError(op, table, e) {
+    const msg = (e && e.message) ? String(e.message) : String(e || 'خطأ غير معروف');
+    const status = (e && e.status) || 0;
+    const key = op + '|' + table + '|' + status + '|' + msg;
+    if (state.errors.some(x => x.key === key)) return;
+    state.errors.push({ key, op, table, status, msg, at: new Date().toISOString() });
+    if (state.errors.length > 12) state.errors.shift();
+  }
 
   function loadJSON(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
   function builtinCfg() { return { url: SUPABASE_URL, key: SUPABASE_KEY, locked: true }; }
@@ -461,7 +472,8 @@ window.Sync = (function () {
       const cur = await api('/rest/v1/settings?select=*&id=eq.settings');
       remoteRow = (cur || [])[0] || null;
     } catch (e) {
-      return 0;               /* معرفناش حالة السيرفر — منرفعش ومنمسحش الطابور */
+      noteError('رفع', 'settings', e);   /* معرفناش حالة السيرفر — منرفعش ومنمسحش الطابور */
+      return 0;
     }
     const base = await getBase();
     const remote = remoteRow ? fromServer('settings', remoteRow) : null;
@@ -491,19 +503,25 @@ window.Sync = (function () {
     if (byTable.audit) {
       const items2 = byTable.audit.slice(0, 300);
       const rows = dedupeById(items2.filter(i => i.payload).map(i => toAudit(i.payload)));
-      if (rows.length) {
-        await api('/rest/v1/audit?on_conflict=id', {
-          method: 'POST',
-          headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-          body: JSON.stringify(sameKeys(rows))
-        });
-      }
-      for (const it of items2) await DB.del('outbox', it.seq);
-      sent += items2.length;
+      try {
+        if (rows.length) {
+          await api('/rest/v1/audit?on_conflict=id', {
+            method: 'POST',
+            headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+            body: JSON.stringify(sameKeys(rows))
+          });
+        }
+        for (const it of items2) await DB.del('outbox', it.seq);
+        sent += items2.length;
+      } catch (e) { noteError('رفع', 'audit', e); }
       delete byTable.audit;
     }
     for (const table of Object.keys(byTable)) {
-      if (table === 'settings') { sent += await pushSettings(byTable[table]); continue; }
+      if (table === 'settings') {
+        try { sent += await pushSettings(byTable[table]); } catch (e) { noteError('رفع', 'settings', e); }
+        continue;
+      }
+      try {
       const all = byTable[table];
       /* أحدث مدخل لكل معرّف: بيمنع إن نفس الصف يتبعت مرتين في نفس الدفعة،
          وبيمسح التكرار المتراكم في الطابور في نفس اللفة */
@@ -547,6 +565,7 @@ window.Sync = (function () {
          بيفضل في الطابور زي ما هو بدل ما يضيع بصمت. */
       for (const it of all) { if (sentIds.has(String(it.id))) await DB.del('outbox', it.seq); }
       sent += sentIds.size;
+      } catch (e) { noteError('رفع', table, e); }
     }
     await refreshPending();
     return sent;
@@ -616,7 +635,7 @@ window.Sync = (function () {
         let rows = [];
         try {
           rows = await api(`/rest/v1/${table}?select=*&updated_at=gt.${encodeURIComponent(since)}&order=updated_at.asc&limit=1000`);
-        } catch (e) { continue; }
+        } catch (e) { noteError('سحب', table, e); continue; }
         if (!rows || !rows.length) continue;
         let maxTs = since;
 
@@ -637,6 +656,7 @@ window.Sync = (function () {
             applyingRemote = true;
             try { await DB.setMeta('settings', next); } finally { applyingRemote = false; }
             await setBase(next);
+            state.lastPulled = { table: table, id: String(remoteRow.id || 'settings'), at: new Date().toISOString() };
             changed++;
             /* لو الدمج فيه حاجات محلية مش على السيرفر، بترجع للطابور للرفع */
             if (!same(next, remote)) {
@@ -659,14 +679,15 @@ window.Sync = (function () {
             if (!curTs || new Date(r.updated_at) > new Date(curTs)) {
               applyingRemote = true;
               try { await DB.put(table, obj); } finally { applyingRemote = false; }
+              state.lastPulled = { table: table, id: String(r.id), at: new Date().toISOString() };
               changed++;
             }
           }
         }
         setLastPull(table, maxTs);
-        } catch (err) { console.warn('pull ' + table, err); }
+        } catch (err) { noteError('سحب', table, err); console.warn('pull ' + table, err); }
       }
-      try { changed += await pullAudit(); } catch (e) { console.warn('pull audit', e); }
+      try { changed += await pullAudit(); } catch (e) { noteError('سحب', 'audit', e); console.warn('pull audit', e); }
     }
     return changed;
   }
@@ -682,14 +703,14 @@ window.Sync = (function () {
   async function syncNow(reason) {
     if (busy) return { skipped: true };
     if (!canSync()) { await refreshPending(); return { skipped: true }; }
-    busy = true; state.running = true; state.error = ''; renderChip();
+    busy = true; state.running = true; state.error = ''; clearErrors(); renderChip();
     try {
       const sent = await push();
       const got = await pull();
       state.lastSync = new Date().toISOString();
       saveJSON('mc_sync_last', state.lastSync);
       if (got && typeof App !== 'undefined' && App.reload) { await App.reload(); if (App.render) App.render(); }
-      return { sent, got };
+      return { sent, got, errors: state.errors.slice() };
     } catch (e) {
       state.error = e.message || String(e);
       if (e.status === 401) {
@@ -718,6 +739,7 @@ window.Sync = (function () {
     if (!canSync()) return { error: 'سجّل الدخول للسيرفر الأول' };
     if (busy) return { skipped: true };
     try { localStorage.removeItem(PULL_KEY); } catch (e) {}
+    state.lastPulled = null;
     return syncNow('resync');
   }
 
@@ -742,7 +764,7 @@ window.Sync = (function () {
   async function pushAll() {
     if (!canSync()) throw new Error('سجّل الدخول للسيرفر الأول');
     if (busy) throw new Error('فيه مزامنة شغالة دلوقتي — استنى لحظة وجرب تاني');
-    busy = true; state.running = true; state.error = ''; renderChip();
+    busy = true; state.running = true; state.error = ''; clearErrors(); renderChip();
     const report = { sent: 0, skipped: 0, failed: 0, byTable: {} };
     try {
       await ensureToken();
@@ -779,6 +801,7 @@ window.Sync = (function () {
           } catch (e) {
             stat.skipped += out.length;
             report.failed += out.length;
+            noteError('رفع', t, e);
           }
         }
         report.sent += stat.sent; report.skipped += stat.skipped;
@@ -834,7 +857,23 @@ window.Sync = (function () {
     if (state.pending) bits.push('في الانتظار: ' + U.ar(state.pending));
     if (state.lastSync) bits.push('آخر مزامنة: ' + U.fmtDateTime(state.lastSync));
     if (state.error) bits.push('خطأ: ' + state.error);
+    if (state.errors.length) bits.push('فشل: ' + U.ar(state.errors.length) + ' جدول');
     return bits.join(' · ');
+  }
+
+  /* تفاصيل المزامنة: آخر صف اتسحب + أخطاء الجداول بالنص */
+  function detailBits() {
+    const lp = state.lastPulled;
+    const line1 = '<div>آخر صف اتسحب: ' + (lp
+      ? ('<b>' + U.esc(lp.table) + '</b> · <span class="keep-latin">' + U.esc(String(lp.id)) + '</span> · ' + U.esc(U.fmtDateTime(lp.at)))
+      : 'مفيش صفوف اتسحبت') + '</div>';
+    if (!state.errors.length) {
+      return line1 + '<div style="margin-top:4px">مفيش أخطاء في آخر مزامنة.</div>';
+    }
+    const rows = state.errors.map((e) => '<div style="margin-top:5px"><b>' + U.esc(e.table) + '</b> — ' + U.esc(e.op) +
+      (e.status ? ' · <span class="keep-latin">HTTP ' + e.status + '</span>' : '') +
+      '<div class="small muted" style="direction:ltr;text-align:left">' + U.esc(e.msg) + '</div></div>').join('');
+    return line1 + '<div class="alert alert-warn" style="margin-top:6px">فشل ' + U.ar(state.errors.length) + ' جدول:' + rows + '</div>';
   }
 
   function panel() {
@@ -844,7 +883,8 @@ window.Sync = (function () {
     const m = UI.modal({
       title: 'المزامنة مع السيرفر',
       narrow: true,
-      body: `<div id="syncPanelStatus" class="small" style="line-height:1.9;margin-bottom:10px">${U.esc(statusBits())}</div>
+      body: `<div id="syncPanelStatus" class="small" style="line-height:1.9;margin-bottom:6px">${U.esc(statusBits())}</div>
+        <div id="syncPanelDetail" class="small" style="line-height:1.8;margin-bottom:10px">${detailBits()}</div>
         ${needPass ? `<label class="field"><span>كلمة المرور</span><input id="syncPanelPass" type="password" autocomplete="off"></label>
         <div class="small muted">رقم الدخول على السيرفر: <b class="keep-latin">${U.esc(emailFor(user.username || ''))}</b></div>` : ''}
         <div class="small muted" style="margin-top:8px">المزامنة بتشتغل لوحدها كل ٣٠ ثانية — «مزامنة الآن» للتزامن الفوري.</div>
@@ -861,6 +901,8 @@ window.Sync = (function () {
     const paint = () => {
       const el = m.body.querySelector('#syncPanelStatus');
       if (el) el.textContent = statusBits();
+      const dt = m.body.querySelector('#syncPanelDetail');
+      if (dt) dt.innerHTML = detailBits();
     };
     m.foot.querySelector('[data-close]').addEventListener('click', () => m.close());
     const nowBtn = m.foot.querySelector('[data-now]');
@@ -870,6 +912,7 @@ window.Sync = (function () {
       nowBtn.disabled = false; nowBtn.textContent = 'مزامنة الآن';
       if (r && r.error) UI.toast('تعذر التزامن: ' + r.error, 'bad', 5000);
       else if (r && r.skipped) UI.toast('المزامنة غير متاحة دلوقتي', 'warn');
+      else if (r && r.errors && r.errors.length) UI.toast(`تم التزامن: رفع ${U.ar(r.sent || 0)} وسحب ${U.ar(r.got || 0)} — فشل ${U.ar(r.errors.length)} جدول (التفاصيل تحت)`, 'warn', 7000);
       else UI.toast(`تم التزامن: رفع ${U.ar(r.sent || 0)} وسحب ${U.ar(r.got || 0)}`, 'ok', 4000);
       paint();
     });
@@ -880,6 +923,7 @@ window.Sync = (function () {
       resyncBtn.disabled = false; resyncBtn.textContent = 'إعادة سحب كاملة';
       if (r && r.error) UI.toast('تعذر السحب الكامل: ' + r.error, 'bad', 6000);
       else if (r && r.skipped) UI.toast('فيه مزامنة شغالة دلوقتي — استنى لحظة وجرب تاني', 'warn');
+      else if (r && r.errors && r.errors.length) UI.toast(`تم السحب الكامل: رفع ${U.ar(r.sent || 0)} وسحب ${U.ar(r.got || 0)} — فشل ${U.ar(r.errors.length)} جدول (التفاصيل تحت)`, 'warn', 7000);
       else UI.toast(`تم السحب الكامل: رفع ${U.ar(r.sent || 0)} وسحب ${U.ar(r.got || 0)}`, 'ok', 5000);
       paint();
     });
@@ -947,7 +991,7 @@ window.Sync = (function () {
 
   return {
     _merge: { settings: mergeSettings, list: mergeList, newer: isNewer },
-    init, configure, signIn, signOut, syncNow, resyncAll, pushAll, panel, statusBits, backupToServer, updatePassword, createAccount, ensureFreshSession, onAuthLost, state, renderChip, emailFor,
+    init, configure, signIn, signOut, syncNow, resyncAll, pushAll, panel, statusBits, detailBits, backupToServer, updatePassword, createAccount, ensureFreshSession, onAuthLost, state, renderChip, emailFor,
     get cfg() { return cfg; }, get session() { return session; }
   };
 })();
