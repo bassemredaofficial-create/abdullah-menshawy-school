@@ -168,7 +168,10 @@ const Grades = (function () {
           ? COMPS.map(c => `<th class="num">${U.esc(c.label)}<div class="th-max">من ${U.ar(compMax(s, c.key))}</div></th>`).join('')
           : `<th class="num">أعمال السنة<div class="th-max">من ${U.ar(ywMax(s))}</div></th>`) +
         (pracMax(s) > 0 ? `<th class="num">العملي<div class="th-max">من ${U.ar(pracMax(s))}</div></th>` : '') +
-        `<th class="num">مجموع الأعمال</th><th class="num">أيام الغياب<div class="th-max">من ${U.ar(termDays(u.term))}</div></th>`;
+        (detailed
+          ? `<th class="num">أعمال السنة<div class="th-max">من ${U.ar(ywMax(s))}</div></th>`
+          : `<th class="num">المجموع</th>`) +
+        `<th class="num">أيام الغياب<div class="th-max">من ${U.ar(termDays(u.term))}</div></th>`;
 
     const blocks = classes.map(c => {
       const list = classStudents(c.id);
