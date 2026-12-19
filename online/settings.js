@@ -289,13 +289,13 @@ window.Actions = window.Actions || {};
         const ok = await UI.confirm({
           title: 'رفع كل البيانات للسيرفر',
           message: 'هيتم رفع كل التلاميذ والفصول والمواد والدرجات والإعدادات الموجودة على الجهاز إلى السيرفر.',
-          detail: 'استخدمه بعد استرجاع نسخة احتياطية أو أول تشغيل. لو فيه نفس البيانات على السيرفر هتتحدث بالأحدث.'
+          detail: 'الصفوف اللي نسخة السيرفر أحدث منها بتتخطى — مش بنكتب فوق أي صف أحدث.'
         });
         if (!ok) return;
         allBtn.disabled = true; allBtn.textContent = 'جارٍ الرفع…';
         try {
-          const n = await Sync.pushAll();
-          UI.toast('تم رفع ' + U.ar(n) + ' صفاً للسيرفر', 'ok', 5000);
+          const r = await Sync.pushAll();
+          UI.toast('تم رفع ' + U.ar(r.sent || 0) + ' صفاً للسيرفر' + (r.skipped ? ' وتخطى ' + U.ar(r.skipped) + ' صف السيرفر أحدث منه' : ''), 'ok', 6000);
         } catch (e) {
           UI.toast('فشل الرفع: ' + e.message, 'bad', 6000);
         } finally {
