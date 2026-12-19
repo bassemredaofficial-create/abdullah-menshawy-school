@@ -40,6 +40,7 @@ window.Sync = (function () {
     window.addEventListener('offline', () => { state.online = false; renderChip(); });
     refreshPending();
     renderChip();
+    try { bindChip(); } catch (e) { /* لا شيء */ }
     if (state.signedIn) { ensureFreshSession(); }
     if (canSync()) {
       if (timer) clearInterval(timer);
@@ -671,6 +672,77 @@ window.Sync = (function () {
     return 'متصل' + (t ? ' · آخر مزامنة ' + U.ar(hh) : '') + (state.pending ? ` · ${U.ar(state.pending)} في الانتظار` : '');
   }
 
+  /* نافذة صغيرة من شارة المزامنة: الحالة + «مزامنة الآن» + «تسجيل الدخول للسيرفر».
+     متاحة لأي مستخدم — من غير فتح شاشة الإعدادات ومن غير أي صلاحية إضافية. */
+  function statusBits() {
+    const bits = [];
+    bits.push('السيرفر: ' + (state.configured ? 'متصل' : 'غير مفعّل'));
+    bits.push('الدخول: ' + (state.signedIn ? 'مسجل' : 'غير مسجل'));
+    bits.push('النت: ' + (state.online ? 'متاح' : 'مقطوع'));
+    if (state.pending) bits.push('في الانتظار: ' + U.ar(state.pending));
+    if (state.lastSync) bits.push('آخر مزامنة: ' + U.fmtDateTime(state.lastSync));
+    if (state.error) bits.push('خطأ: ' + state.error);
+    return bits.join(' · ');
+  }
+
+  function panel() {
+    if (typeof UI === 'undefined') return;
+    const user = (typeof App !== 'undefined' && App.state && App.state.user) || {};
+    const needPass = !state.signedIn;
+    const m = UI.modal({
+      title: 'المزامنة مع السيرفر',
+      narrow: true,
+      body: `<div id="syncPanelStatus" class="small" style="line-height:1.9;margin-bottom:10px">${U.esc(statusBits())}</div>
+        ${needPass ? `<label class="field"><span>كلمة المرور</span><input id="syncPanelPass" type="password" autocomplete="off"></label>
+        <div class="small muted">رقم الدخول على السيرفر: <b class="keep-latin">${U.esc(emailFor(user.username || ''))}</b></div>` : ''}
+        <div class="small muted" style="margin-top:8px">المزامنة بتشتغل لوحدها كل ٣٠ ثانية — الزرار ده للتزامن الفوري.</div>`,
+      footer: `<button class="btn" data-close>إغلاق</button>
+        ${needPass ? '<button class="btn btn-primary" data-signin>تسجيل الدخول للسيرفر</button>'
+                  : '<button class="btn btn-primary" data-now>مزامنة الآن</button>'}`
+    });
+    const paint = () => {
+      const el = m.body.querySelector('#syncPanelStatus');
+      if (el) el.textContent = statusBits();
+    };
+    m.foot.querySelector('[data-close]').addEventListener('click', () => m.close());
+    const nowBtn = m.foot.querySelector('[data-now]');
+    if (nowBtn) nowBtn.addEventListener('click', async () => {
+      nowBtn.disabled = true; nowBtn.textContent = 'جارٍ التزامن…';
+      const r = await (window.Sync && Sync.syncNow ? Sync.syncNow('manual') : syncNow('manual'));
+      nowBtn.disabled = false; nowBtn.textContent = 'مزامنة الآن';
+      if (r && r.error) UI.toast('تعذر التزامن: ' + r.error, 'bad', 5000);
+      else if (r && r.skipped) UI.toast('المزامنة غير متاحة دلوقتي', 'warn');
+      else UI.toast(`تم التزامن: رفع ${U.ar(r.sent || 0)} وسحب ${U.ar(r.got || 0)}`, 'ok', 4000);
+      paint();
+    });
+    const signBtn = m.foot.querySelector('[data-signin]');
+    if (signBtn) signBtn.addEventListener('click', async () => {
+      const pass = (m.body.querySelector('#syncPanelPass') || {}).value || '';
+      if (!pass) return UI.toast('اكتب كلمة المرور', 'warn');
+      signBtn.disabled = true; signBtn.textContent = 'جارٍ الدخول…';
+      try {
+        await signIn(user.username, pass);
+        UI.toast('تم الدخول للسيرفر', 'ok');
+        m.close();
+        panel();
+      } catch (e) {
+        UI.toast('فشل الدخول: ' + e.message, 'bad', 5000);
+        signBtn.disabled = false; signBtn.textContent = 'تسجيل الدخول للسيرفر';
+      }
+    });
+  }
+
+  function bindChip() {
+    if (bindChip.done) return;
+    bindChip.done = true;
+    document.addEventListener('click', (ev) => {
+      const chip = ev.target && ev.target.closest ? ev.target.closest('#syncChip') : null;
+      if (!chip) return;
+      ev.preventDefault();
+      panel();
+    });
+  }
+
   function renderChip() {
     const el = document.getElementById('syncChip');
     if (!el) return;
@@ -680,8 +752,14 @@ window.Sync = (function () {
     el.hidden = false;
   }
 
+  /* ربط شارة المزامنة فورًا (مش معتمد على init) */
+  try {
+    if (document.readyState !== 'loading') bindChip();
+    else document.addEventListener('DOMContentLoaded', bindChip);
+  } catch (e) { /* لا شيء */ }
+
   return {
-    init, configure, signIn, signOut, syncNow, pushAll, backupToServer, updatePassword, createAccount, ensureFreshSession, onAuthLost, state, renderChip, emailFor,
+    init, configure, signIn, signOut, syncNow, pushAll, panel, statusBits, backupToServer, updatePassword, createAccount, ensureFreshSession, onAuthLost, state, renderChip, emailFor,
     get cfg() { return cfg; }, get session() { return session; }
   };
 })();
