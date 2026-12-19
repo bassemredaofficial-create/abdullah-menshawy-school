@@ -609,6 +609,15 @@ window.Sync = (function () {
   }
 
   /** رفع كل البيانات الموجودة على الجهاز إلى السيرفر (يُستخدم بعد الاسترجاع أو أول تشغيل) */
+  /* إعادة سحب كاملة: بتمسح مؤشر آخر سحب وتنزّل كل الجداول من الأول.
+     آمنة: مش بتمسح أي بيانات محلية، وسحب كل جدول بيكتب بس الصفوف الأحدث. */
+  async function resyncAll() {
+    if (!canSync()) return { error: 'سجّل الدخول للسيرفر الأول' };
+    if (busy) return { skipped: true };
+    try { localStorage.removeItem(PULL_KEY); } catch (e) {}
+    return syncNow('resync');
+  }
+
   async function pushAll() {
     if (!canSync()) throw new Error('سجّل الدخول للسيرفر الأول');
     await ensureToken();
@@ -695,10 +704,11 @@ window.Sync = (function () {
       body: `<div id="syncPanelStatus" class="small" style="line-height:1.9;margin-bottom:10px">${U.esc(statusBits())}</div>
         ${needPass ? `<label class="field"><span>كلمة المرور</span><input id="syncPanelPass" type="password" autocomplete="off"></label>
         <div class="small muted">رقم الدخول على السيرفر: <b class="keep-latin">${U.esc(emailFor(user.username || ''))}</b></div>` : ''}
-        <div class="small muted" style="margin-top:8px">المزامنة بتشتغل لوحدها كل ٣٠ ثانية — الزرار ده للتزامن الفوري.</div>`,
+        <div class="small muted" style="margin-top:8px">المزامنة بتشتغل لوحدها كل ٣٠ ثانية — «مزامنة الآن» للتزامن الفوري.</div>
+        <div class="small muted" style="margin-top:4px">«إعادة سحب كاملة» بتنزّل كل البيانات من السيرفر من الأول — آمنة: مش بتمسح أي بيانات عندك، والأحدث بس هو اللي بيتكتب فوق الأقدم.</div>`,
       footer: `<button class="btn" data-close>إغلاق</button>
         ${needPass ? '<button class="btn btn-primary" data-signin>تسجيل الدخول للسيرفر</button>'
-                  : '<button class="btn btn-primary" data-now>مزامنة الآن</button>'}`
+                  : '<button class="btn" data-resync>إعادة سحب كاملة</button><button class="btn btn-primary" data-now>مزامنة الآن</button>'}`
     });
     const paint = () => {
       const el = m.body.querySelector('#syncPanelStatus');
@@ -713,6 +723,16 @@ window.Sync = (function () {
       if (r && r.error) UI.toast('تعذر التزامن: ' + r.error, 'bad', 5000);
       else if (r && r.skipped) UI.toast('المزامنة غير متاحة دلوقتي', 'warn');
       else UI.toast(`تم التزامن: رفع ${U.ar(r.sent || 0)} وسحب ${U.ar(r.got || 0)}`, 'ok', 4000);
+      paint();
+    });
+    const resyncBtn = m.foot.querySelector('[data-resync]');
+    if (resyncBtn) resyncBtn.addEventListener('click', async () => {
+      resyncBtn.disabled = true; resyncBtn.textContent = 'جارٍ السحب الكامل…';
+      const r = await (window.Sync && Sync.resyncAll ? Sync.resyncAll() : resyncAll());
+      resyncBtn.disabled = false; resyncBtn.textContent = 'إعادة سحب كاملة';
+      if (r && r.error) UI.toast('تعذر السحب الكامل: ' + r.error, 'bad', 6000);
+      else if (r && r.skipped) UI.toast('فيه مزامنة شغالة دلوقتي — استنى لحظة وجرب تاني', 'warn');
+      else UI.toast(`تم السحب الكامل: رفع ${U.ar(r.sent || 0)} وسحب ${U.ar(r.got || 0)}`, 'ok', 5000);
       paint();
     });
     const signBtn = m.foot.querySelector('[data-signin]');
@@ -759,7 +779,7 @@ window.Sync = (function () {
   } catch (e) { /* لا شيء */ }
 
   return {
-    init, configure, signIn, signOut, syncNow, pushAll, panel, statusBits, backupToServer, updatePassword, createAccount, ensureFreshSession, onAuthLost, state, renderChip, emailFor,
+    init, configure, signIn, signOut, syncNow, resyncAll, pushAll, panel, statusBits, backupToServer, updatePassword, createAccount, ensureFreshSession, onAuthLost, state, renderChip, emailFor,
     get cfg() { return cfg; }, get session() { return session; }
   };
 })();
