@@ -17,10 +17,10 @@ window.Sync = (function () {
 
   let cfg = null, session = null, busy = false, timer = null, applyingRemote = false;
   let authLostHandler = null;
-  const state = { configured: false, signedIn: false, online: navigator.onLine, pending: 0, lastSync: null, error: '', running: false, errors: [], lastPulled: null };
+  const state = { configured: false, signedIn: false, online: navigator.onLine, pending: 0, lastSync: null, error: '', running: false, errors: [], lastPulled: null, pullStats: {} };
 
   /* سجل أخطاء المزامنة: بنسجّل كل جدول فشل وسببه، بدل ما الخطأ يتخفي */
-  function clearErrors() { state.errors = []; }
+  function clearErrors() { state.errors = []; state.pullStats = {}; }
   function noteError(op, table, e) {
     const msg = (e && e.message) ? String(e.message) : String(e || 'خطأ غير معروف');
     const status = (e && e.status) || 0;
@@ -635,7 +635,8 @@ window.Sync = (function () {
         let rows = [];
         try {
           rows = await api(`/rest/v1/${table}?select=*&updated_at=gt.${encodeURIComponent(since)}&order=updated_at.asc&limit=1000`);
-        } catch (e) { noteError('سحب', table, e); continue; }
+        } catch (e) { noteError('سحب', table, e); state.pullStats[table] = { fetched: 0, written: 0, failed: true }; continue; }
+        state.pullStats[table] = { fetched: (rows || []).length, written: 0 };
         if (!rows || !rows.length) continue;
         let maxTs = since;
 
@@ -657,6 +658,7 @@ window.Sync = (function () {
             try { await DB.setMeta('settings', next); } finally { applyingRemote = false; }
             await setBase(next);
             state.lastPulled = { table: table, id: String(remoteRow.id || 'settings'), at: new Date().toISOString() };
+            if (state.pullStats[table]) state.pullStats[table].written++;
             changed++;
             /* لو الدمج فيه حاجات محلية مش على السيرفر، بترجع للطابور للرفع */
             if (!same(next, remote)) {
@@ -680,6 +682,7 @@ window.Sync = (function () {
               applyingRemote = true;
               try { await DB.put(table, obj); } finally { applyingRemote = false; }
               state.lastPulled = { table: table, id: String(r.id), at: new Date().toISOString() };
+              if (state.pullStats[table]) state.pullStats[table].written++;
               changed++;
             }
           }
@@ -689,6 +692,7 @@ window.Sync = (function () {
       }
       try { changed += await pullAudit(); } catch (e) { noteError('سحب', 'audit', e); console.warn('pull audit', e); }
     }
+    state.lastPullTotal = Object.keys(state.pullStats).reduce((a, k) => a + (state.pullStats[k].fetched || 0), 0);
     return changed;
   }
 
@@ -710,7 +714,7 @@ window.Sync = (function () {
       state.lastSync = new Date().toISOString();
       saveJSON('mc_sync_last', state.lastSync);
       if (got && typeof App !== 'undefined' && App.reload) { await App.reload(); if (App.render) App.render(); }
-      return { sent, got, errors: state.errors.slice() };
+      return { sent, got, fetched: state.lastPullTotal || 0, errors: state.errors.slice() };
     } catch (e) {
       state.error = e.message || String(e);
       if (e.status === 401) {
@@ -867,13 +871,23 @@ window.Sync = (function () {
     const line1 = '<div>آخر صف اتسحب: ' + (lp
       ? ('<b>' + U.esc(lp.table) + '</b> · <span class="keep-latin">' + U.esc(String(lp.id)) + '</span> · ' + U.esc(U.fmtDateTime(lp.at)))
       : 'مفيش صفوف اتسحبت') + '</div>';
+    const st = state.pullStats || {};
+    const keys = Object.keys(st);
+    let stats = '';
+    if (keys.length) {
+      stats = '<div style="margin-top:6px"><b>السحب من السيرفر:</b>' + keys.map((k) => {
+        const v = st[k] || {};
+        const tail = v.failed ? ' — <span style="color:var(--bad)">فشل</span>' : (' نزل ' + U.ar(v.fetched || 0) + ' · اتحدّث ' + U.ar(v.written || 0));
+        return '<div style="margin-top:2px">' + U.esc(k) + ':' + tail + '</div>';
+      }).join('') + '</div>';
+    }
     if (!state.errors.length) {
-      return line1 + '<div style="margin-top:4px">مفيش أخطاء في آخر مزامنة.</div>';
+      return line1 + stats + '<div style="margin-top:4px">مفيش أخطاء في آخر مزامنة.</div>';
     }
     const rows = state.errors.map((e) => '<div style="margin-top:5px"><b>' + U.esc(e.table) + '</b> — ' + U.esc(e.op) +
       (e.status ? ' · <span class="keep-latin">HTTP ' + e.status + '</span>' : '') +
       '<div class="small muted" style="direction:ltr;text-align:left">' + U.esc(e.msg) + '</div></div>').join('');
-    return line1 + '<div class="alert alert-warn" style="margin-top:6px">فشل ' + U.ar(state.errors.length) + ' جدول:' + rows + '</div>';
+    return line1 + stats + '<div class="alert alert-warn" style="margin-top:6px">فشل ' + U.ar(state.errors.length) + ' جدول:' + rows + '</div>';
   }
 
   function panel() {
@@ -912,8 +926,8 @@ window.Sync = (function () {
       nowBtn.disabled = false; nowBtn.textContent = 'مزامنة الآن';
       if (r && r.error) UI.toast('تعذر التزامن: ' + r.error, 'bad', 5000);
       else if (r && r.skipped) UI.toast('المزامنة غير متاحة دلوقتي', 'warn');
-      else if (r && r.errors && r.errors.length) UI.toast(`تم التزامن: رفع ${U.ar(r.sent || 0)} وسحب ${U.ar(r.got || 0)} — فشل ${U.ar(r.errors.length)} جدول (التفاصيل تحت)`, 'warn', 7000);
-      else UI.toast(`تم التزامن: رفع ${U.ar(r.sent || 0)} وسحب ${U.ar(r.got || 0)}`, 'ok', 4000);
+      else if (r && r.errors && r.errors.length) UI.toast(`تم التزامن: رفع ${U.ar(r.sent || 0)} · نزل ${U.ar(r.fetched || 0)} · اتحدّث ${U.ar(r.got || 0)} — فشل ${U.ar(r.errors.length)} جدول`, 'warn', 8000);
+      else UI.toast(`تم التزامن: رفع ${U.ar(r.sent || 0)} · نزل ${U.ar(r.fetched || 0)} · اتحدّث ${U.ar(r.got || 0)}`, 'ok', 5000);
       paint();
     });
     const resyncBtn = m.body.querySelector('[data-resync]');
@@ -923,8 +937,8 @@ window.Sync = (function () {
       resyncBtn.disabled = false; resyncBtn.textContent = 'إعادة سحب كاملة';
       if (r && r.error) UI.toast('تعذر السحب الكامل: ' + r.error, 'bad', 6000);
       else if (r && r.skipped) UI.toast('فيه مزامنة شغالة دلوقتي — استنى لحظة وجرب تاني', 'warn');
-      else if (r && r.errors && r.errors.length) UI.toast(`تم السحب الكامل: رفع ${U.ar(r.sent || 0)} وسحب ${U.ar(r.got || 0)} — فشل ${U.ar(r.errors.length)} جدول (التفاصيل تحت)`, 'warn', 7000);
-      else UI.toast(`تم السحب الكامل: رفع ${U.ar(r.sent || 0)} وسحب ${U.ar(r.got || 0)}`, 'ok', 5000);
+      else if (r && r.errors && r.errors.length) UI.toast(`تم السحب الكامل: نزل ${U.ar(r.fetched || 0)} صف · اتحدّث ${U.ar(r.got || 0)} — فشل ${U.ar(r.errors.length)} جدول`, 'warn', 8000);
+      else UI.toast(`تم السحب الكامل: نزل ${U.ar(r.fetched || 0)} صف · اتحدّث ${U.ar(r.got || 0)}`, 'ok', 5000);
       paint();
     });
     const pushAllBtn = m.body.querySelector('[data-pushall]');
