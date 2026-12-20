@@ -868,15 +868,20 @@ window.Sync = (function () {
   /* مؤشر السحب بيتخزن مع البيانات في IndexedDB (مش localStorage) عشان لو
      قاعدة البيانات اتمسحت مايفضلش فاكر إنه «مسحوب لحد آخر لحظة». */
   const EPOCH = '1970-01-01T00:00:00.000Z';
+  const PULL_OVERLAP_MS = 60 * 60 * 1000;
   async function lastPull(table) {
     try {
       const all = (await DB.getMeta(PULL_KEY, null)) || {};
-      return all[table] || EPOCH;
+      const v = all[table] || EPOCH;
+      /* بنرجع بساعة قبل المؤشر: لو جهاز تاني ساعته متأخرة، صفوفه كانت بتتفوّت للأبد.
+         المقارنة صف-بصف بعد كده بتمنع أي كتابة مكررة. */
+      const t = Date.parse(v);
+      if (!t || isNaN(t) || t <= 0) return v;
+      return new Date(Math.max(0, t - PULL_OVERLAP_MS)).toISOString();
     } catch (e) { return EPOCH; }
   }
   /* مؤشر السحب بيتخزن بساعة تداخل: أجهزة المدرسة ساعاتها مش مضبوطة، ولو جهاز
      كتب صف بتاريخ أقدم من المؤشر كان بيتفوّت للأبد. المقارنة صف-بصف بتمنع التكرار. */
-  const PULL_OVERLAP_MS = 60 * 60 * 1000;
   async function setLastPull(table, iso) {
     try {
       const all = (await DB.getMeta(PULL_KEY, null)) || {};
