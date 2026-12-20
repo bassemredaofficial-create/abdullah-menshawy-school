@@ -16,7 +16,7 @@ window.Sync = (function () {
   const PULL_KEY = 'mc_sync_lastpull';
   const EMAIL_DOMAIN = '@menshawy.local';
 
-  let cfg = null, session = null, busy = false, timer = null, applyingRemote = false;
+  let cfg = null, session = null, busy = false, busySince = 0, timer = null, watchdogTimer = null, applyingRemote = false;
   /* فرق ساعة الجهاز عن السيرفر (بالمللي ثانية) — بناخده من هيدر Date */
   let skewMs = 0, serverTimeSeen = null;
   let authLostHandler = null;
@@ -62,10 +62,29 @@ window.Sync = (function () {
       timer = setInterval(() => { if (canSync()) syncNow('interval'); }, 30000);
       setTimeout(() => syncNow('start'), 1500);
     }
+    /* حارس المزامنة: كل ٢٠ ثانية يشوف لو فيه كتابات مستنية والمزامنة واقفة */
+    if (watchdogTimer) clearInterval(watchdogTimer);
+    watchdogTimer = setInterval(watchdog, 20000);
     return state;
   }
 
   function canSync() { return state.configured && state.signedIn && state.online; }
+
+  /* الحارس: لو فيه صفوف مستنية والنت شغال وأكتر من ٩٠ ثانية مفيش محاولة → يعيد بنفسه */
+  function watchdog() {
+    try {
+      if (!canSync()) return;
+      if (busy) {
+        if (busySince && Date.now() - busySince > 90000) {
+          busy = false; busySince = 0;
+          state.error = 'دورة مزامنة اتعلقت — اتلغت وهنعيد المحاولة';
+        } else return;
+      }
+      const lastTry = state.lastAttemptAt ? Date.parse(state.lastAttemptAt) : 0;
+      const stale = Date.now() - lastTry > 90000;
+      if ((state.pending > 0 || state.lastFail) && stale) syncNow('watchdog');
+    } catch (e) { /* لا شيء */ }
+  }
 
   /* ---------------- الطابور ---------------- */
   let enqueueChain = Promise.resolve();
@@ -152,7 +171,17 @@ window.Sync = (function () {
     }, o.headers || {});
     const token = session && session.access_token;
     if (token && !o.noAuth) headers.Authorization = 'Bearer ' + token;
-    const res = await fetch(cfg.url.replace(/\/$/, '') + path, { method: o.method || 'GET', headers, body: o.body });
+    const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const to = setTimeout(() => { try { if (ctl) ctl.abort(); } catch (e) { /* لا شيء */ } }, o.timeout || 25000);
+    let res;
+    try {
+      res = await fetch(cfg.url.replace(/\/$/, '') + path, { method: o.method || 'GET', headers, body: o.body, signal: ctl ? ctl.signal : undefined });
+    } catch (e) {
+      clearTimeout(to);
+      if (e && e.name === 'AbortError') { const err = new Error('انتهت مهلة الاتصال بالسيرفر'); err.status = 0; throw err; }
+      throw e;
+    }
+    clearTimeout(to);
     try {
       const dh = res.headers.get('date');
       if (dh) { const t = new Date(dh).getTime(); if (!isNaN(t)) { skewMs = t - Date.now(); serverTimeSeen = new Date(t).toISOString(); } }
@@ -949,13 +978,24 @@ window.Sync = (function () {
 
   /* ---------------- التزامن الكامل ---------------- */
   async function syncNow(reason) {
-    if (busy) return { skipped: true };
+    if (busy) {
+      /* دورة اتعلقت أكتر من ٩٠ ثانية = ممنوع تسدّ المزامنة للأبد */
+      if (busySince && Date.now() - busySince > 90000) {
+        busy = false; busySince = 0;
+        state.error = 'دورة مزامنة اتعلقت — اتلغت وهنعيد المحاولة';
+        noteError('مزامنة', 'watchdog', { message: 'دورة اتعلقت أكتر من ٩٠ ثانية' });
+      } else return { skipped: true };
+    }
     if (!canSync()) { await refreshPending(); return { skipped: true }; }
-    busy = true; state.running = true; state.error = ''; clearErrors(); renderChip();
+    busy = true; busySince = Date.now(); state.running = true; state.error = ''; clearErrors();
+    state.lastAttemptAt = new Date().toISOString();
+    renderChip();
     try {
       const sent = await push();
       const got = await pull();
       state.lastSync = new Date().toISOString();
+      state.lastOkAt = state.lastSync;
+      state.lastFail = '';
       saveJSON('mc_sync_last', state.lastSync);
       if (got && typeof App !== 'undefined' && App.reload) {
         if (App.canReloadNow && !App.canReloadNow()) {
@@ -970,13 +1010,20 @@ window.Sync = (function () {
       return { sent, got, fetched: state.lastPullTotal || 0, errors: state.errors.slice(), deferred: !!state.deferredReload };
     } catch (e) {
       state.error = e.message || String(e);
+      state.lastFail = state.error;
+      state.lastFailAt = new Date().toISOString();
       if (e.status === 401) {
         try { await refreshSession(); state.signedIn = true; }
         catch (e2) { lostSession('انتهت الجلسة على السيرفر — سجّل دخول تاني'); }
       }
       return { error: state.error };
     } finally {
-      busy = false; state.running = false; renderChip();
+      busy = false; busySince = 0; state.running = false;
+      if (!state.lastFail && state.errors.length) {
+        state.lastFail = state.errors[0].op + ' ' + (state.errors[0].table || '') + ': ' + (state.errors[0].msg || '');
+        state.lastFailAt = new Date().toISOString();
+      }
+      renderChip();
     }
   }
 
@@ -1080,7 +1127,12 @@ window.Sync = (function () {
       saveJSON('mc_sync_last', state.lastSync);
       return report;
     } finally {
-      busy = false; state.running = false; renderChip();
+      busy = false; busySince = 0; state.running = false;
+      if (!state.lastFail && state.errors.length) {
+        state.lastFail = state.errors[0].op + ' ' + (state.errors[0].table || '') + ': ' + (state.errors[0].msg || '');
+        state.lastFailAt = new Date().toISOString();
+      }
+      renderChip();
     }
   }
 
@@ -1110,6 +1162,7 @@ window.Sync = (function () {
     if (!state.signedIn) return 'السيرفر جاهز · سجّل الدخول';
     if (!state.online) return 'غير متصل' + (state.pending ? ` · ${U.ar(state.pending)} في الانتظار` : '');
     if (state.running) return 'جارٍ التزامن…';
+    if (state.lastFail && !state.lastSync) return 'فشل التزامن: ' + state.lastFail;
     if (state.error) return 'خطأ: ' + state.error;
     const t = state.lastSync ? new Date(state.lastSync) : null;
     const hh = t ? String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0') : '';
@@ -1124,7 +1177,8 @@ window.Sync = (function () {
     bits.push('الدخول: ' + (state.signedIn ? 'مسجل' : 'غير مسجل'));
     bits.push('النت: ' + (state.online ? 'متاح' : 'مقطوع'));
     if (state.pending) bits.push('في الانتظار: ' + U.ar(state.pending));
-    if (state.lastSync) bits.push('آخر مزامنة: ' + U.fmtDateTime(state.lastSync));
+    if (state.lastSync) bits.push('آخر مزامنة ناجحة: ' + U.fmtDateTime(state.lastSync));
+    if (state.lastFail) bits.push('آخر محاولة فاشلة: ' + U.fmtDateTime(state.lastFailAt) + ' — ' + state.lastFail);
     if (state.error) bits.push('خطأ: ' + state.error);
     if (state.errors.length) bits.push('فشل: ' + U.ar(state.errors.length) + ' جدول');
     return bits.join(' · ');
@@ -1141,6 +1195,8 @@ window.Sync = (function () {
       (state.skippedEmpty ? ' · صفوف درجات فاضية اتجاهلت (مش بترفع ومش بتمسح): ' + U.ar(state.skippedEmpty) : '') +
       (state.casSkipped ? ' · كتابات اترفضت (السيرفر أحدث): ' + U.ar(state.casSkipped) : '') +
       (state.writeMismatch ? ' · كتابات السيرفر رجّع فيها قيم مختلفة (فضلت في الطابور): ' + U.ar(state.writeMismatch) : '') + '</div>';
+    const syncLine = '<div style="margin-top:4px">آخر مزامنة ناجحة: <b>' + (state.lastOkAt || state.lastSync ? U.esc(U.fmtDateTime(state.lastOkAt || state.lastSync)) : 'لسه مفيش') + '</b>' +
+      (state.lastFail ? ' · آخر محاولة فاشلة: ' + U.esc(U.fmtDateTime(state.lastFailAt)) + ' — <span style="color:var(--bad)">' + U.esc(state.lastFail) + '</span>' : '') + '</div>';
     const lp = state.lastPulled;
     const line1 = '<div>آخر صف اتسحب: ' + (lp
       ? ('<b>' + U.esc(lp.table) + '</b> · <span class="keep-latin">' + U.esc(String(lp.id)) + '</span> · ' + U.esc(U.fmtDateTime(lp.at)))
@@ -1156,12 +1212,12 @@ window.Sync = (function () {
       }).join('') + '</div>';
     }
     if (!state.errors.length) {
-      return clock + line1 + stats + '<div style="margin-top:4px">مفيش أخطاء في آخر مزامنة.</div>';
+      return clock + syncLine + line1 + stats + '<div style="margin-top:4px">مفيش أخطاء في آخر مزامنة.</div>';
     }
     const rows = state.errors.map((e) => '<div style="margin-top:5px"><b>' + U.esc(e.table) + '</b> — ' + U.esc(e.op) +
       (e.status ? ' · <span class="keep-latin">HTTP ' + e.status + '</span>' : '') +
       '<div class="small muted" style="direction:ltr;text-align:left">' + U.esc(e.msg) + '</div></div>').join('');
-    return clock + line1 + stats + '<div class="alert alert-warn" style="margin-top:6px">فشل ' + U.ar(state.errors.length) + ' جدول:' + rows + '</div>';
+    return clock + syncLine + line1 + stats + '<div class="alert alert-warn" style="margin-top:6px">فشل ' + U.ar(state.errors.length) + ' جدول:' + rows + '</div>';
   }
 
   function panel() {
