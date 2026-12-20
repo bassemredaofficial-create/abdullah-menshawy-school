@@ -128,7 +128,7 @@ window.Inclusion = (function () {
         inclusionType: m.row.type || s.inclusionType || '',
         inclusionDegree: m.row.degree || s.inclusionDegree || '',
         guardianPhone: s.guardianPhone || m.row.phone || '',
-        updatedAt: new Date().toISOString()
+        updatedAt: U.nowStamp()
       });
       await DB.put('students', obj);
       n++;

@@ -21,7 +21,7 @@ window.Committee = (function () {
   async function persist(next, action, itemName) {
     const st = App.state.settings;
     st.committee = next.map((m, i) => Object.assign({}, m, { order: i }));
-    st.updatedAt = new Date().toISOString();
+    st.updatedAt = U.nowStamp();
     await DB.setMeta('settings', st);
     App.log(action, 'settings', 'settings', itemName || '', '', '');
     App.render();

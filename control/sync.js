@@ -968,11 +968,24 @@ window.Sync = (function () {
           }
         }
       } else if (toSend.length) {
-        await api(`/rest/v1/${table}?on_conflict=id`, {
-          method: 'POST',
-          headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-          body: JSON.stringify(sameKeys(toSend))
-        });
+        /* return=representation عشان ناخد ختم السيرفر لكل صف ونخزّنه محليًا */
+        let rowsBack = null;
+        try {
+          rowsBack = await api(`/rest/v1/${table}?on_conflict=id`, {
+            method: 'POST',
+            headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+            body: JSON.stringify(sameKeys(toSend))
+          });
+        } catch (e) {
+          await api(`/rest/v1/${table}?on_conflict=id`, {
+            method: 'POST',
+            headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+            body: JSON.stringify(sameKeys(toSend))
+          });
+        }
+        if (Array.isArray(rowsBack)) {
+          for (const r of rowsBack) { if (r && r.id && r.updated_at) await adoptServerStamp(table, r.id, r.updated_at); }
+        }
         toSend.forEach(u => sentIds.add(String(u.id)));
       }
       if (deletes.length) {

@@ -169,7 +169,7 @@ window.Actions = window.Actions || {};
         countsInTotal: body.querySelector('#sjCounts').checked,
         active: body.querySelector('#sjActive').checked,
         components,
-        updatedAt: new Date().toISOString()
+        updatedAt: U.nowStamp()
       };
       await DB.put('subjects', obj);
       await App.reload();

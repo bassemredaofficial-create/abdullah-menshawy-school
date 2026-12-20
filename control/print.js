@@ -144,7 +144,7 @@ const Print = (function () {
   async function savePrintSettings(next) {
     const s = App.state.settings || {};
     s.print = Object.assign({}, PRINT_DEFAULTS, next);
-    s.updatedAt = new Date().toISOString();
+    s.updatedAt = U.nowStamp();
     App.state.settings = s;
     await DB.setMeta('settings', s);
     App.log('إعدادات الطباعة', 'settings', 'print', JSON.stringify(s.print), '', '');
