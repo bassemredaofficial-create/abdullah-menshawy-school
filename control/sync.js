@@ -89,8 +89,11 @@ window.Sync = (function () {
   /* ---------------- الطابور ---------------- */
   let enqueueChain = Promise.resolve();
   function enqueue(table, op, rows) {
-    /* كل الإضافات بتمشي ورا بعضها عشان مايحصلش إدخالين لنفس الصف في نفس اللحظة */
-    enqueueChain = enqueueChain.then(() => enqueueInner(table, op, rows)).catch((e) => console.warn('enqueue', e));
+    /* كل الإضافات بتمشي ورا بعضها عشان مايحصلش إدخالين لنفس الصف في نفس اللحظة.
+       بناخد قرار «دي كتابة من السحب؟» في نفس اللحظة، مش بعد ما الدور يوصل،
+       وإلا كتابة السحب كانت بتدخل الطابور وتترفع تاني (ومع settings كانت بتعمل حلقة). */
+    const fromRemote = applyingRemote;
+    enqueueChain = enqueueChain.then(() => (fromRemote ? null : enqueueInner(table, op, rows))).catch((e) => console.warn('enqueue', e));
     return enqueueChain;
   }
 
@@ -528,6 +531,15 @@ window.Sync = (function () {
   async function getBase() { try { return await DB.getMeta(BASE_KEY, null); } catch (e) { return null; } }
   async function setBase(obj) { try { await DB.setMeta(BASE_KEY, obj); } catch (e) {} }
   function same(a, b) { return JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b); }
+  /* مقارنة محتوى بدون الختم والمعرّف — عشان فرق updatedAt لوحده مايعملش حلقة رفع */
+  function contentSame(a, b) {
+    const strip = (o) => {
+      const x = Object.assign({}, o || {});
+      delete x.id; delete x.updatedAt; delete x.updated_at; delete x.device_id;
+      return x;
+    };
+    return same(strip(a), strip(b));
+  }
   function tsOf(v) { const t = new Date(v || 0).getTime(); return isNaN(t) ? 0 : t; }
   function isNewer(a, b) { return tsOf(a) > tsOf(b); }
   /* وقت السيرفر بدل وقت الجهاز: لو ساعة الجهاز مقدمة، التواريخ بتتصحح */
@@ -622,7 +634,9 @@ window.Sync = (function () {
       headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify([row])
     });
-    await setBase(Object.assign({}, next, { updatedAt: stamp }));
+    const merged = Object.assign({}, next, { updatedAt: stamp });
+    try { await DB.setMeta('settings', merged, true); } catch (e) { /* لا شيء */ }
+    await setBase(merged);
     for (const it of items) await DB.del('outbox', it.seq);
     return items.length;
   }
@@ -860,10 +874,14 @@ window.Sync = (function () {
       return all[table] || EPOCH;
     } catch (e) { return EPOCH; }
   }
+  /* مؤشر السحب بيتخزن بساعة تداخل: أجهزة المدرسة ساعاتها مش مضبوطة، ولو جهاز
+     كتب صف بتاريخ أقدم من المؤشر كان بيتفوّت للأبد. المقارنة صف-بصف بتمنع التكرار. */
+  const PULL_OVERLAP_MS = 60 * 60 * 1000;
   async function setLastPull(table, iso) {
     try {
       const all = (await DB.getMeta(PULL_KEY, null)) || {};
-      all[table] = iso;
+      const t = Date.parse(iso);
+      all[table] = (!t || isNaN(t)) ? iso : new Date(Math.max(0, t - PULL_OVERLAP_MS)).toISOString();
       await DB.setMeta(PULL_KEY, all);
     } catch (e) { /* لا شيء */ }
   }
@@ -918,7 +936,7 @@ window.Sync = (function () {
             if (state.pullStats[table]) state.pullStats[table].written++;
             changed++;
             /* لو الدمج فيه حاجات محلية مش على السيرفر، بترجع للطابور للرفع */
-            if (!same(next, remote)) {
+            if (!contentSame(next, remote)) {
               try {
                 await DB.put('outbox', { table: 'settings', op: 'upsert', id: 'settings', payload: next, ts: Date.now(), device: deviceId() });
               } catch (e) { /* لا شيء */ }
