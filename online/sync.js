@@ -48,6 +48,7 @@ window.Sync = (function () {
     try { localStorage.removeItem(CFG_KEY); } catch (e) {}
     try { localStorage.removeItem(PULL_KEY); } catch (e) {}   /* المؤشر القديم — بقى في IndexedDB */
     session = loadJSON(SESSION_KEY) || null;
+    try { const ls = loadJSON('mc_sync_last'); if (ls) { state.lastSync = ls; state.lastOkAt = ls; } } catch (e) { /* لا شيء */ }
     state.configured = !!(cfg && cfg.url && cfg.key);
     state.signedIn = !!(session && session.access_token);
     if (typeof DB !== 'undefined' && DB.setHooks) DB.setHooks({ onWrite: enqueue });
@@ -65,10 +66,51 @@ window.Sync = (function () {
     /* حارس المزامنة: كل ٢٠ ثانية يشوف لو فيه كتابات مستنية والمزامنة واقفة */
     if (watchdogTimer) clearInterval(watchdogTimer);
     watchdogTimer = setInterval(watchdog, 20000);
+    startWorkerTimer();
+    bindWakeEvents();
     return state;
   }
 
   function canSync() { return state.configured && state.signedIn && state.online; }
+
+  /* Chrome بيثبّط مؤقتات التاب اللي في الخلفية، فالمؤقت الرئيسي بيعتمد على Worker
+     (الوركرز مش بتتثبّط بنفس الطريقة) + استيقاظ فوري على الرجوع للتاب أو أي تفاعل. */
+  let workerTimer = null;
+  function startWorkerTimer() {
+    try {
+      if (workerTimer || typeof Worker === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') return false;
+      const src = 'var t=null;onmessage=function(e){if(e.data==="start"){if(t)clearInterval(t);t=setInterval(function(){postMessage("tick");},30000);}else if(e.data==="stop"){if(t)clearInterval(t);t=null;}};';
+      const url = URL.createObjectURL(new Blob([src], { type: 'application/javascript' }));
+      workerTimer = new Worker(url);
+      workerTimer.onmessage = function () {
+        try { if (canSync() && !busy) syncNow('worker'); renderChip(); } catch (e) { /* لا شيء */ }
+      };
+      workerTimer.postMessage('start');
+      return true;
+    } catch (e) { workerTimer = null; return false; }
+  }
+
+  let lastPoke = 0;
+  function pokeSync(why) {
+    try {
+      if (!canSync()) return;
+      const now = Date.now();
+      if (now - lastPoke < 10000) return;         /* ماينفعش كل ضغطة تعمل مزامنة */
+      const last = state.lastOkAt ? Date.parse(state.lastOkAt) : 0;
+      if (!last || now - last > 45000 || state.pending > 0) { lastPoke = now; syncNow(why || 'wake'); }
+    } catch (e) { /* لا شيء */ }
+  }
+  function bindWakeEvents() {
+    try {
+      if (bindWakeEvents.done) return;
+      bindWakeEvents.done = true;
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) pokeSync('visibility'); });
+      window.addEventListener('focus', () => pokeSync('focus'));
+      ['click', 'keydown', 'touchstart', 'pointerdown'].forEach((ev) => {
+        window.addEventListener(ev, () => pokeSync(ev), { passive: true });
+      });
+    } catch (e) { /* لا شيء */ }
+  }
 
   /* الحارس: لو فيه صفوف مستنية والنت شغال وأكتر من ٩٠ ثانية مفيش محاولة → يعيد بنفسه */
   function watchdog() {
@@ -1014,6 +1056,11 @@ window.Sync = (function () {
     state.lastAttemptAt = new Date().toISOString();
     renderChip();
     try {
+      /* لو الجهاز كان واقف فترة: نسحب الأول عشان ما نرفعش نسخة قديمة فوق أحدث */
+      const lastOk = state.lastOkAt ? Date.parse(state.lastOkAt) : 0;
+      if (!lastOk || Date.now() - lastOk > 5 * 60 * 1000) {
+        try { await pull(); } catch (e) { /* نكمل، الرفع هو اللي بيهم */ }
+      }
       const sent = await push();
       const got = await pull();
       state.lastSync = new Date().toISOString();
@@ -1185,6 +1232,11 @@ window.Sync = (function () {
     if (!state.signedIn) return 'السيرفر جاهز · سجّل الدخول';
     if (!state.online) return 'غير متصل' + (state.pending ? ` · ${U.ar(state.pending)} في الانتظار` : '');
     if (state.running) return 'جارٍ التزامن…';
+    const lastOkTs = state.lastOkAt ? Date.parse(state.lastOkAt) : (state.lastSync ? Date.parse(state.lastSync) : 0);
+    const ageMin = lastOkTs ? Math.floor((Date.now() - lastOkTs) / 60000) : null;
+    if (ageMin !== null && ageMin >= 2) {
+      return 'آخر مزامنة من ' + U.ar(ageMin) + ' دقيقة' + (state.pending ? ' · ' + U.ar(state.pending) + ' في الانتظار' : '');
+    }
     if (state.lastFail && !state.lastSync) return 'فشل التزامن: ' + state.lastFail;
     if (state.error) return 'خطأ: ' + state.error;
     const t = state.lastSync ? new Date(state.lastSync) : null;
@@ -1344,7 +1396,9 @@ window.Sync = (function () {
   function renderChip() {
     const el = document.getElementById('syncChip');
     if (!el) return;
-    const cls = !state.configured ? 'off' : (!state.signedIn ? 'idle' : (!state.online ? 'warn' : (state.error ? 'bad' : 'ok')));
+    const okTs = state.lastOkAt ? Date.parse(state.lastOkAt) : (state.lastSync ? Date.parse(state.lastSync) : 0);
+    const stale = okTs ? (Date.now() - okTs > 2 * 60 * 1000) : false;
+    const cls = !state.configured ? 'off' : (!state.signedIn ? 'idle' : (!state.online ? 'warn' : (state.error ? 'bad' : (stale ? 'warn' : 'ok'))));
     el.className = 'sync-chip ' + cls;
     el.innerHTML = `<span class="dot"></span><span>${U.esc(statusText())}</span>`;
     el.hidden = false;
