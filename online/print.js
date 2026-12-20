@@ -87,6 +87,38 @@ const Print = (function () {
     return p;
   }
 
+  /* ---------------- تكبير/تصغير معاينة الورقة على الشاشة ---------------- */
+  let previewZoom = 1;
+
+  function applyZoom() {
+    let el = document.getElementById('printZoomStyle');
+    if (!el) {
+      el = document.createElement('style');
+      el.id = 'printZoomStyle';
+      document.head.appendChild(el);
+    }
+    el.textContent = previewZoom === 1 ? '' : `@media screen { #printRoot .page { zoom: ${previewZoom} !important; } }`;
+    const lab = document.getElementById('pmZoom');
+    if (lab) lab.textContent = U.ar(Math.round(previewZoom * 100)) + '٪';
+  }
+
+  function zoom(delta) {
+    previewZoom = Math.max(0.4, Math.min(1.6, Math.round((previewZoom + delta) * 10) / 10));
+    applyZoom();
+  }
+
+  /* ملاءمة عرض الورقة لشاشة الجهاز */
+  function fitWidth() {
+    const root = document.getElementById('printRoot');
+    const pg = root && root.querySelector('.page');
+    if (!root || !pg) return;
+    const avail = root.clientWidth - 40;
+    const base = pg.getBoundingClientRect().width / (previewZoom || 1);
+    if (!base) return;
+    previewZoom = Math.max(0.4, Math.min(1.6, Math.floor((avail / base) * 10) / 10));
+    applyZoom();
+  }
+
   /* توزيع الكروت في الصفحة حسب «عدد العناصر في الصفحة» */
   function gridStyle(p) {
     const cols = p.perPage <= 2 ? 1 : (p.perPage <= 4 ? 2 : 3);
@@ -159,11 +191,23 @@ const Print = (function () {
     const repBox = m.body.querySelector('#psSigRepBox');
     const repSel = m.body.querySelector('#psSigReport');
 
+    /* تطبيق فوري على المعاينة المفتوحة + حفظ مؤجل */
+    let sigTimer = null;
+    function applySigDraft() {
+      const s = App.state.settings || {};
+      s.printSigs = sigDraft;
+      App.state.settings = s;
+      refreshSignatures();
+      clearTimeout(sigTimer);
+      sigTimer = setTimeout(() => { saveSigSettings(sigDraft); }, 700);
+    }
+
     function sigMove(k, d) {
       const i = sigDraft.order.indexOf(k), j = i + d;
       if (i < 0 || j < 0 || j >= sigDraft.order.length) return;
       sigDraft.order.splice(j, 0, sigDraft.order.splice(i, 1)[0]);
       renderSigs();
+      applySigDraft();
     }
 
     function renderSigs() {
@@ -177,9 +221,9 @@ const Print = (function () {
           <button type="button" class="btn btn-sm" data-down="${k}" ${idx === sigDraft.order.length - 1 ? 'disabled' : ''}>▶</button>
         </div>`;
       }).join('');
-      sigBox.querySelectorAll('[data-on]').forEach(el => el.addEventListener('change', () => { sigDraft.on[el.dataset.on] = el.checked; }));
-      sigBox.querySelectorAll('[data-blank]').forEach(el => el.addEventListener('change', () => { sigDraft.blank[el.dataset.blank] = el.checked; }));
-      sigBox.querySelectorAll('[data-name]').forEach(el => el.addEventListener('input', () => { sigDraft.names[el.dataset.name] = el.value; }));
+      sigBox.querySelectorAll('[data-on]').forEach(el => el.addEventListener('change', () => { sigDraft.on[el.dataset.on] = el.checked; applySigDraft(); }));
+      sigBox.querySelectorAll('[data-blank]').forEach(el => el.addEventListener('change', () => { sigDraft.blank[el.dataset.blank] = el.checked; applySigDraft(); }));
+      sigBox.querySelectorAll('[data-name]').forEach(el => el.addEventListener('input', () => { sigDraft.names[el.dataset.name] = el.value; applySigDraft(); }));
       sigBox.querySelectorAll('[data-up]').forEach(el => el.addEventListener('click', () => sigMove(el.dataset.up, -1)));
       sigBox.querySelectorAll('[data-down]').forEach(el => el.addEventListener('click', () => sigMove(el.dataset.down, 1)));
     }
@@ -195,6 +239,7 @@ const Print = (function () {
       repBox.querySelectorAll('[data-rep]').forEach(el => el.addEventListener('change', () => {
         sigDraft.overrides[sigReport] = sigDraft.overrides[sigReport] || {};
         sigDraft.overrides[sigReport][el.dataset.rep] = el.checked;
+        applySigDraft();
       }));
     }
 
@@ -261,14 +306,16 @@ const Print = (function () {
     { key: 'invigilators', label: 'كشوف المراقبة' },
     { key: 'correctors', label: 'كشوف التصحيح' },
     { key: 'inclusion', label: 'كشوف الدمج' },
-    { key: 'schedule', label: 'جداول الامتحانات' }
+    { key: 'schedule', label: 'جداول الامتحانات' },
+    { key: 'passcert', label: 'شهادة النجاح' },
+    { key: 'certpct', label: 'بيان النسبة' }
   ];
   const SIG_DEFAULTS = {
     order: ['computerOfficer', 'controlHead', 'principal', 'teacher'],
     on: { computerOfficer: true, controlHead: true, principal: true, teacher: false },
     names: { computerOfficer: '', controlHead: '', principal: '', teacher: '' },
     blank: { computerOfficer: false, controlHead: false, principal: false, teacher: false },
-    overrides: { grades: { teacher: true } }
+    overrides: { grades: { teacher: true }, certpct: { teacher: true } }
   };
 
   function sigSettings() {
@@ -313,22 +360,47 @@ const Print = (function () {
     return sigDefaultName(key) || '';
   }
 
-  /* يبني سطر التوقيعات حسب الإعدادات (عام + استثناء لكل تقرير) */
-  function sign(opts) {
+  /* عناصر التوقيع الظاهرة فعليًا (بعد التشغيل/الإيقاف والاستثناءات) — بالترتيب */
+  function sigItems(opts) {
     opts = opts || {};
     const cfg = sigSettings();
     const rep = opts.report ? (cfg.overrides[opts.report] || null) : null;
     const base = (opts.only && opts.only.length) ? cfg.order.filter(k => opts.only.includes(k)) : cfg.order;
-    const items = base.map(k => {
+    return base.map(k => {
       const on = (rep && typeof rep[k] === 'boolean') ? rep[k] : cfg.on[k];
-      return { k, on };
+      return { key: k, on };
     }).filter(x => x.on).map(x => {
-      const it = SIG_ITEMS.find(i => i.key === x.k);
-      const nm = cfg.blank[x.k] ? '................' : (sigName(x.k, opts) || '................');
-      return `<div>${U.esc(it.label)}: ${U.esc(nm)}</div>`;
+      const it = SIG_ITEMS.find(i => i.key === x.key);
+      const blank = cfg.blank[x.key];
+      return { key: x.key, label: it.label, name: blank ? '' : (sigName(x.key, opts) || '') };
     });
+  }
+
+  /* يبني سطر التوقيعات حسب الإعدادات (عام + استثناء لكل تقرير). العنصر المقفول بيختفي بالكامل. */
+  function sign(opts) {
+    opts = opts || {};
+    const items = sigItems(opts);
     if (!items.length) return '';
-    return `<div class="p-sign">${items.join('')}</div>`;
+    const repKey = opts.report || '';
+    const teacher = opts.teacher ? String(opts.teacher) : '';
+    return `<div class="p-sign" data-sig-report="${U.esc(repKey)}" data-sig-teacher="${U.esc(teacher)}">${items.map(it =>
+      `<div>${U.esc(it.label)}: ${it.name ? U.esc(it.name) : '................'}</div>`).join('')}</div>`;
+  }
+
+  /* تحديث فوري لسطر التوقيعات في المعاينة المفتوحة بعد أي تعديل في الإعدادات */
+  function refreshSignatures() {
+    const nodes = document.querySelectorAll('[data-sig-report]');
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i];
+      if (!el.classList || !el.classList.contains('p-sign')) continue;
+      const opts = { report: el.getAttribute('data-sig-report') || '', teacher: el.getAttribute('data-sig-teacher') || '' };
+      const items = sigItems(opts);
+      const style = el.getAttribute('data-sig-style') || '';
+      el.innerHTML = items.map(it => style === 'inline'
+        ? `<div><span>${U.esc(it.label)}</span><b>${it.name ? U.esc(it.name) : ''}</b></div>`
+        : `<div>${U.esc(it.label)}: ${it.name ? U.esc(it.name) : '................'}</div>`).join('');
+      el.style.display = items.length ? '' : 'none';
+    }
   }
 
   async function saveSigSettings(cfg) {
@@ -826,9 +898,16 @@ const Print = (function () {
       </span>
       <span class="badge badge-gold" style="align-self:center">${U.esc(p.paper)} ${p.orientation === 'portrait' ? 'طولي' : 'عرضي'} — ${U.ar(sz.w)}×${U.ar(sz.h)} مم — خط ${U.ar(p.fontScale)}٪</span>
       <span class="badge" id="pmArea" style="align-self:center">${areaLabel(p)}</span>
+      <span style="display:inline-flex;gap:4px;align-items:center;font-size:12px">
+        <button class="btn btn-sm" onclick="Print.zoom(-0.1)" title="تصغير">−</button>
+        <span id="pmZoom">${U.ar(100)}٪</span>
+        <button class="btn btn-sm" onclick="Print.zoom(0.1)" title="تكبير">+</button>
+        <button class="btn btn-sm" onclick="Print.fitWidth()">ملاءمة العرض</button>
+      </span>
     </div>` + html;
     root.classList.add('on');
     root.scrollTop = 0;
+    applyZoom();
     root.querySelectorAll('[data-margin]').forEach(inp => {
       inp.addEventListener('change', () => {
         const k = inp.dataset.margin;
@@ -865,7 +944,7 @@ const Print = (function () {
     root.innerHTML = '';
   }
 
-  return { open, close, head, sign, sigSettings, SIG_ITEMS, SIG_REPORTS, SIG_DEFAULTS, saveSigSettings, resetMargins, settings: settingsModal, printSettings, applyPrintSettings, sortStudents, PRINT_DEFAULTS, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, invigilatorsExamPage, invigilatorCardPage, correctorsSheetPage, correctorCardPage, conflictsPage, studentCard, examSchedulePage, scheduleTable, scheduleRowsFor, durationWords, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
+  return { open, close, head, sign, sigItems, refreshSignatures, zoom, fitWidth, sigSettings, SIG_ITEMS, SIG_REPORTS, SIG_DEFAULTS, saveSigSettings, resetMargins, settings: settingsModal, printSettings, applyPrintSettings, sortStudents, PRINT_DEFAULTS, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, invigilatorsExamPage, invigilatorCardPage, correctorsSheetPage, correctorCardPage, conflictsPage, studentCard, examSchedulePage, scheduleTable, scheduleRowsFor, durationWords, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
 })();
 
 (function () {

@@ -310,12 +310,7 @@ window.CertPct = (function () {
 
       <div class="pct-fixed">مجموع درجات محددة (١٠٠٠): ${fmt(data.fixedSum)} — (الاختبارات التحريرية + المواظبة والسلوك + التقويم الأسبوعي + اختبار الفصل الدراسي الأول)</div>
 
-      <div class="pct-sign">
-        <div><span>معلّم المادة</span><b></b></div>
-        <div><span>رئيس الكنترول</span><b>${esc(st.controlHead || '')}</b></div>
-        <div><span>مسئول الحاسب الآلي</span><b>${esc(st.computerOfficer || '')}</b></div>
-        <div><span>مدير المدرسة</span><b>${esc(st.principal || '')}</b></div>
-      </div>
+      ${(() => { const its = Print.sigItems({ report: 'certpct' }); return `<div class="pct-sign" data-sig-report="certpct" data-sig-teacher="" data-sig-style="inline"${its.length ? '' : ' style="display:none"'}>${its.map(it => `<div><span>${esc(it.label)}</span><b>${esc(it.name || '')}</b></div>`).join('')}</div>`; })()}
     </div>`;
   }
 
@@ -361,7 +356,7 @@ window.CertPct = (function () {
       .pct-page .pct-sign b{display:block;border-top:1px dotted #555;padding-top:3px;min-height:14px;font-weight:700}
       .pct-preview-wrap{overflow:auto;background:#e9e6df;padding:12px;border-radius:10px}
       .pct-preview{background:#fff;width:210mm;min-height:297mm;padding:0;margin:0 auto;box-shadow:0 4px 18px rgba(0,0,0,.18);transform-origin:top center}
-      @media (max-width:1100px){.pct-preview{transform:scale(.7);margin-bottom:-85mm}}
+      @media (max-width:1100px){.pct-preview{zoom:.7}}
       @media print{
         @page{size:A4 portrait;margin:6mm}
         .page.pct-page{width:198mm!important;min-height:285mm!important;max-height:285mm;overflow:hidden;box-shadow:none;margin:0;padding:0;page-break-after:always;break-after:page}
