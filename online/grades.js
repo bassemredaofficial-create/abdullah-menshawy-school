@@ -169,7 +169,7 @@ const Grades = (function () {
           : `<th class="num">أعمال السنة<div class="th-max">من ${U.ar(ywMax(s))}</div></th>`) +
         (pracMax(s) > 0 ? `<th class="num">العملي<div class="th-max">من ${U.ar(pracMax(s))}</div></th>` : '') +
         (detailed
-          ? `<th class="num">أعمال السنة<div class="th-max">من ${U.ar(ywMax(s))}</div></th>`
+          ? `<th class="num">المجموع المحسوب<div class="th-max">من ${U.ar(ywMax(s))}</div></th>`
           : `<th class="num">المجموع</th>`) +
         `<th class="num">أيام الغياب<div class="th-max">من ${U.ar(termDays(u.term))}</div></th>`;
 
@@ -270,7 +270,7 @@ const Grades = (function () {
       const avg = filled.length ? Math.round((sum / filled.length) * 10) / 10 : 0;
       return `<td class="num"><div class="foot-sum">${U.ar(sum)}</div><div class="tiny muted">المتوسط ${U.ar(avg)} — مكتمل ${U.ar(filled.length)} من ${U.ar(count)}</div></td>`;
     };
-    let cells = `<td class="num"></td>${isExam && u.examMode === 'secret' ? '<td></td>' : '<td></td><td></td>'}`;
+    let cells = `<td class="num tiny muted">إجمالي الفصل</td>${isExam && u.examMode === 'secret' ? '<td></td>' : '<td></td><td></td>'}`;
     if (isExam) {
       cells += cell(recs.map(r => (r && !r.examAbsent ? num(r.exam) : null)), examMax(s));
       cells += `<td class="num"><div class="foot-sum">غياب: ${U.ar(recs.filter(r => r && r.examAbsent).length)}</div></td>`;
@@ -522,23 +522,30 @@ const Grades = (function () {
   async function saveCellInner(inp, u, s) {
     const sid = inp.dataset.sid, cid = inp.dataset.cid, col = inp.dataset.col;
     const max = Number(inp.dataset.max) || 0;
+    /* مفيش كتابة إلا لو المستخدم كتب في الخانة بنفسه.
+       ده بيمنع إن مجرد إعادة رسم الشاشة (فتح قفل/تحديث) يبعت قيمة فاضية تمسح الدرجة. */
+    if (!inp._typed) return;
     const lock = lockOf(s.id, cid, u.term);
     if (lock && lock.locked) { UI.toast('المادة مقفولة — افتحها بصلاحية رئيس الكنترول وسبب مكتوب', 'warn'); return; }
     const raw = U.toLatin(inp.value).trim();
     const rec = await recordFor(sid, cid, true);
     if (!rec) return;
     const before = snapshotValue(rec, col);
+    rec.cleared = rec.cleared || {};
     if (col === 'exam' && raw === 'غ') {
       rec.examAbsent = true; rec.exam = null;
+      rec.cleared[col] = 1;
     } else if (raw === '') {
       if (col === 'exam') rec.examAbsent = false;
       setValue(rec, col, null);
+      rec.cleared[col] = 1;             /* مسح واضح من المستخدم — ده اللي بس مسموح يمسح على السيرفر */
     } else {
       const v = Number(raw);
       if (!Number.isFinite(v)) { markBad(inp, 'قيمة غير رقمية'); return; }
       if (v < 0 || v > max) { markBad(inp, `النهاية العظمى ${U.ar(max)}`); return; }
       if (col === 'exam') rec.examAbsent = false;
       setValue(rec, col, v);
+      delete rec.cleared[col];
     }
     clearBad(inp);
     if (col !== 'yearWorkTotal' && col !== 'practical' && col !== 'exam' && col !== 'absenceDays') {
@@ -580,45 +587,114 @@ const Grades = (function () {
     if (col === 'practical') return num(rec.practical);
     return num((rec.comp || {})[col]);
   }
-  /* استرجاع قيم الدرجات من سجل التعديلات (كل تعديل مسجل بالقيمة القديمة والجديدة) */
-  const COL_BY_LABEL = { 'الامتحان': 'exam', 'العملي': 'practical', 'أعمال السنة (مجمع)': 'yearWorkTotal', 'أيام الغياب': 'absenceDays' };
+  /* استرجاع قيم الدرجات من سجل التعديلات — خريطة صريحة، ورفض أي حاجة مش مطابقة */
+  const COL_WHITELIST = {
+    'اختبارات شهرية': 'monthly',
+    'سلوك ومواظبة': 'behavior',
+    'كراس الواجب': 'homework',
+    'التقييمات الأسبوعية': 'weekly',
+    'الامتحان': 'exam',
+    'العملي': 'practical',
+    'أعمال السنة (مجمع)': 'yearWorkTotal',
+    'أيام الغياب': 'absenceDays'
+  };
   function colFromLabel(lbl) {
     const t = String(lbl || '').trim();
-    if (COL_BY_LABEL[t]) return COL_BY_LABEL[t];
-    const c = COMPS.find(x => x.label === t);
-    return c ? c.key : null;
+    return Object.prototype.hasOwnProperty.call(COL_WHITELIST, t) ? COL_WHITELIST[t] : null;
   }
-  App.gradesRecoveryPlan = function () {
-    const logs = (App.state.audit || [])
+  function maxForCol(s, col, term) {
+    if (!s) return null;
+    if (col === 'exam') return examMax(s);
+    if (col === 'practical') return pracMax(s);
+    if (col === 'yearWorkTotal') return ywMax(s);
+    if (col === 'absenceDays') return termDays(term);
+    if (COMPS.some(c => c.key === col)) return compMax(s, col);
+    return null;
+  }
+  function recIdParts(id) {
+    const p = String(id || '').split('|');
+    return { sid: p[0] || '', subj: p[1] || '', term: Number(p[2]) || 0 };
+  }
+  /* الخطة + المرفوض مع السبب */
+  App.gradesRecoveryCheck = async function () {
+    let all = [];
+    try { all = await DB.getAll('audit'); } catch (e) { all = App.state.audit || []; }
+    const logs = (all || [])
       .filter(a => a.action === 'تعديل درجة' && a.entity === 'grades' && a.entityId)
       .slice().sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
-    const plan = [];
+    const plan = [], rejects = [];
     for (const l of logs) {
       const parts = String(l.item || '').split('—').map(x => x.trim());
-      const col = colFromLabel(parts[parts.length - 1] || '');
-      if (!col) continue;
+      const lbl = parts[parts.length - 1] || '';
+      const col = colFromLabel(lbl);
+      if (!col) { rejects.push({ id: l.entityId, col: lbl, why: 'اسم عمود غير معروف' }); continue; }
       const raw = String(l.newValue == null ? '' : l.newValue).replace(/\s*\(سبب.*$/, '').trim();
-      const val = raw === '' ? null : num(U.toLatin(raw));
-      if (val !== null && !isFinite(val)) continue;
+      if (raw === '') continue;
+      if (raw === 'غ') { rejects.push({ id: l.entityId, col: col, why: 'غياب امتحان — بيتسجل من شاشة الامتحان' }); continue; }
+      const val = num(U.toLatin(raw));
+      if (val === null || !isFinite(val)) { rejects.push({ id: l.entityId, col: col, why: 'قيمة مش رقم' }); continue; }
+      if (val < 0) { rejects.push({ id: l.entityId, col: col, why: 'قيمة سالبة' }); continue; }
+      const rp = recIdParts(l.entityId);
+      const s = subj(rp.subj);
+      if (!s) { rejects.push({ id: l.entityId, col: col, why: 'المادة مش موجودة' }); continue; }
+      const mx = maxForCol(s, col, rp.term);
+      if (mx === null) { rejects.push({ id: l.entityId, col: col, why: 'العمود مش تابع للمادة' }); continue; }
+      if (mx > 0 && val > mx) { rejects.push({ id: l.entityId, col: col, why: 'أكبر من النهاية العظمى ' + U.ar(mx) }); continue; }
       plan.push({ id: l.entityId, col: col, val: val, ts: l.ts, item: l.item });
     }
-    return plan;
+    return { plan: plan, rejects: rejects };
   };
+  App.gradesRecoveryPlan = async function () { return (await App.gradesRecoveryCheck()).plan; };
+  /* تقرير قبل التطبيق: لكل عمود كام قيمة في السجل، كام فاضي على الجهاز، وكام اترفض وليه */
+  App.gradesRecoveryReport = async function () {
+    const chk = await App.gradesRecoveryCheck();
+    const plan = chk.plan;
+    const planBy = {}, rejBy = {};
+    plan.forEach(p => { planBy[p.col] = (planBy[p.col] || 0) + 1; });
+    chk.rejects.forEach(r => { const k = r.col || '؟'; rejBy[k] = (rejBy[k] || 0) + 1; });
+    const rows = await DB.getAll('grades');
+    const emptyBy = {};
+    const cols = ['monthly', 'behavior', 'homework', 'weekly', 'exam', 'practical', 'absenceDays', 'yearWorkTotal'];
+    cols.forEach(c => { emptyBy[c] = 0; });
+    rows.forEach(r => {
+      const comp = r.comp || {};
+      const val = (c) => (c === 'exam' ? r.exam : c === 'practical' ? r.practical
+        : c === 'absenceDays' ? r.absenceDays : c === 'yearWorkTotal' ? r.yearWorkTotal : comp[c]);
+      cols.forEach(c => { if (val(c) == null) emptyBy[c]++; });
+    });
+    return { rows: rows.length, planTotal: plan.length, planBy: planBy, rejects: chk.rejects.length, rejBy: rejBy,
+      rejSample: chk.rejects.slice(0, 5), emptyBy: emptyBy, cols: cols };
+  };
+
   App.recoverGradesFromAudit = async function (apply) {
-    const plan = App.gradesRecoveryPlan();
-    if (!apply) return { count: plan.length, sample: plan.slice(-5) };
-    let n = 0, missing = 0;
+    const chk = await App.gradesRecoveryCheck();
+    const plan = chk.plan;
+    if (!apply) return { count: plan.length, rejects: chk.rejects.length, sample: plan.slice(-5) };
+    let n = 0, missing = 0, kept = 0, bad = 0, mismatch = 0;
+    const badList = [];
     for (const p of plan) {
       const rec = await DB.get('grades', p.id);
       if (!rec) { missing++; continue; }
+      const cur = snapshotValue(rec, p.col);
+      if (cur !== null && cur !== '') { kept++; continue; }
+      const rp = recIdParts(p.id);
+      const s = subj(rp.subj);
+      const mx = maxForCol(s, p.col, rp.term);
       setValue(rec, p.col, p.val);
+      const wrote = snapshotValue(rec, p.col);
+      if (wrote === null || wrote !== p.val || (mx !== null && mx > 0 && wrote > mx)) {
+        bad++; if (badList.length < 5) badList.push({ id: p.id, col: p.col, val: p.val, max: mx });
+        continue;
+      }
       rec.updatedAt = (window.Sync && Sync.nowIso) ? Sync.nowIso() : new Date().toISOString();
       await DB.put('grades', rec);
+      const back = await DB.get('grades', p.id);
+      if (!back || snapshotValue(back, p.col) !== p.val) mismatch++;
       n++;
     }
     await App.reload();
     App.render();
-    return { applied: n, missing: missing };
+    return { applied: n, missing: missing, kept: kept, rejected: chk.rejects.length, bad: bad, badList: badList, mismatch: mismatch };
   };
 
   function colLabel(col) {
@@ -660,6 +736,7 @@ const Grades = (function () {
     views.addEventListener('input', e => {
       const inp = e.target.closest('.g-inp');
       if (!inp) return;
+      inp._typed = true;
       clearTimeout(inp._t);
       inp._t = setTimeout(() => { saveCell(inp).catch(err => UI.toast('تعذر الحفظ: ' + err.message, 'bad')); }, 450);
     });

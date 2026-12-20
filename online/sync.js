@@ -22,7 +22,7 @@ window.Sync = (function () {
   const state = { configured: false, signedIn: false, online: navigator.onLine, pending: 0, lastSync: null, error: '', running: false, errors: [], lastPulled: null, pullStats: {} };
 
   /* سجل أخطاء المزامنة: بنسجّل كل جدول فشل وسببه، بدل ما الخطأ يتخفي */
-  function clearErrors() { state.errors = []; state.pullStats = {}; state.futureRows = 0; state.filledEmpty = 0; state.keptLocal = 0; }
+  function clearErrors() { state.errors = []; state.pullStats = {}; state.futureRows = 0; state.filledEmpty = 0; state.keptLocal = 0; state.skippedEmpty = 0; }
   function noteError(op, table, e) {
     const msg = (e && e.message) ? String(e.message) : String(e || 'خطأ غير معروف');
     const status = (e && e.status) || 0;
@@ -350,9 +350,28 @@ window.Sync = (function () {
     return src;
   }
 
+  const GRADE_VALUE_COLS = ['monthly', 'behaviour', 'homework', 'weekly', 'yearTotal', 'practical', 'activity', 'absenceDays', 'exam', 'examAbsent'];
+  function gradePayloadHasData(p) {
+    return GRADE_VALUE_COLS.some(k => p && p[GRADE_MAP[k]] !== undefined && p[GRADE_MAP[k]] !== null);
+  }
   function toServer(table, row) {
     const base = { updated_at: clampStamp(row.updatedAt || serverIso()), device_id: deviceId(), deleted: !!row.deleted };
-    if (table === 'students' || table === 'grades') {
+    if (table === 'grades') {
+      /* حماية على مستوى الكتابة: الفراغ مايتحولش لـnull على السيرفر.
+         بنبعت القيم الموجودة بس، والـnull بس لو المستخدم مسح الخانة بنفسه. */
+      const src = gradeSrc(row);
+      const cleared = row.cleared || {};
+      const out = Object.assign({ id: row.id }, base);
+      Object.keys(GRADE_MAP).forEach(k => {
+        if (k === 'id') return;
+        const v = src[k];
+        if (v === undefined) return;
+        if (v === null && !cleared[k]) return;
+        out[GRADE_MAP[k]] = v;
+      });
+      return out;
+    }
+    if (table === 'students') {
       const map = table === 'students' ? STUDENT_MAP : GRADE_MAP;
       const src = table === 'grades' ? gradeSrc(row) : row;
       const out = Object.assign({ id: row.id }, base);
@@ -600,7 +619,17 @@ window.Sync = (function () {
       });
       const list = Array.from(latest.values()).slice(0, 200);
       const sentIds = new Set();
-      const upserts = dedupeById(list.filter(i => i.op !== 'delete' && i.payload).map(i => toServer(table, i.payload)));
+      let upserts = dedupeById(list.filter(i => i.op !== 'delete' && i.payload).map(i => toServer(table, i.payload)));
+      const dropIds = new Set();
+      if (table === 'grades') {
+        upserts = upserts.filter(u => {
+          if (gradePayloadHasData(u)) return true;
+          /* صف درجات من غير أي قيمة: مفيش معلومة تتبعت، وممنوع يمسح حاجة على السيرفر */
+          state.skippedEmpty = (state.skippedEmpty || 0) + 1;
+          dropIds.add(String(u.id));
+          return false;
+        });
+      }
       const deletes = list.filter(i => i.op === 'delete');
       // حماية من الكتابة القديمة فوق الأحدث: نقارن updated_at الموجود على السيرفر
       let skipIds = new Set();
@@ -630,7 +659,23 @@ window.Sync = (function () {
         } catch (e) { /* لو الجدول فاضي أو مش موجود نكمل عادي */ }
       }
       const toSend = upserts.filter(u => !skipIds.has(u.id));
-      if (toSend.length) {
+      if (toSend.length && table === 'grades') {
+        /* بنقسم لمجموعات بنفس الأعمدة بالظبط — sameKeys بتحوّل الناقص لـnull، وده ممنوع في الدرجات */
+        const groups = new Map();
+        toSend.forEach(u => {
+          const k = Object.keys(u).sort().join(',');
+          if (!groups.has(k)) groups.set(k, []);
+          groups.get(k).push(u);
+        });
+        for (const arr of groups.values()) {
+          await api(`/rest/v1/${table}?on_conflict=id`, {
+            method: 'POST',
+            headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+            body: JSON.stringify(arr)
+          });
+          arr.forEach(u => sentIds.add(String(u.id)));
+        }
+      } else if (toSend.length) {
         await api(`/rest/v1/${table}?on_conflict=id`, {
           method: 'POST',
           headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
@@ -645,7 +690,7 @@ window.Sync = (function () {
       }
       /* بنمسح من الطابور اللي اترفع فعلًا بس. اللي اتخطى (السيرفر أحدث منه)
          بيفضل في الطابور زي ما هو بدل ما يضيع بصمت. */
-      for (const it of all) { if (sentIds.has(String(it.id))) await DB.del('outbox', it.seq); }
+      for (const it of all) { if (sentIds.has(String(it.id)) || dropIds.has(String(it.id))) await DB.del('outbox', it.seq); }
       sent += sentIds.size;
       } catch (e) { noteError('رفع', table, e); }
     }
@@ -1013,7 +1058,8 @@ window.Sync = (function () {
       ' · فرق الساعة: ' + U.ar(skewSec) + ' ثانية' +
       (state.futureRows ? ' · صفوف بتاريخ مستقبلي اترفع فوقها: ' + U.ar(state.futureRows) : '') +
       (state.filledEmpty ? ' · درجات اترفعت بقيمها (السيرفر كان فاضي): ' + U.ar(state.filledEmpty) : '') +
-      (state.keptLocal ? ' · صفوف محلية اتحميت من صف سيرفر فاضي: ' + U.ar(state.keptLocal) : '') + '</div>';
+      (state.keptLocal ? ' · صفوف محلية اتحميت من صف سيرفر فاضي: ' + U.ar(state.keptLocal) : '') +
+      (state.skippedEmpty ? ' · صفوف درجات فاضية اتجاهلت (مش بترفع ومش بتمسح): ' + U.ar(state.skippedEmpty) : '') + '</div>';
     const lp = state.lastPulled;
     const line1 = '<div>آخر صف اتسحب: ' + (lp
       ? ('<b>' + U.esc(lp.table) + '</b> · <span class="keep-latin">' + U.esc(String(lp.id)) + '</span> · ' + U.esc(U.fmtDateTime(lp.at)))
