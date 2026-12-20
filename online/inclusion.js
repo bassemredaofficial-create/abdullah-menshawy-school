@@ -391,7 +391,7 @@ window.Inclusion = (function () {
     Print.open(`<div class="page">
       ${Print.head('كشف المعيدين', `العدد: ${U.ar(list.length)} تلميذاً`)}
       <table class="p-tbl"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
-      ${Print.sign()}</div>`);
+      ${Print.sign({ report: 'inclusion' })}</div>`);
   };
 
   Actions['rep-excel'] = function () {

@@ -77,11 +77,7 @@ const GradePrint = (function () {
       ${Print.head((filled ? 'كشف رصد درجات — ' : 'كشف رصد فاضي — ') + subject.name,
         `الفصل: ${U.esc(classObj.name)} — الترم ${U.ar(term)} — عدد التلاميذ: ${U.ar(list.length)} — ${opts.idCol === 'secret' ? 'بالرقم السري' : opts.idCol === 'seat' ? 'برقم الجلوس' : 'بالأسماء'}`)}
       <table class="p-tbl gp-tbl"><thead>${head}</thead><tbody>${rows || '<tr><td colspan="12">لا يوجد تلاميذ</td></tr>'}</tbody>${foot}</table>
-      <div class="p-sign gp-sign">
-        <div>مدرس المادة: ................</div>
-        <div>رئيس الكنترول: ${U.esc((App.state.settings || {}).controlHead || '................')}</div>
-        <div>مدير المدرسة: ${U.esc((App.state.settings || {}).principal || '................')}</div>
-      </div>
+      ${Print.sign({ report: 'grades' })}
     </div>`;
   }
 
