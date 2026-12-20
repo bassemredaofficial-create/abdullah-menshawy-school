@@ -314,16 +314,20 @@ window.Actions = window.Actions || {};
     const c = App.state.committees.find(x => x.id === el.dataset.id);
     if (c) committeeForm(c);
   };
-  Actions['committee-del'] = async function (el) {
-    const c = App.state.committees.find(x => x.id === el.dataset.id);
+  /* حذف لجنة: بيتسجل soft delete عشان يوصل السيرفر ويختفي من الأجهزة التانية */
+  async function deleteCommittee(c) {
     if (!c) return;
     const n = committeeCount(c);
+    const detail = n
+      ? `اللجنة فيها ${U.ar(n)} عضو — هيتم حذفها بكل أعضائها، و${U.ar(n)} تلميذاً هيبقوا بدون لجنة.`
+      : 'اللجنة فاضية من الأعضاء.';
     const ok = await UI.confirm({
-      title: 'حذف لجنة',
-      message: `حذف اللجنة رقم ${U.ar(c.number)}؟${n ? ` سيصبح ${U.ar(n)} تلميذاً بدون لجنة.` : ''}`,
-      danger: true, okText: 'حذف'
+      title: 'حذف اللجنة رقم ' + U.ar(c.number),
+      message: 'حذف اللجنة نهائيًا من كل الأجهزة؟',
+      detail: detail + '\nمش بيتمسح أي تلميذ — بس بيتشال من اللجنة.',
+      danger: true, okText: 'حذف اللجنة'
     });
-    if (!ok) return;
+    if (!ok) return false;
     await App.snapshot('قبل حذف لجنة');
     await App.softDelete('committees', c.id);
     const affected = App.state.students.filter(s => s.committeeId === c.id);
@@ -331,8 +335,15 @@ window.Actions = window.Actions || {};
     if (affected.length) await DB.bulkPut('students', affected);
     await App.reload();
     App.log('حذف لجنة', 'committees', c.id, String(c.number), '', '');
-    UI.toast('تم حذف اللجنة', 'ok');
+    UI.toast('تم حذف اللجنة (' + U.ar(n) + ' عضو اتشالوا)', 'ok', 5000);
     App.render();
+    return true;
+  }
+  App.deleteCommittee = deleteCommittee;
+
+  Actions['committee-del'] = async function (el) {
+    const c = App.state.committees.find(x => x.id === el.dataset.id);
+    await deleteCommittee(c);
   };
 
   function committeeForm(c) {
@@ -355,9 +366,14 @@ window.Actions = window.Actions || {};
         </div>
         ${UI.field('السعة', `<input id="cmCap" inputmode="numeric" value="${U.ar(v.capacity || '')}">`)}
         <div class="small muted">بعد الحفظ يمكن توزيع التلاميذ على النطاقات من زر «تطبيق النطاقات على التلاميذ».</div>`,
-      footer: `<button class="btn btn-primary" data-save>حفظ</button><button class="btn" data-cancel>إلغاء</button>`
+      footer: `${isNew ? '' : '<button class="btn btn-danger" data-del>حذف اللجنة</button>'}<button class="btn btn-primary" data-save>حفظ</button><button class="btn" data-cancel>إلغاء</button>`
     });
     m.foot.querySelector('[data-cancel]').addEventListener('click', () => m.close());
+    const delBtn = m.foot.querySelector('[data-del]');
+    if (delBtn) delBtn.addEventListener('click', async () => {
+      m.close();
+      await deleteCommittee(c);
+    });
     m.foot.querySelector('[data-save]').addEventListener('click', async () => {
       const number = U.num(m.body.querySelector('#cmNum').value);
       if (!number) return UI.toast('أدخل رقم اللجنة', 'bad');
