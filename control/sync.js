@@ -747,23 +747,12 @@ window.Sync = (function () {
           if (cl && Object.keys(cl).length) clearIds.add(String(it.id));
         });
       }
+      const serverStamps = new Map();
+      const futureIds = new Set();
       let upserts = dedupeById(list.filter(i => i.op !== 'delete' && i.payload).map(i => toServer(table, i.payload)));
-      if (table === 'grades') {
-        upserts = upserts.filter(u => {
-          /* مسح لصف مش موجود على السيرفر = مفيش حاجة تتمسح، مش بننشئ صف فاضي */
-          if (clearIds.has(String(u.id)) && !serverStamps.has(String(u.id)) && !gradePayloadHasData(u)) { dropIds.add(String(u.id)); return false; }
-          if (gradePayloadHasData(u) || clearIds.has(String(u.id))) return true;
-          /* صف درجات من غير أي قيمة: مفيش معلومة تتبعت، وممنوع يمسح حاجة على السيرفر */
-          state.skippedEmpty = (state.skippedEmpty || 0) + 1;
-          dropIds.add(String(u.id));
-          return false;
-        });
-      }
       const deletes = list.filter(i => i.op === 'delete');
       // حماية من الكتابة القديمة فوق الأحدث: نقارن updated_at الموجود على السيرفر
       let skipIds = new Set();
-      const serverStamps = new Map();
-      const futureIds = new Set();
       if (upserts.length) {
         const ids = upserts.map(u => u.id);
         try {
@@ -791,6 +780,17 @@ window.Sync = (function () {
             skipIds.add(row.id);
           });
         } catch (e) { /* لو الجدول فاضي أو مش موجود نكمل عادي */ }
+      }
+      /* بعد ما عرفنا حالة السيرفر: صف درجات من غير أي قيمة يترمي،
+         إلا لو فيه مسح خانة بنية المستخدم وصف السيرفر موجود (ده محتاج PATCH بـnull) */
+      if (table === 'grades') {
+        upserts = upserts.filter(u => {
+          if (gradePayloadHasData(u)) return true;
+          if (clearIds.has(String(u.id)) && serverStamps.has(String(u.id))) return true;
+          state.skippedEmpty = (state.skippedEmpty || 0) + 1;
+          dropIds.add(String(u.id));
+          return false;
+        });
       }
       const toSend = upserts.filter(u => !skipIds.has(u.id));
       if (toSend.length && table === 'grades') {
