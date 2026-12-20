@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.٩١';
+const APP_VERSION = '٢٠٢٦.١٢.٩٢';
 
 const App = (function () {
   const PERMS = {
@@ -909,6 +909,18 @@ const App = (function () {
 })();
 
 window.App = App;
+/* أي خطأ غير متوقع لازم يبان للمستخدم بدل ما العملية تفشل في سكوت */
+try {
+  window.addEventListener('error', (e) => {
+    try { if (window.UI && UI.toast) UI.toast('خطأ غير متوقع: ' + (e && e.message ? e.message : ''), 'bad', 6000); } catch (x) { /* لا شيء */ }
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    try {
+      const m = e && e.reason && (e.reason.message || e.reason);
+      if (window.UI && UI.toast) UI.toast('خطأ غير متوقع: ' + String(m || ''), 'bad', 6000);
+    } catch (x) { /* لا شيء */ }
+  });
+} catch (e) { /* لا شيء */ }
 document.addEventListener('DOMContentLoaded', () => {
   App.boot().catch(err => {
     console.error(err);

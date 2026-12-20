@@ -94,6 +94,8 @@ window.Sync = (function () {
   function pokeSync(why) {
     try {
       if (!canSync()) return;
+      /* لو فيه نافذة مفتوحة (إدخال/تأكيد) منعملش مزامنة دلوقتي عشان ما نعيدش رسم الشاشة وسط الإدخال */
+      if (typeof document !== 'undefined' && document.querySelector && document.querySelector('.modal-back')) return;
       const now = Date.now();
       if (now - lastPoke < 10000) return;         /* ماينفعش كل ضغطة تعمل مزامنة */
       const last = state.lastOkAt ? Date.parse(state.lastOkAt) : 0;

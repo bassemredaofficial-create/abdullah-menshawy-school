@@ -348,7 +348,8 @@ window.Actions = window.Actions || {};
 
   function committeeForm(c) {
     const isNew = !c;
-    const v = c || { number: App.state.committees.length + 1, location: '', fromSeat: '', toSeat: '', capacity: App.state.settings.studentsPerCommittee || 20 };
+    const maxNo = (App.state.committees || []).reduce((m, x) => Math.max(m, +x.number || 0), 0);
+    const v = c || { number: maxNo + 1, location: '', fromSeat: '', toSeat: '', capacity: App.state.settings.studentsPerCommittee || 20 };
     const m = UI.modal({
       title: isNew ? 'إضافة لجنة' : 'تعديل لجنة',
       narrow: true,
@@ -366,42 +367,48 @@ window.Actions = window.Actions || {};
         </div>
         ${UI.field('السعة', `<input id="cmCap" inputmode="numeric" value="${U.ar(v.capacity || '')}">`)}
         <div class="small muted">بعد الحفظ يمكن توزيع التلاميذ على النطاقات من زر «تطبيق النطاقات على التلاميذ».</div>`,
-      footer: `${isNew ? '' : '<button class="btn btn-danger" data-del>حذف اللجنة</button>'}<button class="btn btn-primary" data-save>حفظ</button><button class="btn" data-cancel>إلغاء</button>`
+      footer: `${isNew ? '' : '<button type="button" class="btn btn-danger" data-del>حذف اللجنة</button>'}<button type="button" class="btn btn-primary" data-save>حفظ</button><button type="button" class="btn" data-cancel>إلغاء</button>`
     });
-    m.foot.querySelector('[data-cancel]').addEventListener('click', () => m.close());
-    const delBtn = m.foot.querySelector('[data-del]');
-    if (delBtn) delBtn.addEventListener('click', async () => {
-      m.close();
-      await deleteCommittee(c);
-    });
-    m.foot.querySelector('[data-save]').addEventListener('click', async () => {
-      const number = U.num(m.body.querySelector('#cmNum').value);
-      if (!number) return UI.toast('أدخل رقم اللجنة', 'bad');
-      const dup = App.state.committees.find(x => +x.number === +number && x.id !== (c && c.id));
-      if (dup) return UI.toast('رقم اللجنة مستخدم بالفعل', 'bad');
-      const obj = {
-        id: c ? c.id : U.uid('com'),
-        number,
-        location: m.body.querySelector('#cmLoc').value.trim(),
-        building: m.body.querySelector('#cmBuilding').value.trim(),
-        floor: m.body.querySelector('#cmFloor').value.trim(),
-        room: m.body.querySelector('#cmRoom').value.trim(),
-        fromSeat: U.num(m.body.querySelector('#cmFrom').value),
-        toSeat: U.num(m.body.querySelector('#cmTo').value),
-        capacity: U.num(m.body.querySelector('#cmCap').value),
-        updatedAt: new Date().toISOString()
-      };
-      if (!obj.location) {
-        const parts = [obj.building, obj.floor, obj.room].filter(Boolean);
-        if (parts.length) obj.location = parts.join(' — ');
+    /* ربط واحد على فوتر النافذة (delegation): لو الزرار اتعاد بناؤه أو اتبدّل، الضغط لسه بيوصل */
+    m.foot.addEventListener('click', async (ev) => {
+      const t = ev.target && ev.target.closest ? ev.target.closest('[data-save],[data-cancel],[data-del]') : null;
+      if (!t) return;
+      if (t.hasAttribute('data-cancel')) { m.close(); return; }
+      if (t.hasAttribute('data-del')) { m.close(); await deleteCommittee(c); return; }
+      try {
+        const numEl = m.body.querySelector('#cmNum');
+        const number = U.num(numEl.value);
+        if (!number) { UI.toast('أدخل رقم اللجنة', 'bad'); numEl.focus(); return; }
+        const dup = App.state.committees.find(x => +x.number === +number && x.id !== (c && c.id));
+        if (dup) { UI.toast('رقم اللجنة ' + U.ar(number) + ' مستخدم بالفعل — اختر رقم تاني', 'bad', 5000); numEl.focus(); numEl.select && numEl.select(); return; }
+        const obj = {
+          id: c ? c.id : U.uid('com'),
+          number,
+          location: m.body.querySelector('#cmLoc').value.trim(),
+          building: m.body.querySelector('#cmBuilding').value.trim(),
+          floor: m.body.querySelector('#cmFloor').value.trim(),
+          room: m.body.querySelector('#cmRoom').value.trim(),
+          fromSeat: U.num(m.body.querySelector('#cmFrom').value),
+          toSeat: U.num(m.body.querySelector('#cmTo').value),
+          capacity: U.num(m.body.querySelector('#cmCap').value),
+          updatedAt: new Date().toISOString()
+        };
+        if (!obj.location) {
+          const parts = [obj.building, obj.floor, obj.room].filter(Boolean);
+          if (parts.length) obj.location = parts.join(' — ');
+        }
+        if (obj.fromSeat && obj.toSeat && obj.toSeat < obj.fromSeat) { UI.toast('نهاية النطاق أصغر من بدايته', 'bad'); return; }
+        await DB.put('committees', obj);
+        await App.reload();
+        App.log(isNew ? 'إضافة لجنة' : 'تعديل لجنة', 'committees', obj.id, String(obj.number), '', '');
+        m.close();
+        UI.toast(isNew ? 'تمت إضافة اللجنة رقم ' + U.ar(obj.number) : 'تم حفظ تعديل اللجنة رقم ' + U.ar(obj.number), 'ok', 5000);
+        App.render();
+      } catch (e) {
+        /* أي خطأ في الحفظ لازم يبان للمستخدم، مش يفضل النافذة ساكتة */
+        console.warn('committee save', e);
+        UI.toast('تعذر حفظ اللجنة: ' + (e && e.message ? e.message : e), 'bad', 7000);
       }
-      if (obj.fromSeat && obj.toSeat && obj.toSeat < obj.fromSeat) return UI.toast('نهاية النطاق أصغر من بدايته', 'bad');
-      await DB.put('committees', obj);
-      await App.reload();
-      App.log(isNew ? 'إضافة لجنة' : 'تعديل لجنة', 'committees', obj.id, String(obj.number), '', '');
-      m.close();
-      UI.toast('تم الحفظ', 'ok');
-      App.render();
     });
   }
 
