@@ -23,7 +23,7 @@ window.Sync = (function () {
   const state = { configured: false, signedIn: false, online: navigator.onLine, pending: 0, lastSync: null, error: '', running: false, errors: [], lastPulled: null, pullStats: {} };
 
   /* سجل أخطاء المزامنة: بنسجّل كل جدول فشل وسببه، بدل ما الخطأ يتخفي */
-  function clearErrors() { state.errors = []; state.pullStats = {}; state.futureRows = 0; state.filledEmpty = 0; state.keptLocal = 0; state.skippedEmpty = 0; state.casSkipped = 0; }
+  function clearErrors() { state.errors = []; state.pullStats = {}; state.futureRows = 0; state.filledEmpty = 0; state.keptLocal = 0; state.skippedEmpty = 0; state.casSkipped = 0; state.writeMismatch = 0; }
   function noteError(op, table, e) {
     const msg = (e && e.message) ? String(e.message) : String(e || 'خطأ غير معروف');
     const status = (e && e.status) || 0;
@@ -489,8 +489,15 @@ window.Sync = (function () {
   function tsOf(v) { const t = new Date(v || 0).getTime(); return isNaN(t) ? 0 : t; }
   function isNewer(a, b) { return tsOf(a) > tsOf(b); }
   /* وقت السيرفر بدل وقت الجهاز: لو ساعة الجهاز مقدمة، التواريخ بتتصحح */
+  let lastStampMs = 0;
   function serverNow() { return Date.now() + skewMs; }
-  function serverIso() { return new Date(serverNow()).toISOString(); }
+  /* ختم متزايد: ممنوع ختمين متساويين، عشان شرط updated_at=lt يفرّق بين الكتابات */
+  function serverIso() {
+    let t = serverNow();
+    if (t <= lastStampMs) t = lastStampMs + 1;
+    lastStampMs = t;
+    return new Date(t).toISOString();
+  }
   function clampStamp(iso) {
     const t = new Date(iso || 0).getTime();
     if (!t || isNaN(t)) return serverIso();
@@ -618,10 +625,21 @@ window.Sync = (function () {
         const cur = latest.get(k);
         if (!cur || (Number(it.ts) || 0) >= (Number(cur.ts) || 0)) latest.set(k, it);
       });
-      const list = Array.from(latest.values()).slice(0, 200);
+      let list = Array.from(latest.values()).slice(0, 200);
       const sentIds = new Set();
-      let upserts = dedupeById(list.filter(i => i.op !== 'delete' && i.payload).map(i => toServer(table, i.payload)));
       const dropIds = new Set();
+      /* الحمولة من نسخة الطابور ممكن تكون قديمة لو الصف اتغيّر بعد كده.
+         بنقرأ الصف الحالي من الجهاز وقت الرفع، ولو مش موجود (اتمسح) مش بنرفعه. */
+      const freshList = [];
+      for (const it of list) {
+        if (it.op === 'delete' || !it.payload) { freshList.push(it); continue; }
+        let fresh = null;
+        try { fresh = await DB.get(table, it.id); } catch (e) { fresh = null; }
+        if (!fresh) { dropIds.add(String(it.id)); continue; }
+        freshList.push(Object.assign({}, it, { payload: fresh }));
+      }
+      list = freshList;
+      let upserts = dedupeById(list.filter(i => i.op !== 'delete' && i.payload).map(i => toServer(table, i.payload)));
       if (table === 'grades') {
         upserts = upserts.filter(u => {
           if (gradePayloadHasData(u)) return true;
@@ -676,8 +694,20 @@ window.Sync = (function () {
             delete body.id;
             const q = `/rest/v1/grades?id=eq.${encodeURIComponent(u.id)}&updated_at=lt.${encodeURIComponent(u.updated_at)}`;
             const res = await api(q, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) });
-            if (Array.isArray(res) && res.length) sentIds.add(String(u.id));
-            else { state.casSkipped = (state.casSkipped || 0) + 1; dropIds.add(String(u.id)); }
+            if (Array.isArray(res) && res.length) {
+              const got = res[0] || {};
+              const bad = Object.keys(u).filter(k => {
+                if (k === 'updated_at' || k === 'device_id' || k === 'deleted') return false;
+                const a = u[k], b = got[k];
+                if (a === null) return b !== null && b !== undefined;
+                return String(a) !== String(b);
+              });
+              if (bad.length) {
+                /* السيرفر رد بقيم مختلفة عن اللي اتبعتت — ممنوع نعتبر الكتابة نجحت */
+                noteError('رفع', 'grades', { message: 'السيرفر رجّع قيم مختلفة عن اللي اتبعتت: ' + bad.join(', ') });
+                state.writeMismatch = (state.writeMismatch || 0) + 1;
+              } else sentIds.add(String(u.id));
+            } else { state.casSkipped = (state.casSkipped || 0) + 1; dropIds.add(String(u.id)); }
           }
         } else if (patchable.length) {
           const groups = new Map();
@@ -1096,7 +1126,8 @@ window.Sync = (function () {
       (state.filledEmpty ? ' · درجات اترفعت بقيمها (السيرفر كان فاضي): ' + U.ar(state.filledEmpty) : '') +
       (state.keptLocal ? ' · صفوف محلية اتحميت من صف سيرفر فاضي: ' + U.ar(state.keptLocal) : '') +
       (state.skippedEmpty ? ' · صفوف درجات فاضية اتجاهلت (مش بترفع ومش بتمسح): ' + U.ar(state.skippedEmpty) : '') +
-      (state.casSkipped ? ' · كتابات اترفضت (السيرفر أحدث): ' + U.ar(state.casSkipped) : '') + '</div>';
+      (state.casSkipped ? ' · كتابات اترفضت (السيرفر أحدث): ' + U.ar(state.casSkipped) : '') +
+      (state.writeMismatch ? ' · كتابات السيرفر رجّع فيها قيم مختلفة (فضلت في الطابور): ' + U.ar(state.writeMismatch) : '') + '</div>';
     const lp = state.lastPulled;
     const line1 = '<div>آخر صف اتسحب: ' + (lp
       ? ('<b>' + U.esc(lp.table) + '</b> · <span class="keep-latin">' + U.esc(String(lp.id)) + '</span> · ' + U.esc(U.fmtDateTime(lp.at)))
