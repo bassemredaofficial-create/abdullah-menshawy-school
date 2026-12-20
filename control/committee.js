@@ -214,11 +214,7 @@ window.Committee = (function () {
         <thead><tr><th style="width:6%">م</th><th>الاسم</th><th style="width:16%">المادة</th><th style="width:18%">الدور</th><th style="width:16%">الهاتف</th><th>التوقيع</th></tr></thead>
         <tbody>${cells}</tbody>
       </table>
-      <div class="p-sign" style="margin-top:26px">
-        <div>مدير المدرسة<br><b>${U.esc(st.principal || '')}</b></div>
-        <div>رئيس الكنترول<br><b>${U.esc(st.controlHead || '')}</b></div>
-        <div>مسئول الحاسب<br><b>${U.esc(st.computerOfficer || '')}</b></div>
-      </div>
+      <div style="margin-top:26px">${Print.sign({ report: 'committee' })}</div>
     </div>`;
     Print.open(html);
   }

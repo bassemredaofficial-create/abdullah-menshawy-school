@@ -136,9 +136,72 @@ const Print = (function () {
             <option value="committee" ${p.order === 'committee' ? 'selected' : ''}>حسب اللجنة</option></select>`)}
         </div>
         ${UI.field('حجم الخط (٪)', `<input id="psFont" inputmode="numeric" value="${U.ar(p.fontScale)}">`)}
+        <div style="border-top:1px solid #ddd;margin:14px 0 8px"></div>
+        <div style="font-weight:700;margin-bottom:6px">التوقيعات</div>
+        <div id="psSigs"></div>
+        <div class="small muted" style="margin:4px 0 8px">علامة الصح = يظهر على الطباعة. الأسهم بترتّب من اليمين للشمال. «سطر فاضي» بيطبع خط للتوقيع باليد من غير اسم.</div>
+        ${UI.field('استثناء لتقرير (اختياري)', `<select id="psSigReport"><option value="">كل التقارير — الإعداد العام</option>${SIG_REPORTS.map(r => `<option value="${r.key}">${U.esc(r.label)}</option>`).join('')}</select>`)}
+        <div id="psSigRepBox" class="small muted" style="margin-top:4px"></div>
         <div class="small muted">الإعدادات بتتحفظ وتتطبق على كل التقارير، والهوامش بالمليمتر.</div>`,
       footer: `<button class="btn btn-primary" data-save>حفظ وتطبيق</button><button class="btn" data-reset>الافتراضي</button><button class="btn" data-cancel>إلغاء</button>`
     });
+    /* ---- قسم التوقيعات: مسودة محلية ثم حفظ ---- */
+    const sig0 = sigSettings();
+    const sigDraft = {
+      order: sig0.order.slice(),
+      on: Object.assign({}, sig0.on),
+      names: Object.assign({}, sig0.names),
+      blank: Object.assign({}, sig0.blank),
+      overrides: JSON.parse(JSON.stringify(sig0.overrides || {}))
+    };
+    let sigReport = '';
+    const sigBox = m.body.querySelector('#psSigs');
+    const repBox = m.body.querySelector('#psSigRepBox');
+    const repSel = m.body.querySelector('#psSigReport');
+
+    function sigMove(k, d) {
+      const i = sigDraft.order.indexOf(k), j = i + d;
+      if (i < 0 || j < 0 || j >= sigDraft.order.length) return;
+      sigDraft.order.splice(j, 0, sigDraft.order.splice(i, 1)[0]);
+      renderSigs();
+    }
+
+    function renderSigs() {
+      sigBox.innerHTML = sigDraft.order.map((k, idx) => {
+        const it = SIG_ITEMS.find(x => x.key === k);
+        return `<div style="display:flex;gap:6px;align-items:center;margin:4px 0;flex-wrap:wrap">
+          <label style="min-width:104px;display:inline-flex;gap:4px;align-items:center"><input type="checkbox" data-on="${k}" ${sigDraft.on[k] ? 'checked' : ''}> ${U.esc(it.label)}</label>
+          <input data-name="${k}" placeholder="${U.esc(sigDefaultName(k) || 'اكتب الاسم')}" value="${U.esc(sigDraft.names[k] || '')}" style="flex:1;min-width:130px">
+          <label class="small" style="display:inline-flex;gap:3px;align-items:center"><input type="checkbox" data-blank="${k}" ${sigDraft.blank[k] ? 'checked' : ''}> سطر فاضي</label>
+          <button type="button" class="btn btn-sm" data-up="${k}" ${idx === 0 ? 'disabled' : ''}>◀</button>
+          <button type="button" class="btn btn-sm" data-down="${k}" ${idx === sigDraft.order.length - 1 ? 'disabled' : ''}>▶</button>
+        </div>`;
+      }).join('');
+      sigBox.querySelectorAll('[data-on]').forEach(el => el.addEventListener('change', () => { sigDraft.on[el.dataset.on] = el.checked; }));
+      sigBox.querySelectorAll('[data-blank]').forEach(el => el.addEventListener('change', () => { sigDraft.blank[el.dataset.blank] = el.checked; }));
+      sigBox.querySelectorAll('[data-name]').forEach(el => el.addEventListener('input', () => { sigDraft.names[el.dataset.name] = el.value; }));
+      sigBox.querySelectorAll('[data-up]').forEach(el => el.addEventListener('click', () => sigMove(el.dataset.up, -1)));
+      sigBox.querySelectorAll('[data-down]').forEach(el => el.addEventListener('click', () => sigMove(el.dataset.down, 1)));
+    }
+
+    function renderRep() {
+      if (!sigReport) {
+        repBox.innerHTML = '<span>التوقيعات دي بتتطبق على كل التقارير.</span>';
+        return;
+      }
+      const cur = sigDraft.overrides[sigReport] || {};
+      repBox.innerHTML = SIG_ITEMS.map(it => `<label style="display:inline-flex;gap:4px;align-items:center;margin-inline-end:12px"><input type="checkbox" data-rep="${it.key}" ${((typeof cur[it.key] === 'boolean') ? cur[it.key] : sigDraft.on[it.key]) ? 'checked' : ''}> ${U.esc(it.label)}</label>`).join('')
+        + '<div style="margin-top:4px">لو شلت علامة، التوقيع ده مايظهرش في التقرير ده بس.</div>';
+      repBox.querySelectorAll('[data-rep]').forEach(el => el.addEventListener('change', () => {
+        sigDraft.overrides[sigReport] = sigDraft.overrides[sigReport] || {};
+        sigDraft.overrides[sigReport][el.dataset.rep] = el.checked;
+      }));
+    }
+
+    repSel.addEventListener('change', () => { sigReport = repSel.value; renderRep(); });
+    renderSigs();
+    renderRep();
+
     m.foot.querySelector('[data-cancel]').addEventListener('click', () => m.close());
     m.foot.querySelector('[data-reset]').addEventListener('click', async () => {
       await savePrintSettings(Object.assign({}, PRINT_DEFAULTS));
@@ -153,8 +216,9 @@ const Print = (function () {
         perPage: U.num(val('#psPerPage')), order: val('#psOrder'), fontScale: U.num(val('#psFont'))
       };
       await savePrintSettings(next);
+      await saveSigSettings(sigDraft);
       m.close();
-      UI.toast('اتحفظت إعدادات الطباعة', 'ok');
+      UI.toast('اتحفظت إعدادات الطباعة والتوقيعات', 'ok');
       App.render();
     });
   }
@@ -181,13 +245,99 @@ const Print = (function () {
     </div>`;
   }
 
-  function sign() {
-    const s = st();
-    return `<div class="p-sign">
-      <div>مسئول الحاسب: ${U.esc(s.computerOfficer || '................')}</div>
-      <div>رئيس الكنترول: ${U.esc(s.controlHead || '................')}</div>
-      <div>مدير المدرسة: ${U.esc(s.principal || '................')}</div>
-    </div>`;
+  /* ---------------- التوقيعات (اختيار مين يظهر على الطباعة) ---------------- */
+  const SIG_ITEMS = [
+    { key: 'computerOfficer', label: 'مسئول الحاسب' },
+    { key: 'controlHead', label: 'رئيس الكنترول' },
+    { key: 'principal', label: 'مدير المدرسة' },
+    { key: 'teacher', label: 'معلم المادة' }
+  ];
+  const SIG_REPORTS = [
+    { key: 'conflicts', label: 'كشف الموانع' },
+    { key: 'grades', label: 'بيان الدرجات' },
+    { key: 'attendance', label: 'كشوف الحضور والغياب' },
+    { key: 'classlist', label: 'كشوف الفصول' },
+    { key: 'committee', label: 'كشوف اللجان' },
+    { key: 'invigilators', label: 'كشوف المراقبة' },
+    { key: 'correctors', label: 'كشوف التصحيح' },
+    { key: 'inclusion', label: 'كشوف الدمج' },
+    { key: 'schedule', label: 'جداول الامتحانات' }
+  ];
+  const SIG_DEFAULTS = {
+    order: ['computerOfficer', 'controlHead', 'principal', 'teacher'],
+    on: { computerOfficer: true, controlHead: true, principal: true, teacher: false },
+    names: { computerOfficer: '', controlHead: '', principal: '', teacher: '' },
+    blank: { computerOfficer: false, controlHead: false, principal: false, teacher: false },
+    overrides: { grades: { teacher: true } }
+  };
+
+  function sigSettings() {
+    const s = st() || {};
+    const raw = s.printSigs || {};
+    const keys = SIG_ITEMS.map(i => i.key);
+    const order = (Array.isArray(raw.order) ? raw.order.filter(k => keys.includes(k)) : SIG_DEFAULTS.order.slice());
+    keys.forEach(k => { if (!order.includes(k)) order.push(k); });
+    return {
+      order,
+      on: Object.assign({}, SIG_DEFAULTS.on, raw.on || {}),
+      names: Object.assign({}, SIG_DEFAULTS.names, raw.names || {}),
+      blank: Object.assign({}, SIG_DEFAULTS.blank, raw.blank || {}),
+      overrides: raw.overrides || {}
+    };
+  }
+
+  /* الاسم الافتراضي: من بيانات المدرسة، وإلا من ملفات المستخدمين */
+  function sigDefaultName(key) {
+    const s = st() || {};
+    if (String(s[key] || '').trim()) return String(s[key]).trim();
+    const profs = (App.state.profiles || []).filter(p => p && String(p.name || '').trim());
+    const pick = (roles) => {
+      const p = profs.find(x => roles.includes(String(x.role || '')));
+      return p ? String(p.name).trim() : '';
+    };
+    if (key === 'principal') return pick(['admin']) || '';
+    if (key === 'controlHead') return pick(['control']) || '';
+    if (key === 'computerOfficer') {
+      const me = App.state.profile;
+      if (me && String(me.name || '').trim()) return String(me.name).trim();
+      return pick(['system', 'admin']) || '';
+    }
+    return '';
+  }
+
+  function sigName(key, opts) {
+    const cfg = sigSettings();
+    const custom = String(cfg.names[key] || '').trim();
+    if (custom) return custom;
+    if (key === 'teacher' && opts && opts.teacher) return String(opts.teacher).trim();
+    return sigDefaultName(key) || '';
+  }
+
+  /* يبني سطر التوقيعات حسب الإعدادات (عام + استثناء لكل تقرير) */
+  function sign(opts) {
+    opts = opts || {};
+    const cfg = sigSettings();
+    const rep = opts.report ? (cfg.overrides[opts.report] || null) : null;
+    const base = (opts.only && opts.only.length) ? cfg.order.filter(k => opts.only.includes(k)) : cfg.order;
+    const items = base.map(k => {
+      const on = (rep && typeof rep[k] === 'boolean') ? rep[k] : cfg.on[k];
+      return { k, on };
+    }).filter(x => x.on).map(x => {
+      const it = SIG_ITEMS.find(i => i.key === x.k);
+      const nm = cfg.blank[x.k] ? '................' : (sigName(x.k, opts) || '................');
+      return `<div>${U.esc(it.label)}: ${U.esc(nm)}</div>`;
+    });
+    if (!items.length) return '';
+    return `<div class="p-sign">${items.join('')}</div>`;
+  }
+
+  async function saveSigSettings(cfg) {
+    const s = App.state.settings || {};
+    s.printSigs = cfg;
+    s.updatedAt = U.nowStamp();
+    App.state.settings = s;
+    await DB.setMeta('settings', s);
+    App.log('إعدادات التوقيعات', 'settings', 'printSigs', JSON.stringify(cfg), '', '');
   }
 
   function studentsOfCommittee(c) {
@@ -218,7 +368,7 @@ const Print = (function () {
           <div>${col(list.slice(0, half), 1)}</div>
           <div>${col(list.slice(half), half + 1)}</div>
         </div>
-        ${sign()}
+        ${sign({ report: 'attendance' })}
       </div>`;
     }).join('');
   }
@@ -424,7 +574,7 @@ const Print = (function () {
     return `<div class="page">
       ${head('كشف تلاميذ الفصل ' + cls.name, `عدد التلاميذ: ${U.ar(students.length)}`)}
       <div class="p-cols"><div>${col(students.slice(0, half), 1)}</div><div>${col(students.slice(half), half + 1)}</div></div>
-      ${sign()}
+      ${sign({ report: 'classlist' })}
     </div>`;
   }
 
@@ -465,7 +615,7 @@ const Print = (function () {
         <thead><tr><th style="width:6%">م</th><th style="width:12%">رقم الجلوس</th><th>اسم التلميذ</th><th style="width:18%">الصف</th><th style="width:10%">الفصل</th><th style="width:9%">النوع</th></tr></thead>
         <tbody>${body || `<tr><td colspan="6" style="text-align:center;padding:14px">لا يوجد تلاميذ مسجلون على هذه اللجنة بعد</td></tr>`}</tbody>
       </table>
-      ${sign()}
+      ${sign({ report: 'committee' })}
     </div>`;
   }
 
@@ -488,7 +638,7 @@ const Print = (function () {
         <thead><tr><th style="width:6%">م</th><th>اسم المراقب</th><th style="width:14%">الصفة</th><th style="width:14%">الموبايل</th><th style="width:16%">أيام الحضور</th><th style="width:14%">ملاحظة</th><th style="width:14%">التوقيع</th></tr></thead>
         <tbody>${body || `<tr><td colspan="6" style="text-align:center;padding:14px">لا يوجد مراقبون مسجلون على هذه اللجنة</td></tr>`}</tbody>
       </table>
-      ${sign()}
+      ${sign({ report: 'invigilators' })}
     </div>`;
   }
 
@@ -511,7 +661,7 @@ const Print = (function () {
         <thead><tr><th style="width:8%">م</th><th style="width:22%">اللجنة</th><th>المراقبون</th><th style="width:10%">العدد</th><th style="width:16%">التوقيع</th></tr></thead>
         <tbody>${rows || `<tr><td colspan="5" style="text-align:center;padding:14px">لا يوجد توزيع</td></tr>`}</tbody>
       </table>
-      ${sign()}
+      ${sign({ report: 'invigilators' })}
     </div>`;
   }
 
@@ -532,7 +682,7 @@ const Print = (function () {
         <thead><tr><th style="width:6%">م</th><th style="width:16%">التاريخ</th><th>المادة</th><th style="width:20%">الفترة</th><th style="width:16%">اللجنة</th><th style="width:14%">التوقيع</th></tr></thead>
         <tbody>${body || `<tr><td colspan="6" style="text-align:center;padding:14px">لا يوجد توزيع لهذا المراقب</td></tr>`}</tbody>
       </table>
-      ${sign()}
+      ${sign({ report: 'invigilators' })}
     </div>`;
   }
 
@@ -554,7 +704,7 @@ const Print = (function () {
         <thead><tr><th style="width:6%">م</th><th>اسم المصحح</th><th style="width:16%">الموبايل</th><th style="width:16%">أيام الحضور</th><th style="width:16%">نوع العمل</th><th style="width:14%">ملاحظة</th><th style="width:12%">التوقيع</th></tr></thead>
         <tbody>${body || `<tr><td colspan="7" style="text-align:center;padding:14px">لا يوجد مصححون مسجلون على هذه المادة</td></tr>`}</tbody>
       </table>
-      ${sign()}
+      ${sign({ report: 'correctors' })}
     </div>`;
   }
 
@@ -573,7 +723,7 @@ const Print = (function () {
         <thead><tr><th style="width:6%">م</th><th>المادة</th><th style="width:20%">الصف</th><th style="width:20%">نوع العمل</th><th style="width:18%">التوقيع</th></tr></thead>
         <tbody>${body || `<tr><td colspan="5" style="text-align:center;padding:14px">لا توجد إسنادات لهذا المصحح</td></tr>`}</tbody>
       </table>
-      ${sign()}
+      ${sign({ report: 'correctors' })}
     </div>`;
   }
 
@@ -621,7 +771,7 @@ const Print = (function () {
         <tbody>${body || `<tr><td colspan="${cols.length}" style="text-align:center;padding:16px">لا يوجد تلاميذ دمج</td></tr>`}</tbody>
       </table>
       <div class="alert alert-info" style="margin-top:6mm;font-size:9pt">يفضَّل توزيع طلاب الدمج على لجان الدور الأرضي.</div>
-      ${sign()}
+      ${sign({ report: 'inclusion' })}
     </div>`;
   }
 
@@ -632,7 +782,7 @@ const Print = (function () {
     return `<div class="page">
       ${head('جدول امتحان ' + (gradeName || ''), o.label ? U.esc(o.label) : '')}
       ${scheduleTable(list)}
-      ${sign()}
+      ${sign({ report: 'schedule' })}
     </div>`;
   }
 
@@ -655,7 +805,7 @@ const Print = (function () {
         <tbody>${body || `<tr><td colspan="7" style="text-align:center;padding:14px">لا توجد موانع مسجلة</td></tr>`}</tbody>
       </table>
       <div class="alert alert-info" style="margin-top:5mm;font-size:9pt">المعلم المذكور لا يشارك في مراقبة أو تصحيح أقاربه من طلبة المدرسة.</div>
-      ${sign()}
+      ${sign({ report: 'conflicts' })}
     </div>`;
   }
 
@@ -715,7 +865,7 @@ const Print = (function () {
     root.innerHTML = '';
   }
 
-  return { open, close, head, sign, resetMargins, settings: settingsModal, printSettings, applyPrintSettings, sortStudents, PRINT_DEFAULTS, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, invigilatorsExamPage, invigilatorCardPage, correctorsSheetPage, correctorCardPage, conflictsPage, studentCard, examSchedulePage, scheduleTable, scheduleRowsFor, durationWords, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
+  return { open, close, head, sign, sigSettings, SIG_ITEMS, SIG_REPORTS, SIG_DEFAULTS, saveSigSettings, resetMargins, settings: settingsModal, printSettings, applyPrintSettings, sortStudents, PRINT_DEFAULTS, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, invigilatorsExamPage, invigilatorCardPage, correctorsSheetPage, correctorCardPage, conflictsPage, studentCard, examSchedulePage, scheduleTable, scheduleRowsFor, durationWords, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
 })();
 
 (function () {
