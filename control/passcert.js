@@ -238,11 +238,7 @@ window.PassCert = (function () {
       <div class="cert-notes"><span>ملاحظات:</span><div class="lines"></div></div>
       <div class="cert-issued">حُرِّر في ${U.fmtDateShort(U.todayISO())}</div>
 
-      <div class="cert-sign">
-        <div><span>مسئول الحاسب الآلي</span><b>${esc(st.computerOfficer || '')}</b></div>
-        <div><span>رئيس الكنترول</span><b>${esc(st.controlHead || '')}</b></div>
-        <div><span>مدير المدرسة</span><b>${esc(st.principal || '')}</b></div>
-      </div>
+      ${(() => { const its = Print.sigItems({ report: 'passcert' }); return `<div class="cert-sign" data-sig-report="passcert" data-sig-teacher="" data-sig-style="inline"${its.length ? '' : ' style="display:none"'}>${its.map(it => `<div><span>${esc(it.label)}</span><b>${esc(it.name || '')}</b></div>`).join('')}</div>`; })()}
     </div>`;
   }
 
@@ -284,7 +280,7 @@ window.PassCert = (function () {
       .cert-page .cert-sign b{display:block;border-top:1px dotted #555;padding-top:4px}
       .cert-preview-wrap{overflow:auto;background:#e9e6df;padding:12px;border-radius:10px}
       .cert-preview{background:#fff;width:210mm;min-height:290mm;padding:12mm;margin:0 auto;box-shadow:0 4px 18px rgba(0,0,0,.18);transform-origin:top center}
-      @media (max-width:1100px){.cert-preview{transform:scale(.72);margin-bottom:-80mm}}
+      @media (max-width:1100px){.cert-preview{zoom:.72}}
       @media print{
         @page{size:A4 portrait;margin:12mm}
         .page.cert-page{width:186mm!important;min-height:264mm!important;max-height:264mm;overflow:hidden;box-shadow:none;margin:0;padding:8mm 8mm 6mm;page-break-after:always;break-after:page}
