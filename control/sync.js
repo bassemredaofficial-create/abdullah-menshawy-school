@@ -744,7 +744,15 @@ window.Sync = (function () {
           const localSettings = await DB.getMeta('settings', null);
           const base = await getBase();
           let next = null;
-          if (!localSettings) {
+          const remoteKeys = Object.keys(remote || {}).filter(k => k !== 'id' && k !== 'updatedAt');
+          const keepLocalSettings = !!(localSettings && !remoteKeys.length);
+          if (keepLocalSettings) {
+            state.keptLocal = (state.keptLocal || 0) + 1;
+            try { await DB.put('outbox', { table: 'settings', op: 'upsert', id: 'settings', payload: localSettings, ts: Date.now(), device: deviceId() }); } catch (e) { /* لا شيء */ }
+          }
+          if (keepLocalSettings) {
+            next = null;
+          } else if (!localSettings) {
             next = remote;                                  /* جهاز جديد: نسخة السيرفر كاملة */
           } else if (isNewer(remote.updatedAt, localSettings.updatedAt)) {
             next = mergeSettings(base, localSettings, remote, false);  /* السيرفر أحدث → دمج */
@@ -774,6 +782,14 @@ window.Sync = (function () {
             if (r.updated_at > maxTs) maxTs = r.updated_at;
             const cur = localMap[r.id];
             const curTs = (cur && cur.updatedAt) || '';
+            /* حماية عامة: صف سيرفر فاضي (data فاضية) مايمسحش صف محلي فيه محتوى */
+            const dataKeys = Object.keys(r.data || {}).filter(k => k !== 'id' && k !== 'updatedAt');
+            const curKeys = cur ? Object.keys(cur).filter(k => k !== 'id' && k !== 'updatedAt' && k !== 'deleted') : [];
+            if (cur && !dataKeys.length && curKeys.length) {
+              state.keptLocal = (state.keptLocal || 0) + 1;
+              try { await DB.put('outbox', { table: table, op: 'upsert', id: r.id, payload: cur, ts: Date.now(), device: deviceId() }); } catch (e) { /* لا شيء */ }
+              continue;
+            }
             /* حماية: صف سيرفر فاضي مايمسحش صف محلي فيه قيم — بنرفع نسختنا بدل كده */
             if (table === 'grades' && cur && gradeEmpty(obj) && !gradeEmpty(cur)) {
               state.keptLocal = (state.keptLocal || 0) + 1;
