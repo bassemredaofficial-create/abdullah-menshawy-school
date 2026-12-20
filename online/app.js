@@ -147,6 +147,17 @@ const App = (function () {
     applyBrand();
   }
 
+  /* نسخة تلقائية يومية — نقطة استرجاع لو حصل أي حاجة */
+  async function autoSnapshot() {
+    try {
+      const snaps = await DB.getAll('snapshots');
+      const last = snaps.map(x => x.ts || '').sort().pop() || '';
+      if (last && (Date.now() - new Date(last).getTime()) < 24 * 3600 * 1000) return false;
+      await snapshot('نسخة يومية');
+      return true;
+    } catch (e) { return false; }
+  }
+
   async function snapshot(label) {
     const data = await DB.dumpAll();
     await DB.put('snapshots', { ts: new Date().toISOString(), label: label || '', data });
@@ -468,6 +479,7 @@ const App = (function () {
     applyBrand();
     go('dashboard');
     startClock();
+    try { await autoSnapshot(); } catch (e) { /* لا شيء */ }
   }
 
   function logout() {

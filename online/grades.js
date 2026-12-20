@@ -580,6 +580,47 @@ const Grades = (function () {
     if (col === 'practical') return num(rec.practical);
     return num((rec.comp || {})[col]);
   }
+  /* استرجاع قيم الدرجات من سجل التعديلات (كل تعديل مسجل بالقيمة القديمة والجديدة) */
+  const COL_BY_LABEL = { 'الامتحان': 'exam', 'العملي': 'practical', 'أعمال السنة (مجمع)': 'yearWorkTotal', 'أيام الغياب': 'absenceDays' };
+  function colFromLabel(lbl) {
+    const t = String(lbl || '').trim();
+    if (COL_BY_LABEL[t]) return COL_BY_LABEL[t];
+    const c = COMPS.find(x => x.label === t);
+    return c ? c.key : null;
+  }
+  App.gradesRecoveryPlan = function () {
+    const logs = (App.state.audit || [])
+      .filter(a => a.action === 'تعديل درجة' && a.entity === 'grades' && a.entityId)
+      .slice().sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
+    const plan = [];
+    for (const l of logs) {
+      const parts = String(l.item || '').split('—').map(x => x.trim());
+      const col = colFromLabel(parts[parts.length - 1] || '');
+      if (!col) continue;
+      const raw = String(l.newValue == null ? '' : l.newValue).replace(/\s*\(سبب.*$/, '').trim();
+      const val = raw === '' ? null : num(U.toLatin(raw));
+      if (val !== null && !isFinite(val)) continue;
+      plan.push({ id: l.entityId, col: col, val: val, ts: l.ts, item: l.item });
+    }
+    return plan;
+  };
+  App.recoverGradesFromAudit = async function (apply) {
+    const plan = App.gradesRecoveryPlan();
+    if (!apply) return { count: plan.length, sample: plan.slice(-5) };
+    let n = 0, missing = 0;
+    for (const p of plan) {
+      const rec = await DB.get('grades', p.id);
+      if (!rec) { missing++; continue; }
+      setValue(rec, p.col, p.val);
+      rec.updatedAt = (window.Sync && Sync.nowIso) ? Sync.nowIso() : new Date().toISOString();
+      await DB.put('grades', rec);
+      n++;
+    }
+    await App.reload();
+    App.render();
+    return { applied: n, missing: missing };
+  };
+
   function colLabel(col) {
     const c = COMPS.find(x => x.key === col);
     return c ? c.label : ({ exam: 'الامتحان', practical: 'العملي', yearWorkTotal: 'أعمال السنة (مجمع)', absenceDays: 'أيام الغياب' }[col] || col);
