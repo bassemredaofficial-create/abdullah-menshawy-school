@@ -22,7 +22,7 @@ window.Sync = (function () {
   const state = { configured: false, signedIn: false, online: navigator.onLine, pending: 0, lastSync: null, error: '', running: false, errors: [], lastPulled: null, pullStats: {} };
 
   /* سجل أخطاء المزامنة: بنسجّل كل جدول فشل وسببه، بدل ما الخطأ يتخفي */
-  function clearErrors() { state.errors = []; state.pullStats = {}; state.futureRows = 0; }
+  function clearErrors() { state.errors = []; state.pullStats = {}; state.futureRows = 0; state.filledEmpty = 0; }
   function noteError(op, table, e) {
     const msg = (e && e.message) ? String(e.message) : String(e || 'خطأ غير معروف');
     const status = (e && e.status) || 0;
@@ -337,12 +337,26 @@ window.Sync = (function () {
     practical: 'practical', activity: 'activity', absenceDays: 'absence_days', exam: 'exam', examAbsent: 'exam_absent'
   };
 
+  /* الدرجات: المكوّنات متخزنة محليًا جوه comp، وعلى السيرفر أعمدة منفصلة
+     (monthly / behaviour / homework / weekly) — لازم نفتحها قبل الرفع. */
+  function gradeSrc(row) {
+    const comp = row.comp || {};
+    const src = Object.assign({}, row);
+    if (src.monthly == null) src.monthly = comp.monthly;
+    if (src.homework == null) src.homework = comp.homework;
+    if (src.weekly == null) src.weekly = comp.weekly;
+    if (src.behaviour == null) src.behaviour = (comp.behavior != null ? comp.behavior : (comp.behaviour != null ? comp.behaviour : src.behavior));
+    if (src.yearTotal == null && src.yearWorkTotal != null) src.yearTotal = src.yearWorkTotal;
+    return src;
+  }
+
   function toServer(table, row) {
     const base = { updated_at: clampStamp(row.updatedAt || serverIso()), device_id: deviceId(), deleted: !!row.deleted };
     if (table === 'students' || table === 'grades') {
       const map = table === 'students' ? STUDENT_MAP : GRADE_MAP;
+      const src = table === 'grades' ? gradeSrc(row) : row;
       const out = Object.assign({ id: row.id }, base);
-      Object.keys(map).forEach(k => { if (k !== 'id' && row[k] !== undefined) out[map[k]] = row[k]; });
+      Object.keys(map).forEach(k => { if (k !== 'id' && src[k] !== undefined) out[map[k]] = src[k]; });
       if (table === 'students' && !out.national_id) out.national_id = null;
       if (table === 'students' && !out.birth_date) out.birth_date = null;
       return out;
@@ -376,6 +390,19 @@ window.Sync = (function () {
         const v = r[map[k]];
         if (v !== undefined) out[k] = v;
       });
+      if (table === 'grades') {
+        /* نعيد بناء comp من الأعمدة المسطّحة عشان الشاشة تلاقي القيم */
+        const comp = {
+          monthly: r.monthly != null ? r.monthly : null,
+          behavior: (r.behaviour != null ? r.behaviour : (r.behavior != null ? r.behavior : null)),
+          homework: r.homework != null ? r.homework : null,
+          weekly: r.weekly != null ? r.weekly : null
+        };
+        out.comp = comp;
+        if (out.yearTotal != null && out.yearWorkTotal == null) out.yearWorkTotal = out.yearTotal;
+        const anyComp = ['monthly', 'behavior', 'homework', 'weekly'].some(k => comp[k] != null);
+        out.mode = anyComp ? 'detailed' : (r.year_total != null ? 'combined' : 'detailed');
+      }
       out.updatedAt = r.updated_at;
       if (r.deleted) out.deleted = true;
       return out;
@@ -573,10 +600,18 @@ window.Sync = (function () {
       if (upserts.length) {
         const ids = upserts.map(u => u.id);
         try {
-          const cur = await api(`/rest/v1/${table}?select=id,updated_at&id=in.(${ids.map(encodeURIComponent).join(',')})`);
+          const cols = table === 'grades' ? 'id,updated_at,monthly,behaviour,homework,weekly,year_total' : 'id,updated_at';
+          const cur = await api(`/rest/v1/${table}?select=${cols}&id=in.(${ids.map(encodeURIComponent).join(',')})`);
           (cur || []).forEach(row => {
             const local = upserts.find(u => u.id === row.id);
             if (!local || !row.updated_at) return;
+            /* صف السيرفر فاضي من القيم (رفع قديم كان بيبعت المكوّنات فاضية)
+               → بنرفع قيمنا بدل ما نتخطى، من غير ما نكتب فوق قيم موجودة */
+            if (table === 'grades' && row.monthly == null && row.behaviour == null && row.homework == null && row.weekly == null && row.year_total == null) {
+              state.filledEmpty = (state.filledEmpty || 0) + 1;
+              local.updated_at = serverIso();   /* ختم جديد عشان الأجهزة التانية تسحبه */
+              return;
+            }
             if (!(new Date(row.updated_at) > new Date(local.updated_at))) return;
             if (isFutureStamp(row.updated_at)) {
               /* تاريخ مستقبلي على السيرفر = ساعة جهاز كانت مقدمة → بنرفع تعديل المستخدم */
@@ -815,11 +850,15 @@ window.Sync = (function () {
      ومانرفعش الصف (أأمن من إننا نكتب فوق الأحدث). */
   async function serverStamps(table, ids) {
     const map = {};
+    const cols = table === 'grades' ? 'id,updated_at,monthly,behaviour,homework,weekly,year_total' : 'id,updated_at';
     for (let i = 0; i < ids.length; i += 100) {
       const batch = ids.slice(i, i + 100);
       try {
-        const rows = await api(`/rest/v1/${table}?select=id,updated_at&id=in.(${batch.map(encodeURIComponent).join(',')})`);
-        (rows || []).forEach(r => { map[String(r.id)] = r.updated_at || ''; });
+        const rows = await api(`/rest/v1/${table}?select=${cols}&id=in.(${batch.map(encodeURIComponent).join(',')})`);
+        (rows || []).forEach(r => {
+          const empty = table === 'grades' && r.monthly == null && r.behaviour == null && r.homework == null && r.weekly == null && r.year_total == null;
+          map[String(r.id)] = { ts: r.updated_at || '', empty: !!empty };
+        });
       } catch (e) {
         batch.forEach(id => { map[String(id)] = '__unknown__'; });
       }
@@ -853,14 +892,19 @@ window.Sync = (function () {
             const s = server[String(r.id)];
             if (s === '__unknown__') return false;
             if (s === undefined) return true;              /* مش موجود على السيرفر */
-            if (isFutureStamp(s)) return true;                 /* تاريخ مستقبلي تالف → نرفع نسختنا */
+            if (s.empty) { report.filledEmpty = (report.filledEmpty || 0) + 1; return true; }  /* السيرفر فاضي من القيم */
+            if (isFutureStamp(s.ts)) return true;          /* تاريخ مستقبلي تالف → نرفع نسختنا */
             const local = r.updatedAt || '';
-            return !!local && new Date(local) > new Date(s);   /* الأحدث بس */
+            return !!local && new Date(local) > new Date(s.ts);   /* الأحدث بس */
           });
           stat.skipped += batch.length - out.length;
           if (!out.length) continue;
+          const send = out.map(r => {
+            const s = server[String(r.id)];
+            return (s && s.empty) ? Object.assign({}, r, { updatedAt: serverIso() }) : r;
+          });
           try {
-            const body = sameKeys(out.map(r => toServer(t, r)));
+            const body = sameKeys(send.map(r => toServer(t, r)));
             await api(`/rest/v1/${t}?on_conflict=id`, {
               method: 'POST',
               headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
@@ -935,7 +979,8 @@ window.Sync = (function () {
     const skewSec = Math.round(skewMs / 1000);
     const clock = '<div style="margin-top:4px">وقت السيرفر: ' + (serverTimeSeen ? U.esc(U.fmtDateTime(serverTimeSeen)) : '—') +
       ' · فرق الساعة: ' + U.ar(skewSec) + ' ثانية' +
-      (state.futureRows ? ' · صفوف بتاريخ مستقبلي اترفع فوقها: ' + U.ar(state.futureRows) : '') + '</div>';
+      (state.futureRows ? ' · صفوف بتاريخ مستقبلي اترفع فوقها: ' + U.ar(state.futureRows) : '') +
+      (state.filledEmpty ? ' · درجات اترفعت بقيمها (السيرفر كان فاضي): ' + U.ar(state.filledEmpty) : '') + '</div>';
     const lp = state.lastPulled;
     const line1 = '<div>آخر صف اتسحب: ' + (lp
       ? ('<b>' + U.esc(lp.table) + '</b> · <span class="keep-latin">' + U.esc(String(lp.id)) + '</span> · ' + U.esc(U.fmtDateTime(lp.at)))
