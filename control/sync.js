@@ -22,7 +22,7 @@ window.Sync = (function () {
   const state = { configured: false, signedIn: false, online: navigator.onLine, pending: 0, lastSync: null, error: '', running: false, errors: [], lastPulled: null, pullStats: {} };
 
   /* سجل أخطاء المزامنة: بنسجّل كل جدول فشل وسببه، بدل ما الخطأ يتخفي */
-  function clearErrors() { state.errors = []; state.pullStats = {}; state.futureRows = 0; state.filledEmpty = 0; }
+  function clearErrors() { state.errors = []; state.pullStats = {}; state.futureRows = 0; state.filledEmpty = 0; state.keptLocal = 0; }
   function noteError(op, table, e) {
     const msg = (e && e.message) ? String(e.message) : String(e || 'خطأ غير معروف');
     const status = (e && e.status) || 0;
@@ -477,6 +477,13 @@ window.Sync = (function () {
     return new Date(Math.min(t, serverNow() + 1000)).toISOString();
   }
   function isFutureStamp(iso) { return tsOf(iso) > serverNow() + 120000; }
+  /* صف درجة فاضي من القيم كلها؟ (شكل الصفوف اللي اترفعت غلط قبل ١٢.٧٨) */
+  function gradeEmpty(g) {
+    if (!g) return false;
+    const c = g.comp || {};
+    return c.monthly == null && c.behavior == null && c.homework == null && c.weekly == null &&
+      g.yearWorkTotal == null && g.practical == null && g.exam == null && g.absenceDays == null;
+  }
 
   /* قايمة عناصر ليها id (مراقبين/مصححين/أعضاء كنترول) */
   function idList(arr) {
@@ -767,6 +774,14 @@ window.Sync = (function () {
             if (r.updated_at > maxTs) maxTs = r.updated_at;
             const cur = localMap[r.id];
             const curTs = (cur && cur.updatedAt) || '';
+            /* حماية: صف سيرفر فاضي مايمسحش صف محلي فيه قيم — بنرفع نسختنا بدل كده */
+            if (table === 'grades' && cur && gradeEmpty(obj) && !gradeEmpty(cur)) {
+              state.keptLocal = (state.keptLocal || 0) + 1;
+              try {
+                await DB.put('outbox', { table: 'grades', op: 'upsert', id: r.id, payload: cur, ts: Date.now(), device: deviceId() });
+              } catch (e) { /* لا شيء */ }
+              continue;
+            }
             if (!curTs || new Date(r.updated_at) > new Date(curTs)) {
               applyingRemote = true;
               try { await DB.put(table, obj); } finally { applyingRemote = false; }
@@ -840,6 +855,7 @@ window.Sync = (function () {
   async function resyncAll() {
     if (!canSync()) return { error: 'سجّل الدخول للسيرفر الأول' };
     if (busy) return { skipped: true };
+    try { if (typeof App !== 'undefined' && App.snapshot) await App.snapshot('قبل إعادة سحب كاملة'); } catch (e) { /* لا شيء */ }
     try { await DB.setMeta(PULL_KEY, {}); } catch (e) {}   /* المؤشر بقى في IndexedDB */
     try { localStorage.removeItem(PULL_KEY); } catch (e) {}
     state.lastPulled = null;
@@ -980,7 +996,8 @@ window.Sync = (function () {
     const clock = '<div style="margin-top:4px">وقت السيرفر: ' + (serverTimeSeen ? U.esc(U.fmtDateTime(serverTimeSeen)) : '—') +
       ' · فرق الساعة: ' + U.ar(skewSec) + ' ثانية' +
       (state.futureRows ? ' · صفوف بتاريخ مستقبلي اترفع فوقها: ' + U.ar(state.futureRows) : '') +
-      (state.filledEmpty ? ' · درجات اترفعت بقيمها (السيرفر كان فاضي): ' + U.ar(state.filledEmpty) : '') + '</div>';
+      (state.filledEmpty ? ' · درجات اترفعت بقيمها (السيرفر كان فاضي): ' + U.ar(state.filledEmpty) : '') +
+      (state.keptLocal ? ' · صفوف محلية اتحميت من صف سيرفر فاضي: ' + U.ar(state.keptLocal) : '') + '</div>';
     const lp = state.lastPulled;
     const line1 = '<div>آخر صف اتسحب: ' + (lp
       ? ('<b>' + U.esc(lp.table) + '</b> · <span class="keep-latin">' + U.esc(String(lp.id)) + '</span> · ' + U.esc(U.fmtDateTime(lp.at)))

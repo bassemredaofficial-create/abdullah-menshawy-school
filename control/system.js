@@ -157,6 +157,7 @@ window.Actions = window.Actions || {};
         <div class="row">
           <button class="btn btn-primary" data-action="backup-export">تنزيل نسخة احتياطية</button>
           <button class="btn" data-action="backup-import">استرجاع من ملف</button>
+          <button class="btn" data-action="backup-fix-grades">استرجاع الدرجات من سجل التعديلات</button>
         </div>
         <p class="small muted" style="margin-top:10px">احفظ الملف على فلاشة أو على جهاز آخر. الاسترجاع يستبدل البيانات الحالية بالكامل بعد أخذ نسخة تلقائية من الحالة الحالية.</p>
       </div>
@@ -197,6 +198,21 @@ window.Actions = window.Actions || {};
     App.log('نسخة احتياطية', 'backup', '', name, '', '');
     UI.toast('تم تنزيل النسخة الاحتياطية', 'ok');
     App.render();
+  };
+
+  Actions['backup-fix-grades'] = async function () {
+    if (!App.can || !App.can('settings')) return UI.toast('غير مسموح لك بهذا الإجراء', 'bad');
+    const plan = App.gradesRecoveryPlan ? App.gradesRecoveryPlan() : [];
+    if (!plan.length) return UI.toast('مفيش تعديلات درجات في السجل', 'warn', 5000);
+    const last = plan.slice(-5).map(p => (p.item || '') + ' = ' + (p.val == null ? 'فاضي' : p.val)).join('\n');
+    const ok = await UI.confirm({
+      title: 'استرجاع الدرجات من سجل التعديلات',
+      message: 'هيتم إعادة كتابة ' + U.ar(plan.length) + ' قيمة درجة من سجل التعديلات على الصفوف الموجودة على الجهاز.',
+      detail: 'آخر القيم: \n' + last + '\n\nمش بيتمسح أي صف، والقيم بتتكتب على الصفوف الموجودة بس.'
+    });
+    if (!ok) return;
+    const r = await App.recoverGradesFromAudit(true);
+    UI.toast('اتسترجع ' + U.ar(r.applied || 0) + ' قيمة' + (r.missing ? ' · ' + U.ar(r.missing) + ' صف مش موجود' : ''), 'ok', 7000);
   };
 
   Actions['backup-import'] = function () {
