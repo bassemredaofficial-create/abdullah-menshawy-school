@@ -8,6 +8,7 @@ window.Sync = (function () {
   const SUPABASE_KEY = 'sb_publishable_SjsR9IoipVHOilSQCpAbeA_76E24ppz';
 
   const TABLES = ['settings', 'classes', 'students', 'subjects', 'committees', 'schedule', 'grades', 'locks'];
+  const DATA_TABLES = ['settings', 'subjects', 'committees', 'schedule'];
   const SYNCED = TABLES.concat(['audit']);
   const CFG_KEY = 'mc_sync_cfg';
   const SESSION_KEY = 'mc_sync_session';
@@ -22,7 +23,7 @@ window.Sync = (function () {
   const state = { configured: false, signedIn: false, online: navigator.onLine, pending: 0, lastSync: null, error: '', running: false, errors: [], lastPulled: null, pullStats: {} };
 
   /* سجل أخطاء المزامنة: بنسجّل كل جدول فشل وسببه، بدل ما الخطأ يتخفي */
-  function clearErrors() { state.errors = []; state.pullStats = {}; state.futureRows = 0; state.filledEmpty = 0; state.keptLocal = 0; state.skippedEmpty = 0; }
+  function clearErrors() { state.errors = []; state.pullStats = {}; state.futureRows = 0; state.filledEmpty = 0; state.keptLocal = 0; state.skippedEmpty = 0; state.casSkipped = 0; }
   function noteError(op, table, e) {
     const msg = (e && e.message) ? String(e.message) : String(e || 'خطأ غير معروف');
     const status = (e && e.status) || 0;
@@ -633,6 +634,8 @@ window.Sync = (function () {
       const deletes = list.filter(i => i.op === 'delete');
       // حماية من الكتابة القديمة فوق الأحدث: نقارن updated_at الموجود على السيرفر
       let skipIds = new Set();
+      const serverStamps = new Map();
+      const futureIds = new Set();
       if (upserts.length) {
         const ids = upserts.map(u => u.id);
         try {
@@ -641,6 +644,7 @@ window.Sync = (function () {
           (cur || []).forEach(row => {
             const local = upserts.find(u => u.id === row.id);
             if (!local || !row.updated_at) return;
+            serverStamps.set(String(row.id), row.updated_at);
             /* صف السيرفر فاضي من القيم (رفع قديم كان بيبعت المكوّنات فاضية)
                → بنرفع قيمنا بدل ما نتخطى، من غير ما نكتب فوق قيم موجودة */
             if (table === 'grades' && row.monthly == null && row.behaviour == null && row.homework == null && row.weekly == null && row.year_total == null) {
@@ -650,8 +654,10 @@ window.Sync = (function () {
             }
             if (!(new Date(row.updated_at) > new Date(local.updated_at))) return;
             if (isFutureStamp(row.updated_at)) {
-              /* تاريخ مستقبلي على السيرفر = ساعة جهاز كانت مقدمة → بنرفع تعديل المستخدم */
+              /* تاريخ مستقبلي على السيرفر = ساعة جهاز كانت مقدمة → بنرفع تعديل المستخدم
+                 (ومنعدّيش على شرط updated_at=lt عشان الشرط ده مش هيتحقق) */
               state.futureRows = (state.futureRows || 0) + 1;
+              futureIds.add(String(row.id));
               return;
             }
             skipIds.add(row.id);
@@ -660,20 +666,50 @@ window.Sync = (function () {
       }
       const toSend = upserts.filter(u => !skipIds.has(u.id));
       if (toSend.length && table === 'grades') {
-        /* بنقسم لمجموعات بنفس الأعمدة بالظبط — sameKeys بتحوّل الناقص لـnull، وده ممنوع في الدرجات */
-        const groups = new Map();
-        toSend.forEach(u => {
-          const k = Object.keys(u).sort().join(',');
-          if (!groups.has(k)) groups.set(k, []);
-          groups.get(k).push(u);
-        });
-        for (const arr of groups.values()) {
-          await api(`/rest/v1/${table}?on_conflict=id`, {
-            method: 'POST',
-            headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-            body: JSON.stringify(arr)
+        /* الكتابة بشرط: بنعدّل الصف الموجود بس لو نسختنا أحدث (updated_at=lt)
+           والصفوف الجديدة بتتضاف لوحدها. الفراغ عمره ما بيتحول لـnull. */
+        const patchable = toSend.filter(u => serverStamps.has(String(u.id)) && !futureIds.has(String(u.id)));
+        const insertable = toSend.filter(u => !serverStamps.has(String(u.id)) || futureIds.has(String(u.id)));
+        if (patchable.length && patchable.length <= 50) {
+          for (const u of patchable) {
+            const body = Object.assign({}, u);
+            delete body.id;
+            const q = `/rest/v1/grades?id=eq.${encodeURIComponent(u.id)}&updated_at=lt.${encodeURIComponent(u.updated_at)}`;
+            const res = await api(q, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) });
+            if (Array.isArray(res) && res.length) sentIds.add(String(u.id));
+            else { state.casSkipped = (state.casSkipped || 0) + 1; dropIds.add(String(u.id)); }
+          }
+        } else if (patchable.length) {
+          const groups = new Map();
+          patchable.forEach(u => {
+            const k = Object.keys(u).sort().join(',');
+            if (!groups.has(k)) groups.set(k, []);
+            groups.get(k).push(u);
           });
-          arr.forEach(u => sentIds.add(String(u.id)));
+          for (const arr of groups.values()) {
+            await api(`/rest/v1/${table}?on_conflict=id`, {
+              method: 'POST',
+              headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+              body: JSON.stringify(arr)
+            });
+            arr.forEach(u => sentIds.add(String(u.id)));
+          }
+        }
+        if (insertable.length) {
+          const groups = new Map();
+          insertable.forEach(u => {
+            const k = Object.keys(u).sort().join(',');
+            if (!groups.has(k)) groups.set(k, []);
+            groups.get(k).push(u);
+          });
+          for (const arr of groups.values()) {
+            await api(`/rest/v1/${table}?on_conflict=id`, {
+              method: 'POST',
+              headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+              body: JSON.stringify(arr)
+            });
+            arr.forEach(u => sentIds.add(String(u.id)));
+          }
         }
       } else if (toSend.length) {
         await api(`/rest/v1/${table}?on_conflict=id`, {
@@ -830,7 +866,7 @@ window.Sync = (function () {
             /* حماية عامة: صف سيرفر فاضي (data فاضية) مايمسحش صف محلي فيه محتوى */
             const dataKeys = Object.keys(r.data || {}).filter(k => k !== 'id' && k !== 'updatedAt');
             const curKeys = cur ? Object.keys(cur).filter(k => k !== 'id' && k !== 'updatedAt' && k !== 'deleted') : [];
-            if (cur && !dataKeys.length && curKeys.length) {
+            if (DATA_TABLES.indexOf(table) >= 0 && cur && !dataKeys.length && curKeys.length) {
               state.keptLocal = (state.keptLocal || 0) + 1;
               try { await DB.put('outbox', { table: table, op: 'upsert', id: r.id, payload: cur, ts: Date.now(), device: deviceId() }); } catch (e) { /* لا شيء */ }
               continue;
@@ -1059,7 +1095,8 @@ window.Sync = (function () {
       (state.futureRows ? ' · صفوف بتاريخ مستقبلي اترفع فوقها: ' + U.ar(state.futureRows) : '') +
       (state.filledEmpty ? ' · درجات اترفعت بقيمها (السيرفر كان فاضي): ' + U.ar(state.filledEmpty) : '') +
       (state.keptLocal ? ' · صفوف محلية اتحميت من صف سيرفر فاضي: ' + U.ar(state.keptLocal) : '') +
-      (state.skippedEmpty ? ' · صفوف درجات فاضية اتجاهلت (مش بترفع ومش بتمسح): ' + U.ar(state.skippedEmpty) : '') + '</div>';
+      (state.skippedEmpty ? ' · صفوف درجات فاضية اتجاهلت (مش بترفع ومش بتمسح): ' + U.ar(state.skippedEmpty) : '') +
+      (state.casSkipped ? ' · كتابات اترفضت (السيرفر أحدث): ' + U.ar(state.casSkipped) : '') + '</div>';
     const lp = state.lastPulled;
     const line1 = '<div>آخر صف اتسحب: ' + (lp
       ? ('<b>' + U.esc(lp.table) + '</b> · <span class="keep-latin">' + U.esc(String(lp.id)) + '</span> · ' + U.esc(U.fmtDateTime(lp.at)))
