@@ -588,8 +588,10 @@ const Grades = (function () {
     const c = COMPS.find(x => x.label === t);
     return c ? c.key : null;
   }
-  App.gradesRecoveryPlan = function () {
-    const logs = (App.state.audit || [])
+  App.gradesRecoveryPlan = async function () {
+    let all = [];
+    try { all = await DB.getAll('audit'); } catch (e) { all = App.state.audit || []; }
+    const logs = (all || [])
       .filter(a => a.action === 'تعديل درجة' && a.entity === 'grades' && a.entityId)
       .slice().sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
     const plan = [];
@@ -604,13 +606,34 @@ const Grades = (function () {
     }
     return plan;
   };
+  /* تقرير: كم خانة في السجل لكل مكوّن، وكم خانة لسه فاضية على الجهاز */
+  App.gradesRecoveryReport = async function () {
+    const plan = await App.gradesRecoveryPlan();
+    const planBy = {};
+    plan.forEach(p => { planBy[p.col] = (planBy[p.col] || 0) + 1; });
+    const rows = await DB.getAll('grades');
+    const emptyBy = {};
+    const cols = ['monthly', 'behavior', 'homework', 'weekly', 'exam', 'practical', 'activity', 'absenceDays', 'yearWorkTotal'];
+    cols.forEach(c => { emptyBy[c] = 0; });
+    rows.forEach(r => {
+      const comp = r.comp || {};
+      const val = (c) => (c === 'exam' ? r.exam : c === 'practical' ? r.practical : c === 'activity' ? r.activity
+        : c === 'absenceDays' ? r.absenceDays : c === 'yearWorkTotal' ? r.yearWorkTotal : comp[c]);
+      cols.forEach(c => { if (val(c) == null) emptyBy[c]++; });
+    });
+    return { rows: rows.length, planTotal: plan.length, planBy: planBy, emptyBy: emptyBy, cols: cols };
+  };
+
   App.recoverGradesFromAudit = async function (apply) {
-    const plan = App.gradesRecoveryPlan();
+    const plan = await App.gradesRecoveryPlan();
     if (!apply) return { count: plan.length, sample: plan.slice(-5) };
-    let n = 0, missing = 0;
+    let n = 0, missing = 0, kept = 0;
     for (const p of plan) {
+      if (p.val === null) continue;
       const rec = await DB.get('grades', p.id);
       if (!rec) { missing++; continue; }
+      const cur = snapshotValue(rec, p.col);
+      if (cur !== null && cur !== '') { kept++; continue; }
       setValue(rec, p.col, p.val);
       rec.updatedAt = (window.Sync && Sync.nowIso) ? Sync.nowIso() : new Date().toISOString();
       await DB.put('grades', rec);
@@ -618,7 +641,7 @@ const Grades = (function () {
     }
     await App.reload();
     App.render();
-    return { applied: n, missing: missing };
+    return { applied: n, missing: missing, kept: kept };
   };
 
   function colLabel(col) {

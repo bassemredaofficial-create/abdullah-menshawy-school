@@ -202,17 +202,19 @@ window.Actions = window.Actions || {};
 
   Actions['backup-fix-grades'] = async function () {
     if (!App.can || !App.can('settings')) return UI.toast('غير مسموح لك بهذا الإجراء', 'bad');
-    const plan = App.gradesRecoveryPlan ? App.gradesRecoveryPlan() : [];
-    if (!plan.length) return UI.toast('مفيش تعديلات درجات في السجل', 'warn', 5000);
-    const last = plan.slice(-5).map(p => (p.item || '') + ' = ' + (p.val == null ? 'فاضي' : p.val)).join('\n');
+    const rep = App.gradesRecoveryReport ? await App.gradesRecoveryReport() : null;
+    if (!rep || !rep.planTotal) return UI.toast('مفيش تعديلات درجات في السجل', 'warn', 5000);
+    const LAB = { monthly: 'شهري', behavior: 'سلوك', homework: 'واجب', weekly: 'أسبوعي', exam: 'امتحان',
+      practical: 'عملي', activity: 'نشاط', absenceDays: 'غياب', yearWorkTotal: 'أعمال السنة' };
+    const lines = rep.cols.map(c => (LAB[c] || c) + ': في السجل ' + U.ar(rep.planBy[c] || 0) + ' · فاضي على الجهاز ' + U.ar(rep.emptyBy[c] || 0)).join('\n');
     const ok = await UI.confirm({
       title: 'استرجاع الدرجات من سجل التعديلات',
-      message: 'هيتم إعادة كتابة ' + U.ar(plan.length) + ' قيمة درجة من سجل التعديلات على الصفوف الموجودة على الجهاز.',
-      detail: 'آخر القيم: \n' + last + '\n\nمش بيتمسح أي صف، والقيم بتتكتب على الصفوف الموجودة بس.'
+      message: 'هيتم تعبئة الخانات الفاضية فقط من السجل (' + U.ar(rep.planTotal) + ' قيمة في السجل على ' + U.ar(rep.rows) + ' صف). الخانة اللي فيها قيمة حاليًا مش هتتغيّر.',
+      detail: lines + '\n\nاللي مش في السجل مش هيتسترجع (الخانة اللي كانت فاضية أول مرة مااتسجلتش).\nمش بيتمسح أي صف.'
     });
     if (!ok) return;
     const r = await App.recoverGradesFromAudit(true);
-    UI.toast('اتسترجع ' + U.ar(r.applied || 0) + ' قيمة' + (r.missing ? ' · ' + U.ar(r.missing) + ' صف مش موجود' : ''), 'ok', 7000);
+    UI.toast('اتسترجع ' + U.ar(r.applied || 0) + ' قيمة' + (r.kept ? ' · ' + U.ar(r.kept) + ' خانة فيها قيمة أحدث اتسابت زي ما هي' : '') + (r.missing ? ' · ' + U.ar(r.missing) + ' صف مش موجود' : ''), 'ok', 7000);
   };
 
   Actions['backup-import'] = function () {
