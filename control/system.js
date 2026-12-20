@@ -207,14 +207,17 @@ window.Actions = window.Actions || {};
     const LAB = { monthly: 'شهري', behavior: 'سلوك', homework: 'واجب', weekly: 'أسبوعي', exam: 'امتحان',
       practical: 'عملي', activity: 'نشاط', absenceDays: 'غياب', yearWorkTotal: 'أعمال السنة' };
     const lines = rep.cols.map(c => (LAB[c] || c) + ': في السجل ' + U.ar(rep.planBy[c] || 0) + ' · فاضي على الجهاز ' + U.ar(rep.emptyBy[c] || 0)).join('\n');
+    const rejLines = Object.keys(rep.rejBy || {}).length
+      ? '\n\nمرفوض (' + U.ar(rep.rejects) + '): ' + Object.keys(rep.rejBy).map(k => k + ' ' + U.ar(rep.rejBy[k])).join(' · ')
+      : '';
     const ok = await UI.confirm({
       title: 'استرجاع الدرجات من سجل التعديلات',
-      message: 'هيتم تعبئة الخانات الفاضية فقط من السجل (' + U.ar(rep.planTotal) + ' قيمة في السجل على ' + U.ar(rep.rows) + ' صف). الخانة اللي فيها قيمة حاليًا مش هتتغيّر.',
-      detail: lines + '\n\nاللي مش في السجل مش هيتسترجع (الخانة اللي كانت فاضية أول مرة مااتسجلتش).\nمش بيتمسح أي صف.'
+      message: 'هيتم تعبئة الخانات الفاضية فقط من السجل (' + U.ar(rep.planTotal) + ' قيمة مقبولة على ' + U.ar(rep.rows) + ' صف). الخانة اللي فيها قيمة حاليًا مش هتتغيّر.',
+      detail: lines + rejLines + '\n\nمفيش قيمة أكبر من النهاية العظمى هتتكتب، وأي عمود مش معروف بيترفض.\nاللي مش في السجل مش هيتسترجع (الخانة اللي كانت فاضية أول مرة مااتسجلتش).\nمش بيتمسح أي صف.'
     });
     if (!ok) return;
     const r = await App.recoverGradesFromAudit(true);
-    UI.toast('اتسترجع ' + U.ar(r.applied || 0) + ' قيمة' + (r.kept ? ' · ' + U.ar(r.kept) + ' خانة فيها قيمة أحدث اتسابت زي ما هي' : '') + (r.missing ? ' · ' + U.ar(r.missing) + ' صف مش موجود' : ''), 'ok', 7000);
+    UI.toast('اتسترجع ' + U.ar(r.applied || 0) + ' قيمة' + (r.kept ? ' · ' + U.ar(r.kept) + ' خانة فيها قيمة أحدث اتسابت زي ما هي' : '') + (r.rejected ? ' · ' + U.ar(r.rejected) + ' سطر مرفوض' : '') + (r.bad ? ' · ' + U.ar(r.bad) + ' قيمة عدّت النهاية العظمى اترفضت' : '') + (r.missing ? ' · ' + U.ar(r.missing) + ' صف مش موجود' : ''), 'ok', 9000);
   };
 
   Actions['backup-import'] = function () {
