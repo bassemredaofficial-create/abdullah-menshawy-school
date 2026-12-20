@@ -50,11 +50,24 @@ window.Actions = window.Actions || {};
   Screens.users = function () {
     if (!App.can('users')) return `<div class="alert alert-warn">هذه الشاشة لمسئول الحاسب فقط.</div>`;
     const users = App.state.users.slice().sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
-    const rows = users.map(u => `<tr class="${u.active === false ? 'muted' : ''}">
+    /* الاسم والوظيفة والدور من السيرفر لما تكون متاحة — المحلي ممكن يكون بقايا قديمة */
+    let srvProfiles = null;
+    try { srvProfiles = JSON.parse(localStorage.getItem('mc_profiles') || 'null'); } catch (e) { srvProfiles = null; }
+    const srvOf = (u) => {
+      if (!Array.isArray(srvProfiles)) return null;
+      const key = String(u.username || '').trim();
+      return srvProfiles.find(p => String(p.username || '').trim() === key) || null;
+    };
+    const rows = users.map(u => {
+      const sp = srvOf(u);
+      const name = (sp && sp.name) || u.displayName || '';
+      const job = (sp && sp.job) || u.job || '—';
+      const role = (sp && sp.role) || u.role;
+      return `<tr class="${u.active === false ? 'muted' : ''}">
       <td class="keep-latin"><b>${U.esc(u.username)}</b></td>
-      <td>${U.esc(u.displayName || '')}</td>
-      <td>${U.esc(u.job || '—')}</td>
-      <td>${U.esc(App.roleLabel(u.role))}</td>
+      <td>${U.esc(name)}${sp ? ' ' + UI.badge('من السيرفر', 'info') : ''}</td>
+      <td>${U.esc(job)}</td>
+      <td>${U.esc(App.roleLabel(role))}</td>
       <td class="small">${u.role === 'teacher' ? U.esc(subjectNames(u)) : '—'}</td>
       <td>${u.mustSetPassword ? UI.badge('لم يحدد كلمة السر', 'warn') : UI.badge('كلمة السر محددة', 'ok')}</td>
       <td>${u.active === false ? UI.badge('موقوف', 'mute') : UI.badge('نشط', 'ok')}</td>
@@ -64,7 +77,8 @@ window.Actions = window.Actions || {};
         <button class="btn btn-sm" data-action="user-reset" data-id="${u.id}">كود جديد</button>
         <button class="btn btn-sm btn-ghost" data-action="user-toggle" data-id="${u.id}">${u.active === false ? 'تنشيط' : 'إيقاف'}</button>
       </td>
-    </tr>`).join('');
+    </tr>`;
+    }).join('');
 
     return `
     <div class="stats">

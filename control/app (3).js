@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٠٣';
+const APP_VERSION = '٢٠٢٦.١٢.١٠٧';
 
 const App = (function () {
   const PERMS = {
@@ -606,6 +606,14 @@ const App = (function () {
         maybeShowSetupLink();
         const heal = document.getElementById('selfHealBtn');
         if (heal) heal.addEventListener('click', async () => {
+          /* إنشاء صريح بتأكيد — ومحلي بس، مفيش أي كتابة على السيرفر */
+          const ok = await UI.confirm({
+            title: 'إنشاء حساب مسئول الحاسب',
+            message: 'هيتعمل حساب «مسئول الحاسب» على الجهاز ده بس (مش على السيرفر)، وبتختار له كلمة سر بعد كده.',
+            detail: 'استخدمه بس لو فعلاً مفيش أي حساب على الجهاز. لو رقمك موجود على السيرفر، اقفل الرسالة واكتب رقمك وكلمة السر ودوس «دخول».',
+            okText: 'إنشاء'
+          });
+          if (!ok) return;
           const created = await ensureOwnerAccount();
           if (!created) { UI.toast('مفيش بيانات مدرسة على الجهاز ده — اعمل إعداد أول مرة', 'bad', 4000); return; }
           App.Auth.openSetPassword(created);
@@ -917,7 +925,7 @@ const App = (function () {
       if (!el) return;
       const action = el.dataset.action;
       if (action === 'logout') { logout(); return; }
-      const editActions = ['grades-import', 'grade-export', 'student-add', 'student-edit', 'student-transfer', 'students-import', 'students-sort', 'students-bulk-religion', 'subject-add', 'subject-edit', 'subject-toggle', 'subject-up', 'subject-down', 'class-add', 'class-edit', 'class-del', 'grade-del', 'committee-add', 'committee-edit', 'committee-del', 'cm-member-add', 'cm-member-edit', 'cm-member-del', 'cm-member-up', 'cm-member-down', 'seating-auto-seats', 'seating-auto-committees', 'seating-apply-ranges', 'schedule-add', 'schedule-edit', 'schedule-del', 'backup-import', 'snapshot-restore', 'snapshot-del'];
+      const editActions = ['grades-import', 'grade-export', 'student-add', 'student-edit', 'student-transfer', 'students-import', 'students-sort', 'students-bulk-religion', 'subject-add', 'subject-edit', 'subject-toggle', 'subject-up', 'subject-down', 'class-add', 'class-edit', 'class-del', 'grade-del', 'committee-add', 'committee-edit', 'committee-del', 'cm-member-add', 'cm-member-edit', 'cm-member-del', 'cm-member-up', 'cm-member-down', 'seating-auto-seats', 'seating-auto-committees', 'seating-apply-ranges', 'schedule-add', 'schedule-edit', 'schedule-del', 'sch-extra-del', 'cf-del', 'cor-del', 'inv-del', 'backup-import', 'snapshot-restore', 'snapshot-del', 'backup-server-delete', 'backup-server-now'];
       if (editActions.includes(action) && !can('edit')) { UI.toast('غير مسموح لك بتعديل البيانات', 'bad'); return; }
       const fn = Actions[action];
       if (fn) { try { fn(el, e); } catch (err) { console.error(err); UI.toast('حدث خطأ: ' + err.message, 'bad'); } }
