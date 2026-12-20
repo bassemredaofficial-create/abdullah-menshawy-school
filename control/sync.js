@@ -1123,6 +1123,84 @@ window.Sync = (function () {
     }
   }
 
+  /* ---------------- النسخ الاحتياطية على السيرفر ----------------
+     بنستخدم مخزن الملفات (bucket) الموجود اسمه backups — منفصل تمامًا عن جداول البيانات. */
+  const BACKUP_BUCKET = 'backups';
+  async function storageReq(path, opts) {
+    const o = opts || {};
+    const headers = Object.assign({ apikey: cfg.key }, o.headers || {});
+    const token = session && session.access_token;
+    if (token) headers.Authorization = 'Bearer ' + token;
+    const res = await fetch(cfg.url.replace(/\/$/, '') + path, { method: o.method || 'GET', headers: headers, body: o.body });
+    const text = await res.text();
+    if (!res.ok) {
+      let msg = 'HTTP ' + res.status;
+      try { const j = JSON.parse(text); msg = j.message || j.error || msg; } catch (e) { if (text) msg = text.slice(0, 160); }
+      const err = new Error(msg); err.status = res.status; throw err;
+    }
+    return text;
+  }
+  function backupName(ts) { return 'snap-' + String(ts || new Date().toISOString()).replace(/[:.]/g, '-') + '.json'; }
+  async function uploadBackup(snap) {
+    if (!canSync()) return { skipped: true };
+    try {
+      const data = (snap && snap.data) || {};
+      const ts = (snap && snap.ts) || new Date().toISOString();
+      const name = backupName(ts);
+      const body = JSON.stringify({ ts: ts, label: (snap && snap.label) || '', device: deviceId(), data: data });
+      await storageReq('/storage/v1/object/' + BACKUP_BUCKET + '/' + encodeURIComponent(name), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'no-cache' },
+        body: body
+      });
+      const pruned = await pruneBackups(7);
+      state.lastBackupUpload = { name: name, at: new Date().toISOString(), pruned: pruned };
+      state.lastBackupError = '';
+      return { ok: true, name: name, bytes: body.length, pruned: pruned };
+    } catch (e) {
+      state.lastBackupError = (e && e.message) || String(e);
+      noteError('رفع', 'backups', e);
+      return { error: state.lastBackupError };
+    }
+  }
+  async function listBackups() {
+    if (!canSync()) return [];
+    try {
+      const text = await storageReq('/storage/v1/object/list/' + BACKUP_BUCKET, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prefix: '', limit: 100, sortBy: { column: 'name', order: 'desc' } })
+      });
+      const rows = JSON.parse(text || '[]');
+      return (rows || []).filter(r => r && r.name).map(r => ({
+        id: r.name,
+        created_at: (r.metadata && r.metadata.lastModified) || r.updated_at || r.created_at || '',
+        label: '',
+        size_bytes: (r.metadata && r.metadata.size) || 0
+      }));
+    } catch (e) { noteError('سحب', 'backups', e); return []; }
+  }
+  async function downloadBackup(name) {
+    if (!canSync()) throw new Error('غير مسجل الدخول للسيرفر');
+    const text = await storageReq('/storage/v1/object/' + BACKUP_BUCKET + '/' + encodeURIComponent(name));
+    const j = JSON.parse(text);
+    return { id: name, created_at: j.ts || '', label: j.label || '', data: j.data || {} };
+  }
+  /* الاحتفاظ بآخر N نسخة بس */
+  async function pruneBackups(keep) {
+    try {
+      const rows = await listBackups();
+      const extra = (rows || []).slice(keep || 7);
+      if (!extra.length) return 0;
+      await storageReq('/storage/v1/object/' + BACKUP_BUCKET, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prefixes: extra.map(r => r.id) })
+      });
+      return extra.length;
+    } catch (e) { return 0; }
+  }
+
   /* ---------------- إعدادات ---------------- */
   // الإعدادات مثبتة جوه البرنامج: أي محاولة تعديل من الواجهة بتتجاهل
   function configure() {
@@ -1138,7 +1216,12 @@ window.Sync = (function () {
   async function resyncAll() {
     if (!canSync()) return { error: 'سجّل الدخول للسيرفر الأول' };
     if (busy) return { skipped: true };
-    try { if (typeof App !== 'undefined' && App.snapshot) await App.snapshot('قبل إعادة سحب كاملة'); } catch (e) { /* لا شيء */ }
+    try {
+      if (typeof App !== 'undefined' && App.snapshot) {
+        const snap = await App.snapshot('قبل إعادة سحب كاملة');
+        if (snap) await uploadBackup(snap);   /* على السيرفر كمان قبل أي سحب كامل */
+      }
+    } catch (e) { /* لا شيء */ }
     try { await DB.setMeta(PULL_KEY, {}); } catch (e) {}   /* المؤشر بقى في IndexedDB */
     try { localStorage.removeItem(PULL_KEY); } catch (e) {}
     state.lastPulled = null;
@@ -1439,7 +1522,8 @@ window.Sync = (function () {
   return {
     _merge: { settings: mergeSettings, list: mergeList, newer: isNewer },
     nowIso: serverIso, skewSeconds: function () { return Math.round(skewMs / 1000); },
-    init, configure, signIn, signOut, syncNow, resyncAll, pushAll, panel, statusBits, detailBits, backupToServer, updatePassword, createAccount, ensureFreshSession, onAuthLost, state, renderChip, emailFor,
+    init, configure, signIn, signOut, syncNow, resyncAll, pushAll, panel, statusBits, detailBits,
+    uploadBackup, listBackups, downloadBackup, pruneBackups, backupToServer, updatePassword, createAccount, ensureFreshSession, onAuthLost, state, renderChip, emailFor,
     get cfg() { return cfg; }, get session() { return session; }
   };
 })();

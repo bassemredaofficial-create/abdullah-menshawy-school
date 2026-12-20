@@ -152,6 +152,14 @@ window.Actions = window.Actions || {};
     </div>
 
     <div class="card">
+      <div class="card-head"><div><h3>النسخ على السيرفر</h3><div class="sub">آخر ٧ نسخ محفوظة خارج هذا الجهاز</div></div>
+        <button class="btn btn-sm" data-action="backup-server-refresh">تحديث القائمة</button></div>
+      <div class="card-body tight" id="serverBackupsBox">
+        <div class="small muted">اضغط «تحديث القائمة» لعرض النسخ المحفوظة على السيرفر.</div>
+      </div>
+    </div>
+
+    <div class="card">
       <div class="card-head"><div><h3>نسخة احتياطية بملف</h3><div class="sub">ملف JSON واحد يحتوي كل بيانات البرنامج</div></div></div>
       <div class="card-body">
         <div class="row">
@@ -180,6 +188,60 @@ window.Actions = window.Actions || {};
         </table>` : UI.emptyState('لا توجد نسخ تلقائية بعد')}
       </div>
     </div>`;
+  };
+
+  Actions['backup-server-refresh'] = async function () {
+    const box = document.getElementById('serverBackupsBox');
+    if (!box) return;
+    if (!window.Sync || !Sync.listBackups) { box.innerHTML = '<div class="small muted">المزامنة غير متاحة.</div>'; return; }
+    box.innerHTML = '<div class="small muted">جارٍ التحميل…</div>';
+    const rows = await Sync.listBackups();
+    if (!rows.length) {
+      box.innerHTML = '<div class="small muted">مفيش نسخ على السيرفر بعد. النسخة اليومية بتترفع لوحدها أول ما المزامنة تكون شغالة.</div>';
+      return;
+    }
+    box.innerHTML = `<table class="tbl compact">
+      <thead><tr><th>التاريخ والوقت</th><th>الوصف</th><th class="num">الحجم</th><th>أدوات</th></tr></thead>
+      <tbody>${rows.map(r => `<tr>
+        <td class="num">${U.fmtDateTime(r.created_at)}</td>
+        <td>${U.esc(r.label || '—')}</td>
+        <td class="num">${U.ar(Math.max(1, Math.round((Number(r.size_bytes) || 0) / 1024)))} ك.ب</td>
+        <td><button class="btn btn-sm" data-action="backup-server-restore" data-id="${U.esc(r.id)}">استرجاع من النسخة دي</button></td>
+      </tr>`).join('')}</tbody></table>`;
+  };
+
+  Actions['backup-server-restore'] = async function (el) {
+    if (!App.can || !App.can('settings')) return UI.toast('غير مسموح لك بهذا الإجراء', 'bad');
+    const id = el.dataset.id;
+    let row = null;
+    try { row = await Sync.downloadBackup(id); } catch (e) { return UI.toast('تعذر تحميل النسخة: ' + e.message, 'bad', 6000); }
+    if (!row || !row.data) return UI.toast('النسخة دي فاضية أو مش موجودة', 'bad');
+    const d = row.data || {};
+    const now = {
+      students: App.state.students.length, classes: App.state.classes.length, subjects: App.state.subjects.length,
+      committees: App.state.committees.length, schedule: App.state.schedule.length, grades: App.state.grades.length, locks: App.state.locks.length
+    };
+    const bak = {
+      students: (d.students || []).length, classes: (d.classes || []).length, subjects: (d.subjects || []).length,
+      committees: (d.committees || []).length, schedule: (d.schedule || []).length, grades: (d.grades || []).length, locks: (d.locks || []).length
+    };
+    const LAB = { students: 'تلاميذ', classes: 'فصول', subjects: 'مواد', committees: 'لجان', schedule: 'جدول', grades: 'درجات', locks: 'أقفال' };
+    const lines = Object.keys(LAB).map(k => LAB[k] + ': عندك الآن ' + U.ar(now[k]) + ' · في النسخة ' + U.ar(bak[k]) + (now[k] !== bak[k] ? ' ⚠' : '')).join('\n');
+    const ok = await UI.confirm({
+      title: 'استرجاع من نسخة على السيرفر',
+      message: 'النسخة: ' + U.fmtDateTime(row.created_at) + (row.label ? ' — ' + row.label : ''),
+      detail: lines + '\n\nالاسترجاع هيستبدل البيانات الحالية على الجهاز ده ببيانات النسخة.\nهيتم أخذ نسخة من الحالة الحالية قبل الاسترجاع.',
+      danger: true, okText: 'استرجاع'
+    });
+    if (!ok) return;
+    await App.snapshot('قبل استرجاع من نسخة على السيرفر');
+    try {
+      await App.restoreData(row.data);
+      UI.toast('تم الاسترجاع من نسخة السيرفر', 'ok', 6000);
+      App.render();
+    } catch (e) {
+      UI.toast('تعذر الاسترجاع: ' + e.message, 'bad', 7000);
+    }
   };
 
   Actions['backup-export'] = async function () {

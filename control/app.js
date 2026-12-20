@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.٩٤';
+const APP_VERSION = '٢٠٢٦.١٢.٩٥';
 
 const App = (function () {
   const PERMS = {
@@ -166,19 +166,29 @@ const App = (function () {
       const snaps = await DB.getAll('snapshots');
       const last = snaps.map(x => x.ts || '').sort().pop() || '';
       if (last && (Date.now() - new Date(last).getTime()) < 24 * 3600 * 1000) return false;
-      await snapshot('نسخة يومية');
+      const snap = await snapshot('نسخة يومية');
+      /* نفس النسخة تترفع على السيرفر في الخلفية (لو مش مسجل دخول بترجع skipped) */
+      try {
+        if (window.Sync && Sync.uploadBackup) {
+          Sync.uploadBackup(snap).then((r) => {
+            if (r && r.error) console.warn('backup upload', r.error);
+          }).catch((e) => console.warn('backup upload', e));
+        }
+      } catch (e) { /* لا شيء */ }
       return true;
     } catch (e) { return false; }
   }
 
   async function snapshot(label) {
     const data = await DB.dumpAll();
-    await DB.put('snapshots', { ts: new Date().toISOString(), label: label || '', data });
+    const snap = { id: 'snap-' + Date.now().toString(36), ts: new Date().toISOString(), label: label || '', data };
+    await DB.put('snapshots', snap);
     const all = await DB.getAll('snapshots');
     if (all.length > 10) {
       all.sort((a, b) => (b.ts || '').localeCompare(a.ts || ''));
       for (const s of all.slice(10)) await DB.del('snapshots', s.id);
     }
+    return snap;
   }
 
   async function log(action, entity, entityId, item, oldValue, newValue) {
