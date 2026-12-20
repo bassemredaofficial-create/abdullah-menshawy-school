@@ -45,6 +45,7 @@ window.Sync = (function () {
   function init() {
     cfg = builtinCfg();
     try { localStorage.removeItem(CFG_KEY); } catch (e) {}
+    try { localStorage.removeItem(PULL_KEY); } catch (e) {}   /* المؤشر القديم — بقى في IndexedDB */
     session = loadJSON(SESSION_KEY) || null;
     state.configured = !!(cfg && cfg.url && cfg.key);
     state.signedIn = !!(session && session.access_token);
@@ -115,6 +116,23 @@ window.Sync = (function () {
   async function refreshPending() {
     try { state.pending = await DB.count('outbox'); } catch (e) { state.pending = 0; }
     renderChip();
+  }
+
+  /* تطبيق التحديث المؤجّل أول ما المستخدم يسيب الخانة أو يقفل النافذة */
+  let deferredTimer = null;
+  async function applyDeferred() {
+    if (!state.deferredReload) return;
+    if (typeof App === 'undefined' || !App.reload) return;
+    if (App.canReloadNow && !App.canReloadNow()) return;
+    state.deferredReload = false;
+    try { await App.reload(); if (App.render) App.render(); } catch (e) { /* لا شيء */ }
+  }
+  function armDeferred() {
+    if (deferredTimer) return;
+    deferredTimer = setInterval(() => {
+      if (!state.deferredReload) { clearInterval(deferredTimer); deferredTimer = null; return; }
+      applyDeferred();
+    }, 4000);
   }
 
   /* ---------------- المصادقة ---------------- */
@@ -617,7 +635,7 @@ window.Sync = (function () {
   }
 
   async function pullAudit() {
-    const since = lastPull('audit');
+    const since = await lastPull('audit');
     let rows = [];
     try {
       rows = await api(`/rest/v1/audit?select=*&ts=gt.${encodeURIComponent(since)}&order=ts.asc&limit=1000`);
@@ -633,19 +651,26 @@ window.Sync = (function () {
       try { await DB.put('audit', fromAudit(r)); } finally { applyingRemote = false; }
       added++;
     }
-    setLastPull('audit', maxTs);
+    await setLastPull('audit', maxTs);
     return added;
   }
 
   /* ---------------- السحب ---------------- */
-  function lastPull(table) {
-    const all = loadJSON(PULL_KEY) || {};
-    return all[table] || '1970-01-01T00:00:00.000Z';
+  /* مؤشر السحب بيتخزن مع البيانات في IndexedDB (مش localStorage) عشان لو
+     قاعدة البيانات اتمسحت مايفضلش فاكر إنه «مسحوب لحد آخر لحظة». */
+  const EPOCH = '1970-01-01T00:00:00.000Z';
+  async function lastPull(table) {
+    try {
+      const all = (await DB.getMeta(PULL_KEY, null)) || {};
+      return all[table] || EPOCH;
+    } catch (e) { return EPOCH; }
   }
-  function setLastPull(table, iso) {
-    const all = loadJSON(PULL_KEY) || {};
-    all[table] = iso;
-    saveJSON(PULL_KEY, all);
+  async function setLastPull(table, iso) {
+    try {
+      const all = (await DB.getMeta(PULL_KEY, null)) || {};
+      all[table] = iso;
+      await DB.setMeta(PULL_KEY, all);
+    } catch (e) { /* لا شيء */ }
   }
 
   async function pull() {
@@ -653,7 +678,14 @@ window.Sync = (function () {
     let changed = 0;
     {
       for (const table of TABLES) {
-        const since = lastPull(table);
+        let since = await lastPull(table);
+        /* فحص أمان: لو المؤشر متقدم والجدول فاضي محليًا → نسحب من الأول */
+        try {
+          const localCount = table === 'settings'
+            ? ((await DB.getMeta('settings', null)) ? 1 : 0)
+            : await DB.count(table);
+          if (!localCount && since !== EPOCH) since = EPOCH;
+        } catch (e) { /* لا شيء */ }
         let rows = [];
         try {
           rows = await api(`/rest/v1/${table}?select=*&updated_at=gt.${encodeURIComponent(since)}&order=updated_at.asc&limit=1000`);
@@ -709,7 +741,7 @@ window.Sync = (function () {
             }
           }
         }
-        setLastPull(table, maxTs);
+        await setLastPull(table, maxTs);
         } catch (err) { noteError('سحب', table, err); console.warn('pull ' + table, err); }
       }
       try { changed += await pullAudit(); } catch (e) { noteError('سحب', 'audit', e); console.warn('pull audit', e); }
@@ -735,8 +767,17 @@ window.Sync = (function () {
       const got = await pull();
       state.lastSync = new Date().toISOString();
       saveJSON('mc_sync_last', state.lastSync);
-      if (got && typeof App !== 'undefined' && App.reload) { await App.reload(); if (App.render) App.render(); }
-      return { sent, got, fetched: state.lastPullTotal || 0, errors: state.errors.slice() };
+      if (got && typeof App !== 'undefined' && App.reload) {
+        if (App.canReloadNow && !App.canReloadNow()) {
+          /* المستخدم بيكتب أو فيه نافذة مفتوحة — نأجّل التحديث بدل ما نضيّع التركيز */
+          state.deferredReload = true;
+          armDeferred();
+        } else {
+          await App.reload();
+          if (App.render) App.render();
+        }
+      }
+      return { sent, got, fetched: state.lastPullTotal || 0, errors: state.errors.slice(), deferred: !!state.deferredReload };
     } catch (e) {
       state.error = e.message || String(e);
       if (e.status === 401) {
@@ -764,6 +805,7 @@ window.Sync = (function () {
   async function resyncAll() {
     if (!canSync()) return { error: 'سجّل الدخول للسيرفر الأول' };
     if (busy) return { skipped: true };
+    try { await DB.setMeta(PULL_KEY, {}); } catch (e) {}   /* المؤشر بقى في IndexedDB */
     try { localStorage.removeItem(PULL_KEY); } catch (e) {}
     state.lastPulled = null;
     return syncNow('resync');

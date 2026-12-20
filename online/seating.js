@@ -280,7 +280,9 @@ window.Actions = window.Actions || {};
     });
     if (!ok) return;
     await App.snapshot('قبل توزيع اللجان');
-    await DB.clear('committees');
+    /* بنمسح اللجان القديمة صف-صف عشان الحذف يتسجل في المزامنة (clear مابيبلغش) */
+    const oldComs = await DB.getAll('committees');
+    for (const oc of oldComs) { await DB.del('committees', oc.id); }
     const sorted = students.slice().sort((a, b) => a.seatNumber - b.seatNumber);
     const committees = [];
     for (let i = 0; i < count; i++) {
