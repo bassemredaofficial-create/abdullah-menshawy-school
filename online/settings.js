@@ -449,7 +449,7 @@ window.Actions = window.Actions || {};
     if (n) return UI.toast(`لا يمكن حذف الفصل: به ${U.ar(n)} تلميذاً. انقلهم لفصل آخر أولاً.`, 'bad', 5000);
     const ok = await UI.confirm({ title: 'حذف فصل', message: `حذف الفصل ${U.esc(c.name)}؟`, danger: true, okText: 'حذف' });
     if (!ok) return;
-    await DB.del('classes', c.id);
+    await App.softDelete('classes', c.id);
     await App.reload();
     App.log('حذف فصل', 'classes', c.id, c.name, '', '');
     UI.toast('تم الحذف', 'ok');
