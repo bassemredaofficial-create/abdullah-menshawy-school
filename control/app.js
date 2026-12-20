@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.٨٥';
+const APP_VERSION = '٢٠٢٦.١٢.٨٦';
 
 const App = (function () {
   const PERMS = {
@@ -116,20 +116,33 @@ const App = (function () {
   }
 
   /* ---------------- تحميل البيانات ---------------- */
+  /* حذف آمن للمزامنة: بنعلّم الصف deleted بدل ما نشيله من الجهاز،
+     عشان الحذف يوصل للسيرفر وباقي الأجهزة (الحذف المحلي لوحده كان بيضيع) */
+  async function softDelete(table, id) {
+    try {
+      const row = await DB.get(table, id);
+      if (!row) { await DB.del(table, id); return; }
+      row.deleted = true;
+      row.updatedAt = (window.Sync && Sync.nowIso) ? Sync.nowIso() : new Date().toISOString();
+      await DB.put(table, row);
+    } catch (e) { console.warn('softDelete', e); }
+  }
   async function reload() {
     const [students, classes, subjects, committees, schedule, users, audit, grades, locks] = await Promise.all([
       DB.getAll('students'), DB.getAll('classes'), DB.getAll('subjects'),
       DB.getAll('committees'), DB.getAll('schedule'), DB.getAll('users'), DB.getAll('audit'),
       DB.getAll('grades'), DB.getAll('locks')
     ]);
-    state.grades = grades || [];
-    state.locks = locks || [];
-    state.students = students || [];
-    state.classes = classes || [];
-    if (migrateSubjects(subjects)) { try { await DB.bulkPut('subjects', subjects); } catch (e) { console.warn('subject migrate', e); } }
-    state.subjects = subjects || [];
-    state.committees = committees || [];
-    state.schedule = schedule || [];
+    const alive = (list) => (list || []).filter(r => !(r && r.deleted));
+    state.grades = alive(grades);
+    state.locks = alive(locks);
+    state.students = alive(students);
+    state.classes = alive(classes);
+    const liveSubjects = alive(subjects);
+    if (migrateSubjects(liveSubjects)) { try { await DB.bulkPut('subjects', liveSubjects); } catch (e) { console.warn('subject migrate', e); } }
+    state.subjects = liveSubjects;
+    state.committees = alive(committees);
+    state.schedule = alive(schedule);
     state.users = users || [];
     state.audit = (audit || []).sort((a, b) => (b.ts || '').localeCompare(a.ts || '')).slice(0, 2000);
     state.settings = await DB.getMeta('settings', null);
@@ -357,7 +370,7 @@ const App = (function () {
     const co = String(st.computerOfficer || '').trim();
     if (!co || co === 'باسم رضا') { st.computerOfficer = 'أ/ باسم رضا حلمي'; changed = true; }
     if (changed) {
-      try { DB.setMeta('settings', st); } catch (e) { /* لا شيء */ }
+      try { DB.setMeta('settings', st, true); } catch (e) { /* لا شيء */ }
       try { App.log('ضبط الاسم الرسمي للمدرسة والتوقيعات', 'settings', 'settings', st.schoolName, '', ''); } catch (e) { /* لا شيء */ }
     }
     return changed;
@@ -889,7 +902,7 @@ const App = (function () {
   }
 
   const api = {
-    state, can, reload, render, go, applyBrand, snapshot, log, restoreData, boot, logout, afterLogin,
+    state, can, reload, render, go, applyBrand, snapshot, log, restoreData, boot, logout, afterLogin, softDelete,
     roleLabel: v => v, ROLE_LABELS: {}, version: APP_VERSION, canReloadNow, showUpdateBar, bumpPending: n => { pendingSaves += n; }
   };
   return api;

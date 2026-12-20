@@ -282,7 +282,7 @@ window.Actions = window.Actions || {};
     await App.snapshot('قبل توزيع اللجان');
     /* بنمسح اللجان القديمة صف-صف عشان الحذف يتسجل في المزامنة (clear مابيبلغش) */
     const oldComs = await DB.getAll('committees');
-    for (const oc of oldComs) { await DB.del('committees', oc.id); }
+    for (const oc of oldComs) { await App.softDelete('committees', oc.id); }
     const sorted = students.slice().sort((a, b) => a.seatNumber - b.seatNumber);
     const committees = [];
     for (let i = 0; i < count; i++) {
@@ -325,7 +325,7 @@ window.Actions = window.Actions || {};
     });
     if (!ok) return;
     await App.snapshot('قبل حذف لجنة');
-    await DB.del('committees', c.id);
+    await App.softDelete('committees', c.id);
     const affected = App.state.students.filter(s => s.committeeId === c.id);
     affected.forEach(s => { s.committeeId = ''; });
     if (affected.length) await DB.bulkPut('students', affected);

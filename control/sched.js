@@ -308,7 +308,7 @@
     if (!r) return;
     const ok = await UI.confirm({ title: 'حذف موعد', message: 'حذف هذا الموعد من الجدول؟', danger: true, okText: 'حذف' });
     if (!ok) return;
-    await DB.del('schedule', r.id);
+    await App.softDelete('schedule', r.id);
     await App.reload();
     App.render();
   };
@@ -380,7 +380,7 @@
       const srcId = m.body.querySelector('#cpFrom').value;
       const src = list.find((x) => x.id === srcId);
       const srcRows = rowsOf(src);
-      for (const r of rowsOf(cur)) await DB.del('schedule', r.id);
+      for (const r of rowsOf(cur)) await App.softDelete('schedule', r.id);
       for (const r of srcRows) {
         await DB.put('schedule', Object.assign({}, r, { id: U.uid('sch'), sheetId: cur.id, updatedAt: new Date().toISOString() }));
       }
@@ -612,7 +612,7 @@
       danger: true, okText: 'احذف'
     });
     if (!ok) return;
-    for (const r of rows) await DB.del('schedule', r.id);
+    for (const r of rows) await App.softDelete('schedule', r.id);
     const rest = list.filter((x) => x.id !== cur.id);
     await saveSheets(rest);
     const s2 = st();

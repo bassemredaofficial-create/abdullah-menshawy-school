@@ -354,7 +354,7 @@ window.Actions = window.Actions || {};
       });
       if (!ok) return;
       await App.snapshot('قبل حذف تلميذ');
-      await DB.del('students', v.id);
+      await App.softDelete('students', v.id);
       App.log('حذف تلميذ', 'students', v.id, v.name, JSON.stringify({ name: v.name, nid: v.nationalId }), '');
       await App.reload();
       m.close();

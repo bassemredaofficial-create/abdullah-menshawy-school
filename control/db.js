@@ -100,9 +100,9 @@ const DB = (function () {
     const row = await get('meta', key);
     return row ? row.value : fallback;
   }
-  async function setMeta(key, value) {
+  async function setMeta(key, value, silent) {
     await put('meta', { key, value });
-    if (key === 'settings') notify('settings', 'upsert', [Object.assign({ id: 'settings' }, value || {})]);
+    if (key === 'settings' && !silent) notify('settings', 'upsert', [Object.assign({ id: 'settings' }, value || {})]);
     return value;
   }
 
