@@ -343,11 +343,20 @@ window.Sync = (function () {
   function gradeSrc(row) {
     const comp = row.comp || {};
     const src = Object.assign({}, row);
-    if (src.monthly == null) src.monthly = comp.monthly;
-    if (src.homework == null) src.homework = comp.homework;
-    if (src.weekly == null) src.weekly = comp.weekly;
-    if (src.behaviour == null) src.behaviour = (comp.behavior != null ? comp.behavior : (comp.behaviour != null ? comp.behaviour : src.behavior));
-    if (src.yearTotal == null && src.yearWorkTotal != null) src.yearTotal = src.yearWorkTotal;
+    /* comp هو المرجع للمكوّنات الأربعة. الأعمدة المسطّحة اللي بتيجي من السحب
+       ممكن تكون قديمة، فممنوع تغلب اللي المستخدم كتبه. (undefined بس هو اللي يخليها تاخد من المسطّح) */
+    if (comp.monthly !== undefined) src.monthly = comp.monthly;
+    else if (src.monthly == null) src.monthly = comp.monthly;
+    if (comp.homework !== undefined) src.homework = comp.homework;
+    else if (src.homework == null) src.homework = comp.homework;
+    if (comp.weekly !== undefined) src.weekly = comp.weekly;
+    else if (src.weekly == null) src.weekly = comp.weekly;
+    if (comp.behavior !== undefined) src.behaviour = comp.behavior;
+    else if (comp.behaviour !== undefined) src.behaviour = comp.behaviour;
+    else if (src.behaviour == null) src.behaviour = (src.behavior != null ? src.behavior : null);
+    /* yearWorkTotal هو المرجع، year_total اللي جاي من السحب مايغلبوش */
+    if (src.yearWorkTotal !== undefined) src.yearTotal = src.yearWorkTotal;
+    else if (src.yearTotal == null && src.yearWorkTotal != null) src.yearTotal = src.yearWorkTotal;
     return src;
   }
 
@@ -419,7 +428,11 @@ window.Sync = (function () {
           weekly: r.weekly != null ? r.weekly : null
         };
         out.comp = comp;
+        /* مهم: ممنوع نسيب نسخة مسطّحة قديمة جوه الصف — كانت بتغلب comp وقت الرفع */
+        delete out.monthly; delete out.behaviour; delete out.behavior;
+        delete out.homework; delete out.weekly;
         if (out.yearTotal != null && out.yearWorkTotal == null) out.yearWorkTotal = out.yearTotal;
+        delete out.yearTotal;
         const anyComp = ['monthly', 'behavior', 'homework', 'weekly'].some(k => comp[k] != null);
         out.mode = anyComp ? 'detailed' : (r.year_total != null ? 'combined' : 'detailed');
       }
