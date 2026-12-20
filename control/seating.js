@@ -317,7 +317,9 @@ window.Actions = window.Actions || {};
   /* حذف لجنة: بيتسجل soft delete عشان يوصل السيرفر ويختفي من الأجهزة التانية */
   async function deleteCommittee(c) {
     if (!c) return;
-    const n = committeeCount(c);
+    /* العدّ من كل التلاميذ (مش من المعروض على الشاشة)، ونفس القائمة بتتنفذ بعد الحذف */
+    const members = (App.state.students || []).filter(s => s.committeeId === c.id);
+    const n = members.length;
     const detail = n
       ? `اللجنة فيها ${U.ar(n)} عضو — هيتم حذفها بكل أعضائها، و${U.ar(n)} تلميذاً هيبقوا بدون لجنة.`
       : 'اللجنة فاضية من الأعضاء.';
@@ -330,7 +332,7 @@ window.Actions = window.Actions || {};
     if (!ok) return false;
     await App.snapshot('قبل حذف لجنة');
     await App.softDelete('committees', c.id);
-    const affected = App.state.students.filter(s => s.committeeId === c.id);
+    const affected = members;
     affected.forEach(s => { s.committeeId = ''; });
     if (affected.length) await DB.bulkPut('students', affected);
     await App.reload();

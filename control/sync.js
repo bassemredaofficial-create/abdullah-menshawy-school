@@ -739,10 +739,20 @@ window.Sync = (function () {
         freshList.push(Object.assign({}, it, { payload: fresh }));
       }
       list = freshList;
+      /* معرّفات الصفوف اللي فيها مسح خانة بنية المستخدم: دي لازم تترفع حتى لو كل قيمها null */
+      const clearIds = new Set();
+      if (table === 'grades') {
+        list.forEach(it => {
+          const cl = it.payload && it.payload.cleared;
+          if (cl && Object.keys(cl).length) clearIds.add(String(it.id));
+        });
+      }
       let upserts = dedupeById(list.filter(i => i.op !== 'delete' && i.payload).map(i => toServer(table, i.payload)));
       if (table === 'grades') {
         upserts = upserts.filter(u => {
-          if (gradePayloadHasData(u)) return true;
+          /* مسح لصف مش موجود على السيرفر = مفيش حاجة تتمسح، مش بننشئ صف فاضي */
+          if (clearIds.has(String(u.id)) && !serverStamps.has(String(u.id)) && !gradePayloadHasData(u)) { dropIds.add(String(u.id)); return false; }
+          if (gradePayloadHasData(u) || clearIds.has(String(u.id))) return true;
           /* صف درجات من غير أي قيمة: مفيش معلومة تتبعت، وممنوع يمسح حاجة على السيرفر */
           state.skippedEmpty = (state.skippedEmpty || 0) + 1;
           dropIds.add(String(u.id));
@@ -857,6 +867,20 @@ window.Sync = (function () {
       /* بنمسح من الطابور اللي اترفع فعلًا بس. اللي اتخطى (السيرفر أحدث منه)
          بيفضل في الطابور زي ما هو بدل ما يضيع بصمت. */
       for (const it of all) { if (sentIds.has(String(it.id)) || dropIds.has(String(it.id))) await DB.del('outbox', it.seq); }
+      /* علامات المسح اللي اترفعت خلاص تتشال من الصف المحلي، وإلا تفضل تعيد الرفع كل دورة */
+      if (table === 'grades' && clearIds.size) {
+        for (const id of clearIds) {
+          if (!sentIds.has(String(id))) continue;
+          try {
+            const rec = await DB.get('grades', id);
+            if (rec && rec.cleared) {
+              delete rec.cleared;
+              applyingRemote = true;
+              try { await DB.put('grades', rec); } finally { applyingRemote = false; }
+            }
+          } catch (e) { /* لا شيء */ }
+        }
+      }
       sent += sentIds.size;
       } catch (e) { noteError('رفع', table, e); }
     }
