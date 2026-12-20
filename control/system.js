@@ -153,7 +153,13 @@ window.Actions = window.Actions || {};
 
     <div class="card">
       <div class="card-head"><div><h3>النسخ على السيرفر</h3><div class="sub">آخر ٧ نسخ محفوظة خارج هذا الجهاز</div></div>
-        <button class="btn btn-sm" data-action="backup-server-refresh">تحديث القائمة</button></div>
+        <div class="row">
+          <button class="btn btn-sm btn-primary" data-action="backup-server-now">رفع نسخة الآن</button>
+          <button class="btn btn-sm" data-action="backup-server-refresh">تحديث القائمة</button>
+        </div></div>
+      <div class="card-body tight">
+        <div class="small muted" id="backupStatusLine" style="margin-bottom:8px">${backupStatusText()}</div>
+      </div>
       <div class="card-body tight" id="serverBackupsBox">
         <div class="small muted">اضغط «تحديث القائمة» لعرض النسخ المحفوظة على السيرفر.</div>
       </div>
@@ -190,11 +196,22 @@ window.Actions = window.Actions || {};
     </div>`;
   };
 
+  /* حالة آخر رفع — بتظهر على الشاشة بدل ما الخطأ يتخفي */
+  function backupStatusText() {
+    const st = (window.Sync && Sync.state) || {};
+    const up = st.lastBackupUpload || null;
+    if (st.lastBackupError) return 'آخر محاولة رفع فشلت: ' + U.esc(String(st.lastBackupError));
+    if (up && up.name) return 'آخر رفع ناجح: ' + U.fmtDateTime(up.at) + ' — ' + U.esc(up.name) + (up.pruned ? ' · اتحذفت ' + U.ar(up.pruned) + ' نسخة قديمة' : '');
+    return 'لسه محصلش رفع من الجهاز ده في الجلسة الحالية.';
+  }
+
   Actions['backup-server-refresh'] = async function () {
     const box = document.getElementById('serverBackupsBox');
     if (!box) return;
     if (!window.Sync || !Sync.listBackups) { box.innerHTML = '<div class="small muted">المزامنة غير متاحة.</div>'; return; }
     box.innerHTML = '<div class="small muted">جارٍ التحميل…</div>';
+    const line = document.getElementById('backupStatusLine');
+    if (line) line.innerHTML = backupStatusText();
     const rows = await Sync.listBackups();
     if (!rows.length) {
       box.innerHTML = '<div class="small muted">مفيش نسخ على السيرفر بعد. النسخة اليومية بتترفع لوحدها أول ما المزامنة تكون شغالة.</div>';
@@ -208,6 +225,24 @@ window.Actions = window.Actions || {};
         <td class="num">${U.ar(Math.max(1, Math.round((Number(r.size_bytes) || 0) / 1024)))} ك.ب</td>
         <td><button class="btn btn-sm" data-action="backup-server-restore" data-id="${U.esc(r.id)}">استرجاع من النسخة دي</button></td>
       </tr>`).join('')}</tbody></table>`;
+  };
+
+  Actions['backup-server-now'] = async function (el) {
+    if (!App.can || !App.can('settings')) return UI.toast('غير مسموح لك بهذا الإجراء', 'bad');
+    if (!window.Sync || !Sync.uploadBackup) return UI.toast('المزامنة غير متاحة', 'bad');
+    const label = el ? el.textContent : '';
+    if (el) { el.disabled = true; el.textContent = 'جارٍ الرفع…'; }
+    try {
+      const snap = await App.snapshot('رفع يدوي على السيرفر');
+      const r = await Sync.uploadBackup(snap);
+      if (r && r.ok) UI.toast('تم رفع النسخة على السيرفر: ' + r.name, 'ok', 8000);
+      else if (r && r.skipped) UI.toast('مش مسجل دخول للسيرفر — سجّل الدخول وكرر', 'bad', 8000);
+      else UI.toast('تعذر الرفع: ' + ((r && r.error) || 'سبب غير معروف'), 'bad', 9000);
+    } catch (e) {
+      UI.toast('تعذر الرفع: ' + e.message, 'bad', 9000);
+    }
+    if (el) { el.disabled = false; el.textContent = label || 'رفع نسخة الآن'; }
+    Actions['backup-server-refresh']();
   };
 
   Actions['backup-server-restore'] = async function (el) {
