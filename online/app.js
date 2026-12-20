@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١١٧';
+const APP_VERSION = '٢٠٢٦.١٢.١١٩';
 
 const App = (function () {
   const PERMS = {
@@ -101,7 +101,7 @@ const App = (function () {
       if (off2 && (Number(s.passMark) !== off2.passMark || Number(s.passPct) !== off2.passPct || Number(s.annualMin) !== off2.annualMin || Number(s.annualMax) !== off2.annualMax || Number(s.termActual) !== off2.termActual || !s.termFull)) {
         s.passMark = off2.passMark; s.passPct = off2.passPct; s.annualMin = off2.annualMin;
         s.annualMax = off2.annualMax; s.termActual = off2.termActual; s.termFull = true;
-        s.updatedAt = new Date().toISOString(); changed = true; return;
+        s.updatedAt = U.nowStamp(); changed = true; return;
       }
       if (s.passMark === undefined || s.passMark === null || s.passMark === '' || Number(s.passMark) === 0) {
         const off = OFFICIAL_PASS[s.name] || {};
@@ -754,7 +754,7 @@ const App = (function () {
           transferredIsSeparateFlag: true
         },
         createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
+        updatedAt: U.nowStamp()
       };
       await DB.setMeta('settings', settings);
       await DB.bulkPut('subjects', defaultSubjects());

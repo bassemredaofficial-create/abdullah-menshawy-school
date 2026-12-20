@@ -159,7 +159,7 @@ window.Actions = window.Actions || {};
         const before = obj.enrollmentStatus || '';
         const after = e.target.value;
         if (U.enrollNorm(before) === after) { App.render(); return; }
-        await DB.put('students', Object.assign({}, obj, { enrollmentStatus: after, updatedAt: new Date().toISOString() }));
+        await DB.put('students', Object.assign({}, obj, { enrollmentStatus: after, updatedAt: U.nowStamp() }));
         await App.reload();
         App.log('تعديل حالة قيد تلميذ', 'students', obj.id, obj.name, before, after);
         UI.toast('تم حفظ حالة القيد: ' + after, 'ok', 2200);
@@ -176,7 +176,7 @@ window.Actions = window.Actions || {};
         const before = obj.religion || '';
         const after = e.target.value;
         if (before === after) return;
-        await DB.put('students', Object.assign({}, obj, { religion: after, updatedAt: new Date().toISOString() }));
+        await DB.put('students', Object.assign({}, obj, { religion: after, updatedAt: U.nowStamp() }));
         await App.reload();
         App.log('تعديل ديانة تلميذ', 'students', obj.id, obj.name, before, after);
         UI.toast('تم حفظ ديانة ' + obj.name, 'ok', 2200);
@@ -403,7 +403,7 @@ window.Actions = window.Actions || {};
         notes: body.querySelector('#sfNotes').value.trim(),
         sequence: v.sequence || (App.state.students.length + 1),
         createdAt: v.createdAt || new Date().toISOString(),
-        updatedAt: new Date().toISOString()
+        updatedAt: U.nowStamp()
       };
       await DB.put('students', obj);
       await App.reload();
@@ -436,7 +436,7 @@ window.Actions = window.Actions || {};
     s.status = 'محوَّل خارجاً';
     s.seatNumber = null;
     s.committeeId = '';
-    s.updatedAt = new Date().toISOString();
+    s.updatedAt = U.nowStamp();
     await DB.put('students', s);
     await App.reload();
     App.log('تحويل تلميذ خارج المدرسة', 'students', s.id, s.name, 'مقيد', 'محوَّل خارجاً');

@@ -29,6 +29,14 @@ const Print = (function () {
     return p;
   }
 
+  /* نص يوضح المساحة المتاحة للمحتوى بعد الهوامش — ليتأكد المستخدم أن الهوامش تغيّر المساحة فقط */
+  function areaLabel(p) {
+    const sz = paperSize(p);
+    const w = Math.round((sz.w - p.left - p.right) * 10) / 10;
+    const h = Math.round((sz.h - p.top - p.bottom) * 10) / 10;
+    return `مساحة المحتوى: ${U.ar(w)}×${U.ar(h)} مم`;
+  }
+
   function paperSize(p) {
     const base = PAPER[p.paper] || PAPER.A4;
     return p.orientation === 'landscape' ? { w: base.h, h: base.w } : { w: base.w, h: base.h };
@@ -48,10 +56,16 @@ const Print = (function () {
     }
     el.textContent = `
       @page { size: ${p.paper} ${p.orientation}; margin: ${p.top}mm ${p.right}mm ${p.bottom}mm ${p.left}mm; }
-      #printRoot .page { width: ${inner.w}mm !important; min-height: ${inner.h}mm !important; max-height: none !important; padding: 0 !important; overflow: visible !important; }
+      /* المعاينة على الشاشة: الورقة بمقاسها الكامل، والهوامش حشوة داخلية فقط — المحتوى بمقاسه الطبيعي ١:١ */
+      @media screen {
+        #printRoot .page { width: ${sz.w}mm !important; min-height: ${sz.h}mm !important; padding: ${p.top}mm ${p.right}mm ${p.bottom}mm ${p.left}mm !important; box-sizing: border-box !important; max-height: none !important; overflow: visible !important; }
+      }
       #printRoot .page.p-fixed { max-height: ${inner.h}mm !important; overflow: hidden !important; }
       #printRoot .page.sc-page { height: ${inner.h}mm !important; display: flex; flex-direction: column; }
       #printRoot .sc-grid { height: 100% !important; flex: 1 1 auto; gap: 3mm !important; }
+      /* الصور لا تتمط ولا يتغير مقاسها مع الهوامش */
+      #printRoot img { max-width: 100% !important; height: auto !important; }
+      #printRoot .p-logo { width: 20mm !important; height: 20mm !important; object-fit: contain !important; }
       #printRoot .p-tbl, #printRoot table.p-tbl { font-size: calc(11px * ${scale}) !important; }
       #printRoot .sc-tbl, #printRoot table.sc-tbl { font-size: calc(7.9px * ${scale}) !important; }
       #printRoot .sc-tbl th, #printRoot table.sc-tbl th { font-size: calc(7.4px * ${scale}) !important; }
@@ -64,7 +78,11 @@ const Print = (function () {
       #printRoot .stmt-tbl { font-size: calc(11px * ${scale}) !important; }
       @media print {
         html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
-        #printRoot .page { box-shadow: none !important; margin: 0 !important; }
+        /* الهوامش من @page وحدها: صندوق الصفحة = المساحة المطبوعة، بلا عرض ثابت ولا حشوة ولا تحجيم للمحتوى */
+        #printRoot .page { width: auto !important; min-height: 0 !important; max-height: none !important; padding: 0 !important; margin: 0 !important; box-sizing: border-box !important; overflow: visible !important; box-shadow: none !important; }
+        #printRoot .page.p-fixed { height: ${inner.h}mm !important; max-height: ${inner.h}mm !important; overflow: hidden !important; }
+        #printRoot .page.sc-page { height: ${inner.h}mm !important; }
+        #printRoot .sc-grid { height: 100% !important; flex: 1 1 auto; gap: 3mm !important; }
       }`;
     return p;
   }
@@ -144,7 +162,7 @@ const Print = (function () {
   async function savePrintSettings(next) {
     const s = App.state.settings || {};
     s.print = Object.assign({}, PRINT_DEFAULTS, next);
-    s.updatedAt = new Date().toISOString();
+    s.updatedAt = U.nowStamp();
     App.state.settings = s;
     await DB.setMeta('settings', s);
     App.log('إعدادات الطباعة', 'settings', 'print', JSON.stringify(s.print), '', '');
@@ -657,6 +675,7 @@ const Print = (function () {
         <button class="btn btn-sm" onclick="Print.resetMargins()">افتراضي</button>
       </span>
       <span class="badge badge-gold" style="align-self:center">${U.esc(p.paper)} ${p.orientation === 'portrait' ? 'طولي' : 'عرضي'} — ${U.ar(sz.w)}×${U.ar(sz.h)} مم — خط ${U.ar(p.fontScale)}٪</span>
+      <span class="badge" id="pmArea" style="align-self:center">${areaLabel(p)}</span>
     </div>` + html;
     root.classList.add('on');
     root.scrollTop = 0;
@@ -668,6 +687,8 @@ const Print = (function () {
         cur[k] = Math.round(cm * 10);
         savePrintSettings(cur);
         applyPrintSettings();
+        const area = document.getElementById('pmArea');
+        if (area) area.textContent = areaLabel(cur);
       });
     });
   }
@@ -679,6 +700,8 @@ const Print = (function () {
     cur.right = PRINT_DEFAULTS.right; cur.left = PRINT_DEFAULTS.left;
     savePrintSettings(cur);
     applyPrintSettings();
+    const area = document.getElementById('pmArea');
+    if (area) area.textContent = areaLabel(cur);
     const root = document.getElementById('printRoot');
     if (root) root.querySelectorAll('[data-margin]').forEach(inp => {
       inp.value = (cur[inp.dataset.margin] / 10).toFixed(1);

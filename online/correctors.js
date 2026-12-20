@@ -353,7 +353,7 @@ window.Actions = window.Actions || {};
   async function persist(next, action, itemName) {
     const st = App.state.settings;
     st.correctors = next.map((x, i) => Object.assign({}, x, { order: i }));
-    st.updatedAt = new Date().toISOString();
+    st.updatedAt = U.nowStamp();
     await DB.setMeta('settings', st);
     App.log(action, 'settings', 'correctors', itemName || '', '', '');
     App.render();

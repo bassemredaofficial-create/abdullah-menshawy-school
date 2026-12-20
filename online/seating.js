@@ -258,7 +258,7 @@ window.Actions = window.Actions || {};
     const changed = [];
     for (const s of list) {
       s.seatNumber = seat++;
-      s.updatedAt = new Date().toISOString();
+      s.updatedAt = U.nowStamp();
       changed.push(s);
     }
     await DB.bulkPut('students', changed);
@@ -396,7 +396,7 @@ window.Actions = window.Actions || {};
           fromSeat: U.num(m.body.querySelector('#cmFrom').value),
           toSeat: U.num(m.body.querySelector('#cmTo').value),
           capacity: U.num(m.body.querySelector('#cmCap').value),
-          updatedAt: new Date().toISOString()
+          updatedAt: U.nowStamp()
         };
         if (!obj.location) {
           const parts = [obj.building, obj.floor, obj.room].filter(Boolean);
@@ -446,7 +446,7 @@ window.Actions = window.Actions || {};
     });
     st.committeePlan = plan;
     st.committeePlanVersion = PLAN_VERSION;
-    st.updatedAt = new Date().toISOString();
+    st.updatedAt = U.nowStamp();
     await DB.setMeta('settings', st);
     App.log('تعديل خطة اللجان', 'settings', 'committeePlan', '', '', JSON.stringify(plan));
     UI.toast('اتحفظت خطة اللجان', 'ok', 2400);
@@ -755,7 +755,7 @@ window.Actions = window.Actions || {};
       if (!st || !c) return;
       st.committeeId = c.id;
       st.seatNumber = a.seat;
-      st.updatedAt = new Date().toISOString();
+      st.updatedAt = U.nowStamp();
       changed.push(st);
     });
     /* تحديث نطاق أرقام الجلوس لكل لجنة */

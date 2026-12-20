@@ -437,7 +437,7 @@ window.Actions = window.Actions || {};
         await App.snapshot('قبل استيراد تلاميذ');
         const createdClasses = [];
         for (const nc of newClasses) {
-          const obj = { id: U.uid('cls'), name: nc.name, grade: nc.grade, capacity: 30, room: '', updatedAt: new Date().toISOString() };
+          const obj = { id: U.uid('cls'), name: nc.name, grade: nc.grade, capacity: 30, room: '', updatedAt: U.nowStamp() };
           await DB.put('classes', obj);
           createdClasses.push(obj);
         }
@@ -469,7 +469,7 @@ window.Actions = window.Actions || {};
             notes: 'مستورد من ' + fileName + ' — ورقة ' + p.sheet,
             sequence: seq,
             createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
+            updatedAt: U.nowStamp()
           };
         });
         await DB.bulkPut('students', toSave);

@@ -63,7 +63,7 @@
   async function saveSheets(list) {
     const s = st();
     s.scheduleSheets = list.map((x, i) => Object.assign({}, x, { order: i }));
-    s.updatedAt = new Date().toISOString();
+    s.updatedAt = U.nowStamp();
     await DB.setMeta('settings', s);
   }
 
@@ -285,7 +285,7 @@
         from: fromEl.value.trim(),
         to: toEl.value.trim(),
         duration: (typed && typed !== auto) ? typed : '',
-        updatedAt: new Date().toISOString()
+        updatedAt: U.nowStamp()
       };
       await DB.put('schedule', obj);
       await App.reload();
@@ -382,7 +382,7 @@
       const srcRows = rowsOf(src);
       for (const r of rowsOf(cur)) await App.softDelete('schedule', r.id);
       for (const r of srcRows) {
-        await DB.put('schedule', Object.assign({}, r, { id: U.uid('sch'), sheetId: cur.id, updatedAt: new Date().toISOString() }));
+        await DB.put('schedule', Object.assign({}, r, { id: U.uid('sch'), sheetId: cur.id, updatedAt: U.nowStamp() }));
       }
       await saveSheets(list.map((x) => x.id === cur.id ? Object.assign({}, x, { notes: (src.notes || []).slice() }) : x));
       await App.reload();

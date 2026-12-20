@@ -200,7 +200,7 @@ window.Actions = window.Actions || {};
         const st = App.state.settings;
         st.themePrimary = p2.primary;
         st.themeSecondary = p2.secondary;
-        st.updatedAt = new Date().toISOString();
+        st.updatedAt = U.nowStamp();
         await DB.setMeta('settings', st);
         Theme.apply(st);
         UI.toast('اتطبقت ألوان «' + p2.name + '»', 'ok', 2200);
@@ -225,7 +225,7 @@ window.Actions = window.Actions || {};
       st.academicYear = U.toLatin(String(f.get('academicYear') || '')).trim();
       if (Theme.hexOk(f.get('themePrimary'))) st.themePrimary = String(f.get('themePrimary'));
       if (Theme.hexOk(f.get('themeSecondary'))) st.themeSecondary = String(f.get('themeSecondary'));
-      st.updatedAt = new Date().toISOString();
+      st.updatedAt = U.nowStamp();
       await DB.setMeta('settings', st);
       App.log('تعديل بيانات المدرسة', 'settings', 'settings', st.schoolName, JSON.stringify(before).slice(0, 300), JSON.stringify(st).slice(0, 300));
       App.applyBrand();
@@ -431,7 +431,7 @@ window.Actions = window.Actions || {};
         grade: m.body.querySelector('#clGrade').value,
         capacity: U.num(m.body.querySelector('#clCap').value),
         room: m.body.querySelector('#clRoom').value.trim(),
-        updatedAt: new Date().toISOString()
+        updatedAt: U.nowStamp()
       };
       await DB.put('classes', obj);
       await App.reload();

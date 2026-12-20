@@ -207,6 +207,12 @@ const U = (function () {
   }
 
   /** PBKDF2 لكلمة المرور */
+  /* ختم الوقت: من ساعة السيرفر (مع تصحيح فرق الساعة) مش من ساعة الجهاز */
+  function nowStamp() {
+    try { if (window.Sync && Sync.nowIso) return Sync.nowIso(); } catch (e) {}
+    return new Date().toISOString();
+  }
+
   async function hashPassword(password, saltHex) {
     const enc = new TextEncoder();
     let salt;
@@ -449,6 +455,6 @@ const U = (function () {
   return {
     ar, toLatin, num, esc, uid, todayISO, parseISO, fmtDate, fmtDateShort, fmtDateTime,
     ageAt, parseNID, compareNames, compareStudents, collator, pct, pctAr, download, enrollNorm, ENROLL_VALUES,
-    readFileText, readFileBuffer, sha256Hex, hashPassword, debounce, plural, parseAnyDate, GOVS, arabizeInputs, enhanceDates, arDigits
+    readFileText, readFileBuffer, sha256Hex, nowStamp, hashPassword, debounce, plural, parseAnyDate, GOVS, arabizeInputs, enhanceDates, arDigits
   };
 })();
