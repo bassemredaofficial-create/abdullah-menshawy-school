@@ -1092,6 +1092,7 @@ window.Sync = (function () {
       state.lastSync = new Date().toISOString();
       state.lastOkAt = state.lastSync;
       state.lastFail = '';
+      backupCatchup();   /* في الخلفية: تعويض رفع نسخة اليوم لو لسه */
       saveJSON('mc_sync_last', state.lastSync);
       if (got && typeof App !== 'undefined' && App.reload) {
         if (App.canReloadNow && !App.canReloadNow()) {
@@ -1163,6 +1164,28 @@ window.Sync = (function () {
       return { error: state.lastBackupError };
     }
   }
+  /* لو نسخة اليوم المحلية مش مرفوعة (مثلًا الجهاز كان مش مسجل دخول وقت أخذها)،
+     تترفع أول ما المزامنة تشتغل — مرة كل نص ساعة على الأكثر */
+  let lastBackupCatchup = 0;
+  async function backupCatchup() {
+    if (!canSync()) return;
+    const now = Date.now();
+    if (now - lastBackupCatchup < 30 * 60 * 1000) return;
+    lastBackupCatchup = now;
+    try {
+      const snaps = await DB.getAll('snapshots');
+      if (!snaps || !snaps.length) return;
+      snaps.sort((a, b) => String(b.ts || '').localeCompare(String(a.ts || '')));
+      const newest = snaps[0];
+      const age = now - new Date(newest.ts || 0).getTime();
+      if (!(age >= 0) || age > 48 * 3600 * 1000) return;   /* النسخة قديمة — مش بنرفعها */
+      const day = String(newest.ts || '').slice(0, 10);
+      const rows = await listBackups();
+      if ((rows || []).some(r => String(r.id).indexOf(day) >= 0)) return;   /* مرفوعة خلاص */
+      await uploadBackup(newest);
+    } catch (e) { /* لا شيء */ }
+  }
+
   async function listBackups() {
     if (!canSync()) return [];
     try {
