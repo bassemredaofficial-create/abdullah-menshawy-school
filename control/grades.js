@@ -15,6 +15,23 @@ const Grades = (function () {
     tab: 'entry', grade: '', classId: '', subjectId: '', term: 1,
     mode: 'detailed', stage: 'yearwork', examMode: 'seat', showAbsence: true
   };
+  /* نحفظ اختيار الشاشة (المادة/الفصل/الترم...) عشان مايرجعش لأول قيمة لوحده بعد إعادة التحميل
+     — رجوع الترم للأول كان بيخلي المادة المقفولة تبان مفتوحة. */
+  const GUI_KEY = 'mc_grade_ui';
+  try {
+    const savedUI = JSON.parse(localStorage.getItem(GUI_KEY) || 'null');
+    if (savedUI && typeof savedUI === 'object') {
+      ['tab', 'grade', 'classId', 'subjectId', 'mode', 'stage', 'examMode'].forEach((k) => {
+        if (savedUI[k] != null) App.gradeUI[k] = savedUI[k];
+      });
+      if (Number(savedUI.term) === 1 || Number(savedUI.term) === 2) App.gradeUI.term = Number(savedUI.term);
+      if (typeof savedUI.showAbsence === 'boolean') App.gradeUI.showAbsence = savedUI.showAbsence;
+    }
+  } catch (e) { /* لا شيء */ }
+  function saveGradeUI() {
+    try { localStorage.setItem(GUI_KEY, JSON.stringify(App.gradeUI)); } catch (e) { /* لا شيء */ }
+  }
+
   const ui = () => App.gradeUI;
 
   /* ---------- مساعدات ---------- */
@@ -93,6 +110,7 @@ const Grades = (function () {
 
   /* ---------- شاشة الرصد ---------- */
   Screens.grades = function () {
+  saveGradeUI();
     const u = ui();
     const grades = (App.state.settings.grades || []);
     if (!u.grade && grades.length) u.grade = grades[0];
