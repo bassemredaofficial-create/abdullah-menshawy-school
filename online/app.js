@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٣٢';
+const APP_VERSION = '٢٠٢٦.١٢.١٣٣';
 
 const App = (function () {
   const PERMS = {
@@ -1158,6 +1158,67 @@ document.addEventListener('DOMContentLoaded', () => {
     App.log('تعديل لجنة تلميذ', 'students', id, obj.name, before ? ('لجنة ' + before) : 'بدون', 'لجنة ' + num);
     UI.toast('اتحفظت لجنة ' + obj.name + ': ' + U.ar(num), 'ok', 2400);
     App.render(); goNext();
+  };
+
+  /* تعيين لجنة تلميذ من القائمة المنسدلة (بالـid) */
+  App.setCommitteeById = async function (studentId, committeeId) {
+    if (!App.can('edit')) { UI.toast('غير مسموح لك بتعديل البيانات', 'bad'); App.render(); return; }
+    const obj = App.state.students.find(x => x.id === studentId);
+    if (!obj) return;
+    const before = App.committeeNumberOf(obj);
+    if (!committeeId) {
+      if (!obj.committeeId) { App.render(); return; }
+      await DB.put('students', Object.assign({}, obj, { committeeId: '', updatedAt: U.nowStamp() }));
+      await App.reload();
+      App.log('إزالة لجنة تلميذ', 'students', studentId, obj.name, before ? ('لجنة ' + before) : 'بدون', 'بدون');
+      UI.toast('اتشالت لجنة ' + obj.name, 'ok', 2200);
+      App.render();
+      return;
+    }
+    const com = (App.state.committees || []).find(c => c.id === committeeId);
+    if (!com) { UI.toast('اللجنة مش موجودة — حدّث الصفحة وجرب', 'bad', 3500); App.render(); return; }
+    if (obj.committeeId === com.id) { App.render(); return; }
+    const members = (App.state.students || []).filter(x => x.committeeId === com.id && x.id !== studentId && (x.status || 'مقيد') === 'مقيد');
+    const cap = Number(com.capacity || App.state.settings.studentsPerCommittee || 40);
+    if (members.length + 1 > cap) UI.toast('تنبيه: لجنة ' + U.ar(com.number) + ' تعدّت السعة — ' + U.ar(members.length + 1) + ' من ' + U.ar(cap), 'warn', 5000);
+    const kind = String(com.kind || '').trim();
+    const sg = String(obj.gender || '').trim();
+    if (kind && kind !== 'مشترك' && sg) {
+      const ok = (kind === 'بنين' && sg === 'ذكر') || (kind === 'بنات' && sg === 'أنثى');
+      if (!ok) UI.toast('تنبيه: لجنة ' + U.ar(com.number) + ' ' + kind + ' وانت بتحط فيها تلميذ ' + sg, 'warn', 5000);
+    }
+    await DB.put('students', Object.assign({}, obj, { committeeId: com.id, updatedAt: U.nowStamp() }));
+    await App.reload();
+    App.log('تعديل لجنة تلميذ', 'students', studentId, obj.name, before ? ('لجنة ' + before) : 'بدون', 'لجنة ' + com.number);
+    UI.toast('اتحفظت لجنة ' + obj.name + ': ' + U.ar(com.number), 'ok', 2400);
+    App.render();
+  };
+
+  /* إنشاء لجنة جديدة من شاشة التلاميذ وربط التلميذ بيها */
+  App.newCommitteeFor = function (studentId) {
+    const m = UI.modal({
+      title: 'لجنة جديدة',
+      body: `${UI.field('رقم اللجنة', `<input id="ncNum" inputmode="numeric" placeholder="مثال: ٩">`)}
+        ${UI.field('النوع', `<select id="ncKind"><option value="">—</option><option value="بنين">بنين</option><option value="بنات">بنات</option><option value="مشترك">مشترك</option></select>`)}
+        <div class="small muted">هتتعمل لجنة برقم جديد وتتضاف لقائمة اللجان، والتلميذ هيتحط فيها.</div>`,
+      footer: `<button class="btn btn-primary" data-ok>إنشاء وربط</button><button class="btn" data-cancel>إلغاء</button>`
+    });
+    m.foot.querySelector('[data-cancel]').addEventListener('click', () => { m.close(); App.render(); });
+    m.foot.querySelector('[data-ok]').addEventListener('click', async () => {
+      const num = Number(U.toLatin(m.body.querySelector('#ncNum').value || '').trim());
+      const kind = m.body.querySelector('#ncKind').value;
+      if (!Number.isFinite(num) || num < 1) { UI.toast('اكتب رقم لجنة صحيح', 'bad', 3000); return; }
+      if ((App.state.committees || []).some(c => Number(c.number) === num)) { UI.toast('فيه لجنة بالرقم ده بالفعل — اختارها من القائمة', 'bad', 3500); return; }
+      m.close();
+      const com = {
+        id: U.uid('com'), number: num, location: 'لجنة ' + U.ar(num), fromSeat: 0, toSeat: 0,
+        capacity: Number(App.state.settings.studentsPerCommittee) || 40, kind: kind || '', createdAt: new Date().toISOString()
+      };
+      await DB.put('committees', Object.assign({}, com, { updatedAt: U.nowStamp() }));
+      await App.reload();
+      App.log('إنشاء لجنة', 'committees', com.id, 'لجنة ' + U.ar(num), '', kind || '—');
+      await App.setCommitteeById(studentId, com.id);
+    });
   };
 
   App.bindCommitteeInputs = function () {
