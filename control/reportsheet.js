@@ -94,7 +94,8 @@ const ReportSheet = (function () {
         const ib = cls.findIndex(c => c.id === b.classId);
         const ca = ia < 0 ? 99 : ia, cb = ib < 0 ? 99 : ib;
         if (ca !== cb) return ca - cb;
-        return String(a.name || '').localeCompare(String(b.name || ''), 'ar');
+        /* نفس ترتيب كشوف الفصول المعتمد: البنين الأول ثم البنات، وكل مجموعة أبجدياً */
+        return U.compareStudents(a, b);
       });
   }
 
