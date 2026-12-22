@@ -14,7 +14,7 @@ const Print = (function () {
   };
   const PRINT_DEFAULTS = {
     paper: 'A4', orientation: 'portrait', top: 10, right: 10, bottom: 10, left: 10,
-    fontScale: 100, perPage: 4, order: 'seat', showTimes: false
+    fontScale: 100, perPage: 4, order: 'seat', showTimes: true
   };
 
   function printSettings() {
@@ -179,7 +179,8 @@ const Print = (function () {
         <div class="small muted" style="margin:4px 0 8px">علامة الصح = يظهر على الطباعة. الأسهم بترتّب من اليمين للشمال. «سطر فاضي» بيطبع خط للتوقيع باليد من غير اسم.</div>
         ${UI.field('استثناء لتقرير (اختياري)', `<select id="psSigReport"><option value="">كل التقارير — الإعداد العام</option>${SIG_REPORTS.map(r => `<option value="${r.key}">${U.esc(r.label)}</option>`).join('')}</select>`)}
         <div id="psSigRepBox" class="small muted" style="margin-top:4px"></div>
-        <div class="small muted">الإعدادات بتتحفظ وتتطبق على كل التقارير، والهوامش بالمليمتر.</div>`,
+        <div class="small muted">الإعدادات بتتحفظ وتتطبق على كل التقارير، والهوامش بالمليمتر.</div>
+        <div class="small muted" style="margin-top:4px">لو ظهر وقت الطباعة أسفل الورقة وانت بتطبع من المتصفح: اقفل خيار «Headers and footers» من نافذة الطباعة مرة واحدة. في برنامج الويندوز الوقت مش بيظهر أصلًا.</div>`,
       footer: `<button class="btn btn-primary" data-save>حفظ وتطبيق</button><button class="btn" data-reset>الافتراضي</button><button class="btn" data-cancel>إلغاء</button>`
     });
     /* ---- قسم التوقيعات: مسودة محلية ثم حفظ ---- */
@@ -893,7 +894,7 @@ const Print = (function () {
     const root = document.getElementById('printRoot');
     const sz = paperSize(p);
     root.innerHTML = `<div class="print-bar">
-      <button class="btn btn-primary" onclick="window.print()">طباعة</button>
+      <button class="btn btn-primary" onclick="Print.doPrint()">طباعة</button>
       <button class="btn" onclick="Print.close()">إغلاق</button>
       <button class="btn" onclick="Print.settings()">إعدادات الطباعة</button>
       <span class="print-margins" style="display:inline-flex;gap:6px;align-items:center;font-size:12px">
@@ -945,13 +946,21 @@ const Print = (function () {
     UI.toast('رجعت الهوامش للافتراضي', 'ok', 4000);
   }
 
+  /* الطباعة: في نسخة الويندوز بنطبع من البرنامج نفسه من غير هيدر/فوتر (مفيش وقت طباعة تحت الورقة) */
+  function doPrint() {
+    if (window.menshawyDesktop && typeof window.menshawyDesktop.print === 'function') {
+      try { window.menshawyDesktop.print({}); return; } catch (e) { /* نرجع للطباعة العادية */ }
+    }
+    window.print();
+  }
+
   function close() {
     const root = document.getElementById('printRoot');
     root.classList.remove('on');
     root.innerHTML = '';
   }
 
-  return { open, close, head, sign, sigItems, refreshSignatures, zoom, fitWidth, showTimes, sigSettings, SIG_ITEMS, SIG_REPORTS, SIG_DEFAULTS, saveSigSettings, resetMargins, settings: settingsModal, printSettings, applyPrintSettings, sortStudents, PRINT_DEFAULTS, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, invigilatorsExamPage, invigilatorCardPage, correctorsSheetPage, correctorCardPage, conflictsPage, studentCard, examSchedulePage, scheduleTable, scheduleRowsFor, durationWords, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
+  return { open, close, doPrint, head, sign, sigItems, refreshSignatures, zoom, fitWidth, showTimes, sigSettings, SIG_ITEMS, SIG_REPORTS, SIG_DEFAULTS, saveSigSettings, resetMargins, settings: settingsModal, printSettings, applyPrintSettings, sortStudents, PRINT_DEFAULTS, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, invigilatorsExamPage, invigilatorCardPage, correctorsSheetPage, correctorCardPage, conflictsPage, studentCard, examSchedulePage, scheduleTable, scheduleRowsFor, durationWords, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
 })();
 
 (function () {
