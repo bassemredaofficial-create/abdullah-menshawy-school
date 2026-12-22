@@ -180,6 +180,7 @@ window.Actions = window.Actions || {};
           <button class="btn" data-action="seating-auto-seats">توزيع أرقام الجلوس تلقائياً</button>
           <button class="btn btn-primary" data-action="seating-auto-committees">توزيع اللجان تلقائياً</button>
           <button class="btn" data-action="committee-add">إضافة لجنة</button>
+          <button class="btn btn-ghost" data-action="seating-clear-seats" type="button" title="تفريغ أرقام الجلوس مع نسخة احتياطية">تفريغ أرقام الجلوس</button>
         </div>
       </div>
       <div class="card-body tight">
@@ -258,6 +259,27 @@ window.Actions = window.Actions || {};
   };
 
   /* ------------ إجراءات ------------ */
+
+  /* تفريغ أرقام الجلوس لكل التلاميذ — بنسخة احتياطية قبلها (الرقم السري واللجنة مايتلمسوش) */
+  Actions['seating-clear-seats'] = async function () {
+    if (!App.can('settings')) return UI.toast('التفريغ لمدير المدرسة أو مسئول الحاسب فقط', 'bad', 4000);
+    const list = (App.state.students || []).filter((s) => s.seatNumber != null && s.seatNumber !== '');
+    if (!list.length) return UI.toast('مفيش أرقام جلوس مكتوبة أصلاً', 'ok', 3000);
+    const ok = await UI.confirm({
+      title: 'تفريغ أرقام الجلوس',
+      message: 'هيتم تفريغ رقم الجلوس لـ' + U.ar(list.length) + ' تلميذ. الرقم السري واللجنة وكل بيانات تانية مش هتتلمس.',
+      detail: 'هيتم أخذ نسخة احتياطية تلقائية قبل التفريغ. ترجع الأرقام باسترجاع النسخة أو بزرار «ترقيم بالتسلسل».',
+      danger: true, okText: 'فضّي الأرقام'
+    });
+    if (!ok) return;
+    const snap = await App.snapshot('قبل تفريغ أرقام الجلوس');
+    const changed = list.map((s) => Object.assign({}, s, { seatNumber: null, updatedAt: U.nowStamp() }));
+    await DB.bulkPut('students', changed);
+    await App.reload();
+    App.log('تفريغ أرقام الجلوس', 'students', '', '', U.ar(changed.length) + ' تلميذ', 'اتفرغوا');
+    UI.toast('اتفرّغت أرقام الجلوس لـ' + U.ar(changed.length) + ' تلميذ — النسخة الاحتياطية: ' + (snap && snap.label ? snap.label : 'تلقائية'), 'ok', 6000);
+    App.render();
+  };
 
   Actions['seating-auto-seats'] = async function () {
     const students = studentsWithSeat();
