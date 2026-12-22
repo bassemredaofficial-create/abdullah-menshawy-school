@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٣٠';
+const APP_VERSION = '٢٠٢٦.١٢.١٣١';
 
 const App = (function () {
   const PERMS = {
@@ -1193,9 +1193,63 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   /* ربط خانات رقم الجلوس في أي شاشة (Enter يحفظ وينتقل للخانة اللي بعدها) */
+  /* تنقل بالأسهم بين خانات التحرير (رقم الجلوس / الرقم السري / اللجنة) — زي الإكسل */
+  App.cellNavKey = function (e) {
+    const el = e.target;
+    if (!el || el.tagName !== 'INPUT') return false;
+    if (!el.dataset.seatFor && !el.dataset.secretFor && !el.dataset.committeeFor) return false;
+    const key = e.key;
+    const isArrow = key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown';
+    if (!isArrow && key !== 'Tab') return false;
+    const all = Array.from(document.querySelectorAll('[data-seat-for],[data-secret-for],[data-committee-for]'));
+    if (!all.length) return false;
+    const rows = [];
+    all.forEach((inp) => {
+      const tr = inp.closest('tr');
+      if (!tr) return;
+      let r = rows.find((x) => x.tr === tr);
+      if (!r) { r = { tr, cells: [] }; rows.push(r); }
+      r.cells.push(inp);
+    });
+    const rowIdx = rows.findIndex((r) => r.cells.indexOf(el) >= 0);
+    if (rowIdx < 0) return false;
+    const colIdx = rows[rowIdx].cells.indexOf(el);
+    const focusCell = (inp) => {
+      if (!inp) return;
+      inp.focus();
+      try { inp.select(); } catch (err) {}
+    };
+    /* في RTL: أول خانة في الصف هي اليمين — فالسهم الشمال بيروح للخانة اللي بعدها في الترتيب */
+    if (key === 'ArrowLeft') { focusCell(rows[rowIdx].cells[colIdx + 1]); e.preventDefault(); return true; }
+    if (key === 'ArrowRight' || key === 'Tab') {
+      if (key === 'Tab') { e.preventDefault(); }
+      focusCell(rows[rowIdx].cells[colIdx - 1]);
+      if (key === 'ArrowRight') e.preventDefault();
+      return true;
+    }
+    if (key === 'ArrowDown' || key === 'Enter') {
+      if (key === 'Enter') return false; /* Enter بيتعامل معاه حفظ الخانة */
+      const next = rows[rowIdx + 1];
+      focusCell(next ? next.cells[Math.min(colIdx, next.cells.length - 1)] : null);
+      e.preventDefault();
+      return true;
+    }
+    if (key === 'ArrowUp') {
+      const prev = rows[rowIdx - 1];
+      focusCell(prev ? prev.cells[Math.min(colIdx, prev.cells.length - 1)] : null);
+      e.preventDefault();
+      return true;
+    }
+    return false;
+  };
+
   App.bindSeatInputs = function () {
     if (App.bindSecretInputs) App.bindSecretInputs();
     if (App.bindCommitteeInputs) App.bindCommitteeInputs();
+    if (!App._cellNavBound) {
+      App._cellNavBound = true;
+      document.addEventListener('keydown', (e) => { App.cellNavKey(e); }, true);
+    }
     document.querySelectorAll('[data-seat-for]').forEach((inp) => {
       if (inp.dataset.boundSeat === '1') return;
       inp.dataset.boundSeat = '1';
