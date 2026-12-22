@@ -481,3 +481,17 @@ table.sc-tbl td.sc-sub{text-align:right}
   .sc-page{padding:6mm}
   .sc-card{break-inside:avoid}
 }
+
+/* كشف الرصد العام */
+.rs-tbl{font-size:11px;border-collapse:collapse}
+.rs-tbl th,.rs-tbl td{border:1px solid #d9d2c6;padding:2px 4px;white-space:nowrap}
+.rs-tbl thead th{background:#f3efe7;position:sticky;top:0;z-index:2}
+.rs-tbl th.rs-sub{background:#e9e2d5;font-size:11px}
+.rs-tbl th.rs-sub2{font-size:9.5px;background:#f3efe7}
+.rs-tbl .rs-exam{background:#fbf9f5}
+.rs-tbl .rs-absent{color:#a11f2c;font-weight:700}
+.rs-tbl .rs-stick{position:sticky;background:#fff;z-index:1}
+.rs-tbl .rs-stick.rs-name{right:0;min-width:170px;text-align:right}
+.rs-tbl thead .rs-stick{z-index:3;background:#f3efe7}
+.rs-tbl .rs-limits td{background:#faf7f2;font-size:10px}
+.rs-tbl .rs-cls{white-space:nowrap;font-size:10px;color:#6b6255}
