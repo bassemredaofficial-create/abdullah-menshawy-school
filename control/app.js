@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٣٤';
+const APP_VERSION = '٢٠٢٦.١٢.١٣٥';
 
 const App = (function () {
   const PERMS = {
@@ -1038,7 +1038,15 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!obj) return;
     const restore = () => { if (el) el.value = (obj.seatNumber == null || obj.seatNumber === '') ? '' : U.ar(obj.seatNumber); };
     const v = U.toLatin(String(raw == null ? '' : raw)).trim();
-    if (v === '') { UI.toast('رقم الجلوس ممنوع يكون فاضي', 'bad', 3500); restore(); return; }
+    if (v === '') {
+      if (obj.seatNumber == null || obj.seatNumber === '') { restore(); return; }
+      await DB.put('students', Object.assign({}, obj, { seatNumber: null, updatedAt: U.nowStamp() }));
+      await App.reload();
+      App.log('مسح رقم جلوس', 'students', id, obj.name, String(obj.seatNumber), '');
+      UI.toast('اتمسح رقم الجلوس — ' + obj.name, 'ok', 2200);
+      App.renderKeepPlace(nextId ? '[data-seat-for="' + nextId + '"]' : '');
+      return;
+    }
     const num = Number(v);
     if (!Number.isFinite(num) || num < 1 || Math.floor(num) !== num) { UI.toast('اكتب رقم صحيح أكبر من صفر', 'bad', 3500); restore(); return; }
     const dup = App.state.students.find(x => x.id !== id && Number(x.seatNumber) === num && (x.status || 'مقيد') === 'مقيد');
@@ -1071,7 +1079,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const v = U.toLatin(String(raw == null ? '' : raw)).trim();
     if (v === '') {
       if (!App.secretOf(obj)) { restore(); return; }
-      await DB.put('students', Object.assign({}, obj, { secretCode1: '', updatedAt: U.nowStamp() }));
+      await DB.put('students', Object.assign({}, obj, { secretCode1: null, updatedAt: U.nowStamp() }));
       await App.reload();
       App.log('مسح رقم سري', 'students', id, obj.name, App.secretOf(obj), '');
       UI.toast('اتمسح الرقم السري — ' + obj.name, 'ok', 2200);
