@@ -707,7 +707,7 @@ const Print = (function () {
     </tr>`).join('');
     const planLine = info ? `المخطط: أولى ${U.ar(info.g1 || 0)} · ثانية ${U.ar(info.g2 || 0)} · الإجمالي ${U.ar((info.g1 || 0) + (info.g2 || 0))}` : '';
     return `<div class="page">
-      ${head(`كشف لجنة ${U.ar(info ? info.number : '')}`, `${info ? U.esc(info.gender || '') + ' — ' : ''}${planLine}`)}
+      ${head(`كشف لجنة ${U.ar(info ? info.number : '')}`, `${info && info.kind ? U.esc(info.kind) + ' — ' : ''}${info ? U.esc(info.gender || '') + ' — ' : ''}${planLine}`)}
       <div class="alert alert-info" style="font-size:9pt;margin-bottom:4mm">عدد المثبت على اللجنة: ${U.ar(ordered.length)} تلميذاً — الترتيب: ${order === 'mix' ? 'تناوب أولى وتانية' : 'أرقام الجلوس'}</div>
       <table class="p-tbl">
         <thead><tr><th style="width:6%">م</th><th style="width:12%">رقم الجلوس</th><th>اسم التلميذ</th><th style="width:18%">الصف</th><th style="width:10%">الفصل</th><th style="width:9%">النوع</th></tr></thead>
@@ -896,12 +896,13 @@ const Print = (function () {
       <td class="num">${r.committee ? U.ar(r.committee) : '—'}</td>
       <td class="num">${r.seat ? U.ar(r.seat) : '—'}</td>
       <td class="num" style="font-weight:700">${U.esc(r.secret || '—')}</td>
+      <td class="num">${U.esc(r.kind || '—')}</td>
       ${hideNames ? '' : `<td class="name">${U.esc(r.name || '')}</td>`}
-    </tr>`).join('') : `<tr><td colspan="${hideNames ? 4 : 5}" style="text-align:center;padding:6mm">لا توجد بيانات</td></tr>`;
+    </tr>`).join('') : `<tr><td colspan="${hideNames ? 5 : 6}" style="text-align:center;padding:6mm">لا توجد بيانات</td></tr>`;
     return `<div class="page">
       ${head('كشف ربط رقم الجلوس بالرقم السري')}
       <table class="p-tbl">
-        <thead><tr><th style="width:8%">م</th><th style="width:14%">اللجنة</th><th style="width:16%">رقم الجلوس</th><th style="width:22%">الرقم السري</th>${hideNames ? '' : '<th>اسم التلميذ</th>'}</tr></thead>
+        <thead><tr><th style="width:8%">م</th><th style="width:14%">اللجنة</th><th style="width:14%">رقم الجلوس</th><th style="width:18%">الرقم السري</th><th style="width:12%">نوع اللجنة</th>${hideNames ? '' : '<th>اسم التلميذ</th>'}</tr></thead>
         <tbody>${body}</tbody>
       </table>
       ${sign({ report: 'secretlink' })}

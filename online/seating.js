@@ -51,6 +51,30 @@ window.Actions = window.Actions || {};
       .map((s) => Object.assign({}, s, gradeOfStudent(s)));
   }
 
+  /* نوع اللجنة: بنين / بنات / مشترك — لو مش محدد بيتستنتج من الطلبة الحاليين */
+  function committeeKindOf(c) {
+    if (!c) return '';
+    if (c.kind === 'بنين' || c.kind === 'بنات' || c.kind === 'مشترك') return c.kind;
+    const list = (App.state.students || []).filter((s) => s.committeeId === c.id && (s.status || 'مقيد') === 'مقيد');
+    if (!list.length) return '';
+    const b = list.filter((s) => genderKeyOf(s) === 'boy').length;
+    const g = list.filter((s) => genderKeyOf(s) === 'girl').length;
+    if (b && !g) return 'بنين';
+    if (g && !b) return 'بنات';
+    if (b && g) return 'مشترك';
+    return '';
+  }
+
+  /* طالب نوعه مخالف لنوع لجنته؟ (المشترك مفيش تحذير) */
+  function kindMismatch(s, c) {
+    const k = committeeKindOf(c);
+    if (!k || k === 'مشترك') return false;
+    const gk = genderKeyOf(s);
+    if (gk === 'boy') return k === 'بنات';
+    if (gk === 'girl') return k === 'بنين';
+    return false;
+  }
+
   function planCard() {
     const plan = committeePlan();
     const st = App.state.settings || {};
@@ -148,6 +172,12 @@ window.Actions = window.Actions || {};
         <td class="num">${c.toSeat ? U.ar(c.toSeat) : '—'}</td>
         <td class="num">${U.ar(n)}</td>
         <td class="num">${cap ? U.ar(cap) : '—'}</td>
+        <td><select class="inline mini" data-kind-for="${c.id}" title="نوع اللجنة">
+          <option value=""${committeeKindOf(c) === '' ? ' selected' : ''}>—</option>
+          <option value="بنين"${committeeKindOf(c) === 'بنين' ? ' selected' : ''}>بنين</option>
+          <option value="بنات"${committeeKindOf(c) === 'بنات' ? ' selected' : ''}>بنات</option>
+          <option value="مشترك"${committeeKindOf(c) === 'مشترك' ? ' selected' : ''}>مشترك</option>
+        </select></td>
         <td>${gTxt}</td>
         <td>${ok ? UI.badge('مكتمل', 'ok') : UI.badge('ناقص', 'warn')}</td>
         <td class="num">
@@ -171,6 +201,15 @@ window.Actions = window.Actions || {};
     ${students.length === 0 ? `<div class="alert alert-info">أضف التلاميذ أولاً من شاشة «التلاميذ»، ثم وزّع أرقام الجلوس واللجان.</div>` : ''}
 
 
+    ${(() => {
+      const bad = (App.state.students || []).filter((s) => {
+        const c = committees.find((x) => x.id === s.committeeId);
+        return c && (s.status || 'مقيد') === 'مقيد' && kindMismatch(s, c);
+      });
+      if (!bad.length) return '';
+      return `<div class="alert alert-warn" style="font-weight:700">تنبيه: ${U.ar(bad.length)} تلميذ نوعه مخالف لنوع لجنته. <button class="btn btn-sm" data-action="seating-show-mismatch" type="button">اعرض المخالفين</button> ${App.seatingUI && App.seatingUI.onlyMismatch ? '<button class="btn btn-sm btn-ghost" data-action="seating-show-mismatch" type="button">رجّع الكل</button>' : ''}</div>`;
+    })()}
+
     ${mixedCommittees.length ? `<div class="alert alert-warn" style="font-weight:700">تنبيه: ${U.ar(mixedCommittees.length)} لجنة فيها بنين وبنات مع بعض: ${mixedCommittees.map(c => 'لجنة ' + U.ar(c.number)).join('، ')} — استخدم «توزيع اللجان تلقائياً»، أو عدّل لجنة التلميذ يدويًا من الجدول تحت.</div>` : (committees.length ? `<div class="alert alert-ok">مفيش لجنة مختلطة: كل لجنة بنين لوحدها أو بنات لوحدها.</div>` : '')}
 
     <div class="card">
@@ -189,10 +228,10 @@ window.Actions = window.Actions || {};
           <table class="tbl">
             <thead><tr>
               <th class="num">رقم اللجنة</th><th>المقر</th><th class="num">من رقم جلوس</th><th class="num">إلى رقم جلوس</th>
-              <th class="num">العدد</th><th class="num">السعة</th><th>بنين / بنات</th><th>الحالة</th><th class="num">أدوات</th>
+              <th class="num">العدد</th><th class="num">السعة</th><th>النوع</th><th>التركيب الفعلي</th><th>الحالة</th><th class="num">أدوات</th>
             </tr></thead>
             <tbody>${rows}</tbody>
-            <tfoot><tr><td colspan="4">الإجمالي</td><td class="num">${U.ar(totalAssigned)}</td><td colspan="4">${complete ? UI.badge('العدد مكتمل ✓', 'ok') : UI.badge('العدد غير مكتمل', 'warn')}</td></tr></tfoot>
+            <tfoot><tr><td colspan="4">الإجمالي</td><td class="num">${U.ar(totalAssigned)}</td><td colspan="5">${complete ? UI.badge('العدد مكتمل ✓', 'ok') : UI.badge('العدد غير مكتمل', 'warn')}</td></tr></tfoot>
           </table>
         </div>` : UI.emptyState('لا توجد لجان بعد', 'اضغط «توزيع اللجان تلقائياً» أو أضف لجنة يدوياً')}
       </div>
@@ -236,7 +275,13 @@ window.Actions = window.Actions || {};
     const list = mode === 'class'
       ? Print.classSort(studentsWithSeat())
       : studentsWithSeat().slice().sort((a, b) => (a.seatNumber || 999999) - (b.seatNumber || 999999));
-    const filtered = q ? list.filter(s => s.name.includes(q) || String(s.seatNumber || '').includes(U.toLatin(q))) : list;
+    let filtered = q ? list.filter(s => s.name.includes(q) || String(s.seatNumber || '').includes(U.toLatin(q))) : list;
+    if (App.seatingUI && App.seatingUI.onlyMismatch) {
+      filtered = filtered.filter((s) => {
+        const c = (App.state.committees || []).find((x) => x.id === s.committeeId);
+        return c && kindMismatch(s, c);
+      });
+    }
     if (!filtered.length) return `<tr><td colspan="7">${UI.emptyState('لا يوجد تلاميذ مطابقون')}</td></tr>`;
     return filtered.map((s, i) => {
       const c = App.state.committees.find(c => c.id === s.committeeId);
@@ -278,6 +323,12 @@ window.Actions = window.Actions || {};
     await App.reload();
     App.log('تفريغ أرقام الجلوس', 'students', '', '', U.ar(changed.length) + ' تلميذ', 'اتفرغوا');
     UI.toast('اتفرّغت أرقام الجلوس لـ' + U.ar(changed.length) + ' تلميذ — النسخة الاحتياطية: ' + (snap && snap.label ? snap.label : 'تلقائية'), 'ok', 6000);
+    App.render();
+  };
+
+  Actions['seating-show-mismatch'] = function () {
+    App.seatingUI = App.seatingUI || {};
+    App.seatingUI.onlyMismatch = !App.seatingUI.onlyMismatch;
     App.render();
   };
 
@@ -518,9 +569,10 @@ window.Actions = window.Actions || {};
     const n = Number(el.dataset.n || (document.getElementById('cmPick') || {}).value || 0);
     if (!n) return UI.toast('اختار لجنة من القائمة الأول', 'warn', 3000);
     const plan = committeePlan().find((p) => p.number === n) || { number: n, g1: 0, g2: 0, gender: '' };
+    const comRec = (App.state.committees || []).find((c) => Number(c.number) === n);
     const list = committeeStudents(n);
     const order = (App.seatingUI && App.seatingUI.order) || 'class';
-    Print.open(Print.committeeSheetPage(plan, list, { order }));
+    Print.open(Print.committeeSheetPage(Object.assign({}, plan, { kind: committeeKindOf(comRec) }), list, { order }));
   };
 
   /* ترقيم جلوس لجنة بالتسلسل حسب الترتيب المعروض — بمعاينة ومن غير تكرار */
@@ -634,7 +686,7 @@ window.Actions = window.Actions || {};
     const list = st.filter((s) => (s.status || 'مقيد') === 'مقيد')
       .map((s) => {
         const c = (App.state.committees || []).find((x) => x.id === s.committeeId);
-        return { committee: c ? Number(c.number) : 0, seat: Number(s.seatNumber) || 0, secret: String(s.secretCode1 || s.secretCode2 || ''), name: s.name };
+        return { committee: c ? Number(c.number) : 0, seat: Number(s.seatNumber) || 0, secret: String(s.secretCode1 || s.secretCode2 || ''), name: s.name, kind: c ? committeeKindOf(c) : '' };
       })
       .filter((r) => r.seat || r.secret);
     if (!list.length) return UI.toast('لا يوجد بيانات كافية', 'warn');
@@ -661,13 +713,13 @@ window.Actions = window.Actions || {};
     const list = ord === 'class' ? Print.classSort(base) : base.slice().sort((a, b) => (Number(a.seatNumber) || 0) - (Number(b.seatNumber) || 0));
     const st = App.state.settings || {};
     const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    const head = ['م', 'رقم الجلوس', 'الرقم السري', 'اسم التلميذ', 'الصف', 'الفصل', 'النوع'];
+    const head = ['م', 'رقم الجلوس', 'الرقم السري', 'اسم التلميذ', 'الصف', 'الفصل', 'النوع', 'نوع اللجنة'];
     const th = head.map((h) => `<th style="border:1px solid #000;background:#e8e8e8">${esc(h)}</th>`).join('');
-    const tr = list.map((s, i) => `<tr><td style="border:1px solid #000;text-align:center">${i + 1}</td><td style="border:1px solid #000;text-align:center">${esc(s.seatNumber || '')}</td><td style="border:1px solid #000;text-align:center">${esc(s.secretCode1 || s.secretCode2 || '')}</td><td style="border:1px solid #000">${esc(s.name)}</td><td style="border:1px solid #000;text-align:center">${esc(s.grade)}</td><td style="border:1px solid #000;text-align:center">${esc(s.className)}</td><td style="border:1px solid #000;text-align:center">${esc(s.gender || '')}</td></tr>`).join('');
+    const tr = list.map((s, i) => `<tr><td style="border:1px solid #000;text-align:center">${i + 1}</td><td style="border:1px solid #000;text-align:center">${esc(s.seatNumber || '')}</td><td style="border:1px solid #000;text-align:center">${esc(s.secretCode1 || s.secretCode2 || '')}</td><td style="border:1px solid #000">${esc(s.name)}</td><td style="border:1px solid #000;text-align:center">${esc(s.grade)}</td><td style="border:1px solid #000;text-align:center">${esc(s.className)}</td><td style="border:1px solid #000;text-align:center">${esc(s.gender || '')}</td><td style="border:1px solid #000;text-align:center">${esc((App.state.committees || []).reduce((acc, c) => acc || (c.id === s.committeeId ? committeeKindOf(c) : ''), ''))}</td></tr>`).join('');
     const html = `<html dir="rtl"><head><meta charset="utf-8"></head><body>
       <table cellspacing="0" cellpadding="4" style="font-family:Arial;font-size:10pt">
-        <tr><td colspan="7" style="text-align:center;font-size:13pt;font-weight:bold">كشف لجنة ${esc(n)} — ${esc(plan.gender || '')}</td></tr>
-        <tr><td colspan="7" style="text-align:center">${esc(st.schoolName || '')} — المخطط: أولى ${esc(plan.g1)} · ثانية ${esc(plan.g2)} · الإجمالي ${esc(plan.g1 + plan.g2)}</td></tr>
+        <tr><td colspan="8" style="text-align:center;font-size:13pt;font-weight:bold">كشف لجنة ${esc(n)} — ${esc(plan.gender || '')}</td></tr>
+        <tr><td colspan="8" style="text-align:center">${esc(st.schoolName || '')} — المخطط: أولى ${esc(plan.g1)} · ثانية ${esc(plan.g2)} · الإجمالي ${esc(plan.g1 + plan.g2)}</td></tr>
         <tr>${th}</tr>${tr}
       </table></body></html>`;
     const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });
@@ -683,6 +735,23 @@ window.Actions = window.Actions || {};
   /* ربط شاشة اللجان: ترتيب الكشف + تحديث الإجماليات لحظيًا */
   App.bindSeating = function () {
     App.bindSeatInputs();
+    document.querySelectorAll('[data-kind-for]').forEach((sel) => {
+      if (sel.dataset.boundKind === '1') return;
+      sel.dataset.boundKind = '1';
+      sel.addEventListener('change', async () => {
+        if (!App.can('edit')) { UI.toast('غير مسموح لك بتعديل البيانات', 'bad'); App.render(); return; }
+        const c = (App.state.committees || []).find((x) => x.id === sel.dataset.kindFor);
+        if (!c) return;
+        const before = committeeKindOf(c);
+        const after = sel.value;
+        if (before === after) return;
+        await DB.put('committees', Object.assign({}, c, { kind: after, updatedAt: U.nowStamp() }));
+        await App.reload();
+        App.log('تعديل نوع لجنة', 'committees', c.id, 'لجنة ' + c.number, before || '—', after || '—');
+        UI.toast('نوع لجنة ' + U.ar(c.number) + ': ' + (after || '—'), 'ok', 2400);
+        App.render();
+      });
+    });
     const po = document.getElementById('planOrder');
     if (po) {
       po.addEventListener('change', () => {
