@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٣٣';
+const APP_VERSION = '٢٠٢٦.١٢.١٣٤';
 
 const App = (function () {
   const PERMS = {
@@ -1057,11 +1057,7 @@ document.addEventListener('DOMContentLoaded', () => {
     await App.reload();
     App.log('تعديل رقم جلوس', 'students', id, obj.name, before, String(num));
     UI.toast('اتحفظ رقم الجلوس ' + U.ar(num) + ' — ' + obj.name, 'ok', 2400);
-    App.render();
-    if (nextId) {
-      const nx = document.querySelector('[data-seat-for="' + nextId + '"]');
-      if (nx) { nx.focus(); try { nx.select(); } catch (e) {} }
-    }
+    App.renderKeepPlace(nextId ? '[data-seat-for="' + nextId + '"]' : '');
   };
 
   /* ---------- الرقم السري (بيتخزن في secretCode1 — نفس العمود اللي التقارير بتقراه) ---------- */
@@ -1079,8 +1075,7 @@ document.addEventListener('DOMContentLoaded', () => {
       await App.reload();
       App.log('مسح رقم سري', 'students', id, obj.name, App.secretOf(obj), '');
       UI.toast('اتمسح الرقم السري — ' + obj.name, 'ok', 2200);
-      App.render();
-      if (nextId) { const nx = document.querySelector('[data-secret-for="' + nextId + '"]'); if (nx) { nx.focus(); try { nx.select(); } catch (e) {} } }
+      App.renderKeepPlace(nextId ? '[data-secret-for="' + nextId + '"]' : '');
       return;
     }
     const dup = App.state.students.find(x => x.id !== id && (String(x.secretCode1 || '') === v || String(x.secretCode2 || '') === v) && (x.status || 'مقيد') === 'مقيد');
@@ -1098,8 +1093,7 @@ document.addEventListener('DOMContentLoaded', () => {
     await App.reload();
     App.log('تعديل رقم سري', 'students', id, obj.name, App.secretOf(obj), v);
     UI.toast('اتحفظ الرقم السري — ' + obj.name, 'ok', 2200);
-    App.render();
-    if (nextId) { const nx = document.querySelector('[data-secret-for="' + nextId + '"]'); if (nx) { nx.focus(); try { nx.select(); } catch (e) {} } }
+    App.renderKeepPlace(nextId ? '[data-secret-for="' + nextId + '"]' : '');
   };
 
   /* ---------- تعديل لجنة التلميذ يدويًا (رقم اللجنة) ---------- */
@@ -1126,7 +1120,7 @@ document.addEventListener('DOMContentLoaded', () => {
       await App.reload();
       App.log('إزالة لجنة تلميذ', 'students', id, obj.name, 'لجنة ' + before, '');
       UI.toast('اتشالت لجنة ' + obj.name, 'ok', 2200);
-      App.render(); goNext();
+      App.renderKeepPlace(nextId ? '[data-committee-for="' + nextId + '"]' : '');
       return;
     }
     const num = Number(v);
@@ -1157,7 +1151,24 @@ document.addEventListener('DOMContentLoaded', () => {
     await App.reload();
     App.log('تعديل لجنة تلميذ', 'students', id, obj.name, before ? ('لجنة ' + before) : 'بدون', 'لجنة ' + num);
     UI.toast('اتحفظت لجنة ' + obj.name + ': ' + U.ar(num), 'ok', 2400);
-    App.render(); goNext();
+    App.renderKeepPlace(nextId ? '[data-committee-for="' + nextId + '"]' : '');
+  };
+
+  /* إعادة رسم مع الحفاظ على مكان الصفحة + تفعيل الخانة اللي بعدها من غير scroll jump */
+  App.renderKeepPlace = function (nextSelector) {
+    const y = window.scrollY || window.pageYOffset || 0;
+    const wraps = Array.from(document.querySelectorAll('.table-wrap')).map((el) => [el, el.scrollTop]);
+    App.render();
+    window.scrollTo(0, y);
+    wraps.forEach(([el, top]) => { try { el.scrollTop = top; } catch (e) {} });
+    if (nextSelector) {
+      const nx = document.querySelector(nextSelector);
+      if (nx) {
+        try { nx.focus({ preventScroll: true }); } catch (e) { nx.focus(); }
+        try { nx.select(); } catch (e) {}
+        try { nx.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+      }
+    }
   };
 
   /* تعيين لجنة تلميذ من القائمة المنسدلة (بالـid) */
