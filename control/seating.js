@@ -75,6 +75,7 @@ window.Actions = window.Actions || {};
         <td class="num">
           <button class="btn btn-sm" data-action="plan-print" data-n="${p.number}">كشف اللجنة</button>
           <button class="btn btn-sm" data-action="plan-renumber" data-n="${p.number}" title="ترقيم جلوس اللجنة بالتسلسل">ترقيم بالتسلسل</button>
+          <button class="btn btn-sm" data-action="plan-secrets" data-n="${p.number}" title="توليد أرقام سرية فريدة للجنة">أرقام سرية</button>
           <button class="btn btn-sm btn-ghost" data-action="plan-excel" data-n="${p.number}">Excel</button>
         </td>
       </tr>`;
@@ -205,12 +206,15 @@ window.Actions = window.Actions || {};
 
     <div class="card">
       <div class="card-head"><div><h3>التلاميذ واللجان</h3><div class="sub">يمكن تغيير لجنة أي تلميذ من شاشة التلاميذ أو من هنا</div></div>
-        <div class="search-box"><input id="seatSearch" placeholder="بحث بالاسم أو رقم الجلوس" oninput="App.filterSeatTable(this.value)"></div>
+        <div class="row" style="gap:8px">
+          <button class="btn" data-action="seating-secret-link" type="button">كشف الجلوس والرقم السري</button>
+          <div class="search-box"><input id="seatSearch" placeholder="بحث بالاسم أو رقم الجلوس" oninput="App.filterSeatTable(this.value)"></div>
+        </div>
       </div>
       <div class="card-body tight">
         <div class="table-wrap">
           <table class="tbl compact" id="seatTable">
-            <thead><tr><th class="num">م</th><th>اسم التلميذ</th><th>الفصل</th><th class="num">رقم الجلوس</th><th>اللجنة</th><th>المقر</th></tr></thead>
+            <thead><tr><th class="num">م</th><th>اسم التلميذ</th><th>الفصل</th><th class="num">رقم الجلوس</th><th class="num">الرقم السري</th><th>اللجنة</th><th>المقر</th></tr></thead>
             <tbody>${seatRows()}</tbody>
           </table>
         </div>
@@ -225,7 +229,7 @@ window.Actions = window.Actions || {};
       ? Print.classSort(studentsWithSeat())
       : studentsWithSeat().slice().sort((a, b) => (a.seatNumber || 999999) - (b.seatNumber || 999999));
     const filtered = q ? list.filter(s => s.name.includes(q) || String(s.seatNumber || '').includes(U.toLatin(q))) : list;
-    if (!filtered.length) return `<tr><td colspan="6">${UI.emptyState('لا يوجد تلاميذ مطابقون')}</td></tr>`;
+    if (!filtered.length) return `<tr><td colspan="7">${UI.emptyState('لا يوجد تلاميذ مطابقون')}</td></tr>`;
     return filtered.map((s, i) => {
       const c = App.state.committees.find(c => c.id === s.committeeId);
       const cls = App.state.classes.find(c => c.id === s.classId);
@@ -234,6 +238,7 @@ window.Actions = window.Actions || {};
         <td>${U.esc(s.name)}${s.inclusion ? ' ' + '<span style="font-size:9px;color:#7a1f2b;border:1px solid #7a1f2b;border-radius:3px;padding:0 3px;margin-inline-start:4px;white-space:nowrap">دمج</span>' : ''}</td>
         <td>${U.esc(cls ? cls.name : '—')}</td>
         <td class="num"><input class="inline mini seat-edit" data-seat-for="${s.id}" inputmode="numeric" value="${s.seatNumber ? U.ar(s.seatNumber) : ''}" placeholder="بدون" title="اكتب رقم الجلوس ثم Enter"></td>
+        <td class="num"><input class="inline mini seat-edit" data-secret-for="${s.id}" inputmode="numeric" value="${U.esc(App.secretOf ? App.secretOf(s) : (s.secretCode1 || ''))}" placeholder="—" title="اكتب الرقم السري ثم Enter"></td>
         <td>${c ? U.ar(c.number) : '—'}</td>
         <td>${U.esc(c ? (c.location || '—') : '—')}</td>
       </tr>`;
@@ -540,6 +545,81 @@ window.Actions = window.Actions || {};
     });
   };
 
+  /* توليد أرقام سرية فريدة للجنة — بمعاينة ونسخة احتياطية */
+  Actions['plan-secrets'] = async function (el) {
+    const n = Number(el.dataset.n);
+    const ord = (App.seatingUI && App.seatingUI.order) || 'class';
+    const base = committeeStudents(n);
+    if (!base.length) return UI.toast('اللجنة فاضية', 'warn');
+    const list = ord === 'class' ? Print.classSort(base) : base.slice().sort((a, b) => (Number(a.seatNumber) || 0) - (Number(b.seatNumber) || 0));
+    const used = new Set((App.state.students || [])
+      .filter((s) => !list.some((x) => x.id === s.id))
+      .map((s) => String(s.secretCode1 || s.secretCode2 || '')).filter(Boolean));
+    const gen = () => {
+      const out = [];
+      const seen = new Set(used);
+      for (const s of list) {
+        let v = '';
+        for (let k = 0; k < 50; k++) {
+          v = String(Math.floor(100000 + Math.random() * 900000));
+          if (!seen.has(v)) break;
+        }
+        seen.add(v);
+        out.push({ s, secret: v });
+      }
+      return out;
+    };
+    let draft = gen();
+    const previewRows = () => draft.slice(0, 12).map((x, i) =>
+      `<tr><td class="num">${U.ar(i + 1)}</td><td>${U.esc(x.s.name)}</td><td class="num">${x.s.seatNumber ? U.ar(x.s.seatNumber) : '—'}</td><td class="num"><b>${U.esc(x.secret)}</b></td></tr>`).join('');
+    const m = UI.modal({
+      title: 'توليد أرقام سرية — لجنة ' + U.ar(n),
+      body: `<div class="small muted" style="margin-bottom:6px">${U.ar(list.length)} تلميذ. الأرقام عشوائية ٦ خانات وفريدة (مش متكررة مع أي تلميذ في المدرسة).</div>
+        <div class="table-wrap" style="max-height:320px;overflow:auto"><table class="tbl">
+          <thead><tr><th class="num">م</th><th>التلميذ</th><th class="num">رقم الجلوس</th><th class="num">الرقم السري</th></tr></thead>
+          <tbody id="psPrev">${previewRows()}</tbody></table></div>
+        <div class="small muted" style="margin-top:6px">دي معاينة لأول ${U.ar(12)}. التطبيق بياخد نسخة احتياطية تلقائية قبل الحفظ.</div>`,
+      footer: `<button class="btn" data-again>توليد تاني</button><button class="btn btn-primary" data-apply>تطبيق</button><button class="btn" data-cancel>إلغاء</button>`
+    });
+    const prev = m.body.querySelector('#psPrev');
+    m.foot.querySelector('[data-again]').addEventListener('click', () => { draft = gen(); prev.innerHTML = previewRows(); });
+    m.foot.querySelector('[data-cancel]').addEventListener('click', () => m.close());
+    m.foot.querySelector('[data-apply]').addEventListener('click', async () => {
+      m.close();
+      await App.snapshot('قبل توليد أرقام سرية');
+      const changed = draft.map((x) => Object.assign({}, x.s, { secretCode1: x.secret, updatedAt: U.nowStamp() }));
+      await DB.bulkPut('students', changed);
+      await App.reload();
+      App.log('توليد أرقام سرية', 'students', '', 'لجنة ' + n, '', changed.length + ' تلميذ');
+      UI.toast('اتولدت أرقام سرية لـ' + U.ar(changed.length) + ' تلميذ في لجنة ' + U.ar(n), 'ok', 3000);
+      App.render();
+    });
+  };
+
+  /* كشف ربط رقم الجلوس بالرقم السري (للجنة النظام والمراقبة) */
+  Actions['seating-secret-link'] = async function () {
+    const st = App.state.students || [];
+    const list = st.filter((s) => (s.status || 'مقيد') === 'مقيد')
+      .map((s) => {
+        const c = (App.state.committees || []).find((x) => x.id === s.committeeId);
+        return { committee: c ? Number(c.number) : 0, seat: Number(s.seatNumber) || 0, secret: String(s.secretCode1 || s.secretCode2 || ''), name: s.name };
+      })
+      .filter((r) => r.seat || r.secret);
+    if (!list.length) return UI.toast('لا يوجد بيانات كافية', 'warn');
+    const m = UI.modal({
+      title: 'كشف ربط رقم الجلوس بالرقم السري',
+      body: `<div class="small muted">عدد الصفوف: ${U.ar(list.length)} — مرتب باللجنة ثم رقم الجلوس.</div>
+        ${UI.field('شكل الكشف', `<label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="slNoNames"> من غير أسماء (النسخة اللي تتعلق على اللجنة)</label>`)}`,
+      footer: `<button class="btn btn-primary" data-print>طباعة</button><button class="btn" data-cancel>إلغاء</button>`
+    });
+    m.foot.querySelector('[data-cancel]').addEventListener('click', () => m.close());
+    m.foot.querySelector('[data-print]').addEventListener('click', () => {
+      const hideNames = !!m.body.querySelector('#slNoNames').checked;
+      m.close();
+      Print.open(Print.secretLinkPage(list, { hideNames }));
+    });
+  };
+
   Actions['plan-excel'] = function (el) {
     const n = Number(el.dataset.n);
     const plan = committeePlan().find((p) => p.number === n) || { number: n, g1: 0, g2: 0, gender: '' };
@@ -548,13 +628,13 @@ window.Actions = window.Actions || {};
     const list = ord === 'class' ? Print.classSort(base) : base.slice().sort((a, b) => (Number(a.seatNumber) || 0) - (Number(b.seatNumber) || 0));
     const st = App.state.settings || {};
     const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    const head = ['م', 'رقم الجلوس', 'اسم التلميذ', 'الصف', 'الفصل', 'النوع'];
+    const head = ['م', 'رقم الجلوس', 'الرقم السري', 'اسم التلميذ', 'الصف', 'الفصل', 'النوع'];
     const th = head.map((h) => `<th style="border:1px solid #000;background:#e8e8e8">${esc(h)}</th>`).join('');
-    const tr = list.map((s, i) => `<tr><td style="border:1px solid #000;text-align:center">${i + 1}</td><td style="border:1px solid #000;text-align:center">${esc(s.seatNumber || '')}</td><td style="border:1px solid #000">${esc(s.name)}</td><td style="border:1px solid #000;text-align:center">${esc(s.grade)}</td><td style="border:1px solid #000;text-align:center">${esc(s.className)}</td><td style="border:1px solid #000;text-align:center">${esc(s.gender || '')}</td></tr>`).join('');
+    const tr = list.map((s, i) => `<tr><td style="border:1px solid #000;text-align:center">${i + 1}</td><td style="border:1px solid #000;text-align:center">${esc(s.seatNumber || '')}</td><td style="border:1px solid #000;text-align:center">${esc(s.secretCode1 || s.secretCode2 || '')}</td><td style="border:1px solid #000">${esc(s.name)}</td><td style="border:1px solid #000;text-align:center">${esc(s.grade)}</td><td style="border:1px solid #000;text-align:center">${esc(s.className)}</td><td style="border:1px solid #000;text-align:center">${esc(s.gender || '')}</td></tr>`).join('');
     const html = `<html dir="rtl"><head><meta charset="utf-8"></head><body>
       <table cellspacing="0" cellpadding="4" style="font-family:Arial;font-size:10pt">
-        <tr><td colspan="6" style="text-align:center;font-size:13pt;font-weight:bold">كشف لجنة ${esc(n)} — ${esc(plan.gender || '')}</td></tr>
-        <tr><td colspan="6" style="text-align:center">${esc(st.schoolName || '')} — المخطط: أولى ${esc(plan.g1)} · ثانية ${esc(plan.g2)} · الإجمالي ${esc(plan.g1 + plan.g2)}</td></tr>
+        <tr><td colspan="7" style="text-align:center;font-size:13pt;font-weight:bold">كشف لجنة ${esc(n)} — ${esc(plan.gender || '')}</td></tr>
+        <tr><td colspan="7" style="text-align:center">${esc(st.schoolName || '')} — المخطط: أولى ${esc(plan.g1)} · ثانية ${esc(plan.g2)} · الإجمالي ${esc(plan.g1 + plan.g2)}</td></tr>
         <tr>${th}</tr>${tr}
       </table></body></html>`;
     const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });
