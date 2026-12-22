@@ -21,10 +21,14 @@ const ReportSheet = (function () {
 
   /* أولى / تانية */
   function gradeOf(which) {
-    const list = gradesList();
+    const want = which === 2 ? '2' : '1';
+    const list = gradesList().slice();
+    /* لو إعدادات الصفوف فاضية، نستنبط أسماء الصفوف من الفصول نفسها */
+    (App.state.classes || []).forEach(c => {
+      if (c && c.grade && !list.some(g => sameGrade(g, c.grade))) list.push(c.grade);
+    });
     if (!list.length) return '';
-    const key = which === 2 ? 'الثاني' : 'الأول';
-    const hit = list.find(g => String(g).indexOf(key) >= 0);
+    const hit = list.find(g => ordinalOf(g) === want);
     if (hit) return hit;
     return list[which === 2 ? 1 : 0] || list[0];
   }
@@ -39,21 +43,56 @@ const ReportSheet = (function () {
     return list.slice().sort((a, b) => rank(a) - rank(b));
   }
 
+  /* الصف مش متخزن على التلميذ — التلميذ مربوط بالفصل، والفصل هو اللي عليه الصف.
+     فبنستنبط الصف من الفصل، والمقارنة بين أسماء الصفوف بتتسامح مع اختلاف الكتابة. */
+  function normGrade(g) {
+    return String(g || '')
+      .replace(/[إأآا]/g, 'ا').replace(/ة/g, 'ه')
+      .replace(/[\u064B-\u0652]/g, '')
+      .replace(/\s+/g, ' ').trim();
+  }
+  function ordinalOf(g) {
+    const n = normGrade(g);
+    if (/الاول|اول/.test(n)) return '1';
+    if (/الثاني|ثاني/.test(n)) return '2';
+    if (/الثالث|ثالث/.test(n)) return '3';
+    return '';
+  }
+  function sameGrade(a, b) {
+    if (!a || !b) return false;
+    if (normGrade(a) === normGrade(b)) return true;
+    const oa = ordinalOf(a), ob = ordinalOf(b);
+    return !!oa && oa === ob;
+  }
+  function classOf(id) {
+    return (App.state.classes || []).find(c => c.id === id) || null;
+  }
+  function gradeOfStudent(st) {
+    const c = classOf(st && st.classId);
+    return (c && c.grade) || (st && st.grade) || '';
+  }
+
   function classesOf(grade) {
-    return (App.state.classes || []).filter(c => !c.deleted && (!grade || c.grade === grade));
+    return (App.state.classes || []).filter(c => !c.deleted && (!grade || sameGrade(c.grade, grade)));
   }
 
   function studentsOf(grade) {
-    const cls = classesOf(grade);
-    const order = {};
-    cls.forEach((c, i) => { order[c.id] = i; });
     const u = ui();
+    const cls = classesOf(grade);
+    const ids = {};
+    cls.forEach(c => { ids[c.id] = true; });
     return (App.state.students || [])
-      .filter(s => !s.deleted && s.grade === grade && (!u.classFilter || s.classId === u.classFilter))
+      .filter(s => {
+        if (!s || s.deleted) return false;
+        if (u.classFilter) return s.classId === u.classFilter;          /* اختيار فصل صريح: نجيب تلاميذ الفصل ده */
+        if (s.classId) return !!ids[s.classId];                          /* غير كده: تلاميذ فصول الصف */
+        return sameGrade(gradeOfStudent(s), grade);                      /* تلميذ بدون فصل: نطابق على الصف المكتوب */
+      })
       .slice()
       .sort((a, b) => {
-        const ca = order[a.classId] == null ? 99 : order[a.classId];
-        const cb = order[b.classId] == null ? 99 : order[b.classId];
+        const ia = cls.findIndex(c => c.id === a.classId);
+        const ib = cls.findIndex(c => c.id === b.classId);
+        const ca = ia < 0 ? 99 : ia, cb = ib < 0 ? 99 : ib;
         if (ca !== cb) return ca - cb;
         return String(a.name || '').localeCompare(String(b.name || ''), 'ar');
       });
@@ -126,7 +165,7 @@ const ReportSheet = (function () {
         <td class="rs-cls">${U.esc(className(st.classId))}</td>
         ${subs.map(s => cells[s.id].map((v, k) => `<td class="num${k === 1 || k === 3 ? ' rs-exam' : ''}${v === 'غ' ? ' rs-absent' : ''}">${fmt(v)}</td>`).join('')).join('')}
       </tr>`;
-    }).join('') : `<tr><td colspan="${subs.length * 4 + 4}" class="muted" style="text-align:center;padding:18px">مفيش تلاميذ في الصف ده.</td></tr>`;
+    }).join('') : `<tr><td colspan="${subs.length * 4 + 4}" class="muted" style="text-align:center;padding:18px">مفيش تلاميذ في الصف ده — اتأكد إن التلاميذ متسجلين على فصول من الصف ده.</td></tr>`;
 
     const maxRow = `<tr class="rs-limits">
       <td colspan="4" class="muted">النهاية العظمى (من إعدادات المواد)</td>
