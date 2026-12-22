@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٢٨';
+const APP_VERSION = '٢٠٢٦.١٢.١٢٩';
 
 const App = (function () {
   const PERMS = {
@@ -1102,6 +1102,80 @@ document.addEventListener('DOMContentLoaded', () => {
     if (nextId) { const nx = document.querySelector('[data-secret-for="' + nextId + '"]'); if (nx) { nx.focus(); try { nx.select(); } catch (e) {} } }
   };
 
+  /* ---------- تعديل لجنة التلميذ يدويًا (رقم اللجنة) ---------- */
+  App.committeeNumberOf = function (st) {
+    const c = (App.state.committees || []).find(x => x.id === (st && st.committeeId));
+    return c ? String(c.number) : '';
+  };
+
+  App.setCommittee = async function (id, raw, el, nextId) {
+    if (!App.can('edit')) { UI.toast('غير مسموح لك بتعديل البيانات', 'bad'); App.render(); return; }
+    const obj = App.state.students.find(x => x.id === id);
+    if (!obj) return;
+    const before = App.committeeNumberOf(obj);
+    const restore = () => { if (el) el.value = before ? U.ar(before) : ''; };
+    const goNext = () => {
+      if (!nextId) return;
+      const nx = document.querySelector('[data-committee-for="' + nextId + '"]');
+      if (nx) { nx.focus(); try { nx.select(); } catch (e) {} }
+    };
+    const v = U.toLatin(String(raw == null ? '' : raw)).trim();
+    if (v === '') {
+      if (!obj.committeeId) { restore(); return; }
+      await DB.put('students', Object.assign({}, obj, { committeeId: '', updatedAt: U.nowStamp() }));
+      await App.reload();
+      App.log('إزالة لجنة تلميذ', 'students', id, obj.name, 'لجنة ' + before, '');
+      UI.toast('اتشالت لجنة ' + obj.name, 'ok', 2200);
+      App.render(); goNext();
+      return;
+    }
+    const num = Number(v);
+    if (!Number.isFinite(num) || num < 1 || Math.floor(num) !== num) { UI.toast('اكتب رقم لجنة صحيح', 'bad', 3500); restore(); return; }
+    let com = (App.state.committees || []).find(c => Number(c.number) === num);
+    if (!com) {
+      com = {
+        id: U.uid('com'), number: num, location: 'لجنة ' + U.ar(num), fromSeat: 0, toSeat: 0,
+        capacity: Number(App.state.settings.studentsPerCommittee) || 40, createdAt: new Date().toISOString()
+      };
+      await DB.put('committees', Object.assign({}, com, { updatedAt: U.nowStamp() }));
+      await App.reload();
+      App.log('إنشاء لجنة', 'committees', com.id, 'لجنة ' + U.ar(num), '', 'اتعملت من تعديل لجنة تلميذ');
+      com = (App.state.committees || []).find(c => Number(c.number) === num) || com;
+    }
+    if (obj.committeeId === com.id) { restore(); goNext(); return; }
+    const members = (App.state.students || []).filter(x => x.committeeId === com.id && x.id !== id && (x.status || 'مقيد') === 'مقيد');
+    const cap = Number(com.capacity || App.state.settings.studentsPerCommittee || 40);
+    if (members.length + 1 > cap) {
+      UI.toast('تنبيه: لجنة ' + U.ar(num) + ' تعدّت السعة — ' + U.ar(members.length + 1) + ' من ' + U.ar(cap), 'warn', 5000);
+    }
+    const sg = String(obj.gender || '').trim();
+    if (sg && members.length) {
+      const same = members.filter(x => String(x.gender || '').trim() === sg).length;
+      if (!same) UI.toast('تنبيه: لجنة ' + U.ar(num) + ' فيها ' + String(members[0].gender || '') + ' بس، وانت بتحط فيها ' + sg, 'warn', 5000);
+    }
+    await DB.put('students', Object.assign({}, obj, { committeeId: com.id, updatedAt: U.nowStamp() }));
+    await App.reload();
+    App.log('تعديل لجنة تلميذ', 'students', id, obj.name, before ? ('لجنة ' + before) : 'بدون', 'لجنة ' + num);
+    UI.toast('اتحفظت لجنة ' + obj.name + ': ' + U.ar(num), 'ok', 2400);
+    App.render(); goNext();
+  };
+
+  App.bindCommitteeInputs = function () {
+    document.querySelectorAll('[data-committee-for]').forEach((inp) => {
+      if (inp.dataset.boundCom === '1') return;
+      inp.dataset.boundCom = '1';
+      inp.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const all = Array.from(document.querySelectorAll('[data-committee-for]'));
+        const i = all.indexOf(inp);
+        const nextId = (i >= 0 && all[i + 1]) ? all[i + 1].dataset.committeeFor : '';
+        App.setCommittee(inp.dataset.committeeFor, inp.value, inp, nextId);
+      });
+      inp.addEventListener('change', () => { App.setCommittee(inp.dataset.committeeFor, inp.value, inp); });
+    });
+  };
+
   App.bindSecretInputs = function () {
     document.querySelectorAll('[data-secret-for]').forEach((inp) => {
       if (inp.dataset.boundSecret === '1') return;
@@ -1121,6 +1195,7 @@ document.addEventListener('DOMContentLoaded', () => {
   /* ربط خانات رقم الجلوس في أي شاشة (Enter يحفظ وينتقل للخانة اللي بعدها) */
   App.bindSeatInputs = function () {
     if (App.bindSecretInputs) App.bindSecretInputs();
+    if (App.bindCommitteeInputs) App.bindCommitteeInputs();
     document.querySelectorAll('[data-seat-for]').forEach((inp) => {
       if (inp.dataset.boundSeat === '1') return;
       inp.dataset.boundSeat = '1';

@@ -58,7 +58,7 @@ window.Actions = window.Actions || {};
         <td><select class="inline mini" data-enroll-for="${s.id}" title="تعديل حالة القيد">${UI.options(STATUSES, U.enrollNorm(s.enrollmentStatus), '—')}</select></td>
         <td class="num"><input class="inline mini seat-edit" data-seat-for="${s.id}" inputmode="numeric" value="${s.seatNumber ? U.ar(s.seatNumber) : ''}" placeholder="—" title="اكتب رقم الجلوس ثم Enter"></td>
         <td class="num"><input class="inline mini seat-edit keep-latin" data-secret-for="${s.id}" inputmode="numeric" value="${U.esc(App.secretOf ? App.secretOf(s) : (s.secretCode1 || ''))}" placeholder="—" title="اكتب الرقم السري ثم Enter"></td>
-        <td class="num">${com ? U.ar(com.number) : '—'}</td>
+        <td class="num"><input class="inline mini seat-edit" list="cmNums" data-committee-for="${s.id}" value="${com ? U.ar(com.number) : ''}" placeholder="—" title="رقم اللجنة — اكتب أو اختار ثم Enter"></td>
         <td>${archived ? UI.badge(s.status, 'mute') : UI.badge('مقيد', 'ok')}</td>
         <td class="num">
           <button class="btn btn-sm" data-action="student-edit" data-id="${s.id}">تعديل</button>
@@ -125,7 +125,8 @@ window.Actions = window.Actions || {};
           <thead><tr><th class="num">م</th><th>اسم التلميذ</th><th class="num">الرقم القومي</th><th>النوع</th><th>الفصل</th>
           ${incMode ? '<th>نوع الإعاقة</th><th>درجة الإعاقة</th>' : ''}
           <th>الديانة</th><th>حالة القيد</th><th class="num">رقم الجلوس</th><th class="num">الرقم السري</th><th class="num">اللجنة</th><th>الحالة</th><th class="num">أدوات</th></tr></thead>
-          <tbody>${rows}</tbody></table></div>` : UI.emptyState('لا يوجد تلاميذ', 'أضف تلميذاً يدوياً أو استورد ملف Excel')}
+          <tbody>${rows}</tbody></table>
+        <datalist id="cmNums">${(App.state.committees || []).slice().sort((a, b) => Number(a.number) - Number(b.number)).map((c) => `<option value="${U.ar(c.number)}">`).join('')}</datalist></div>` : UI.emptyState('لا يوجد تلاميذ', 'أضف تلميذاً يدوياً أو استورد ملف Excel')}
       </div>
     </div>`;
   };
