@@ -190,6 +190,7 @@ table.tbl.compact th,table.tbl.compact td{padding:6px 9px;font-size:13px}
 
 /* ---------------- الشارات ---------------- */
 .badge{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid transparent;white-space:nowrap}
+.tbl tbody tr.row-full{background:var(--ok-soft)}
 .badge-ok{background:var(--ok-soft);color:var(--ok);border-color:#c7e5d4}
 .badge-warn{background:var(--warn-soft);color:var(--warn);border-color:#eeddab}
 .badge-bad{background:var(--bad-soft);color:var(--bad);border-color:#f0c9cd}

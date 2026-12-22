@@ -11,6 +11,12 @@ window.Actions = window.Actions || {};
     return App.state.students.filter(s => s.committeeId === c.id && s.status !== 'محوَّل خارجاً').length;
   }
 
+  /* سعة اللجنة: اللي اتكتب لها، وإلا الإعداد العام، وإلا ٤٠ */
+  function capOf(c) {
+    const n = Number((c && c.capacity) || (App.state.settings && App.state.settings.studentsPerCommittee) || 40);
+    return n > 0 ? n : 40;
+  }
+
   /* ---------------- خطة اللجان من الكنترول ---------------- */
   /* أرقام الخطة الرسمية اللي أ. باسم أكدها ١٧ ديسمبر ١٢:١٩:
      أولى ١٧٤ (٢٠، ٢١، ٢١، ٢١ | ٢٢، ٢٣، ٢٣، ٢٣) وتانية ١٣٠ (١٧، ١٦، ١٥، ١٥ | ١٧، ١٦، ١٧، ١٧) */
@@ -157,21 +163,25 @@ window.Actions = window.Actions || {};
       return { boys, girls, unknown, mixed: boys > 0 && girls > 0 };
     };
     const mixedCommittees = committees.filter(c => genderOf(c).mixed);
+    const fullList = committees.filter(c => capOf(c) > 0 && committeeCount(c) >= capOf(c));
+    const partList = committees.filter(c => !(capOf(c) > 0 && committeeCount(c) >= capOf(c)));
+    const totalCap = committees.reduce((sum, c) => sum + capOf(c), 0);
     const rows = committees.map(c => {
       const n = committeeCount(c);
-      const cap = c.capacity || (c.toSeat && c.fromSeat ? (c.toSeat - c.fromSeat + 1) : 0);
-      const ok = cap ? n === cap : n > 0;
+      const cap = capOf(c);
+      const left = Math.max(0, cap - n);
+      const ok = cap > 0 && n >= cap;
       const g = genderOf(c);
       const gTxt = g.mixed
         ? UI.badge(`مختلطة: ${U.ar(g.boys)} بنين + ${U.ar(g.girls)} بنات`, 'bad')
         : (g.boys ? UI.badge(`${U.ar(g.boys)} بنين`, 'ok') : (g.girls ? UI.badge(`${U.ar(g.girls)} بنات`, 'ok') : UI.badge('فاضية', 'warn')));
-      return `<tr>
+      return `<tr class="${ok ? 'row-full' : ''}">
         <td class="num">${U.ar(c.number)}</td>
         <td>${U.esc(c.location || '—')}${(c.building || c.floor || c.room) ? `<div class="small muted">${[c.building, c.floor, c.room].filter(Boolean).map(U.esc).join(' · ')}</div>` : ''}</td>
         <td class="num">${c.fromSeat ? U.ar(c.fromSeat) : '—'}</td>
         <td class="num">${c.toSeat ? U.ar(c.toSeat) : '—'}</td>
-        <td class="num">${U.ar(n)}</td>
-        <td class="num">${cap ? U.ar(cap) : '—'}</td>
+        <td class="num"><b>${U.ar(n)}</b> / ${U.ar(cap)}</td>
+        <td class="num">${ok ? UI.badge('مكتملة', 'ok') : U.ar(left)}</td>
         <td><select class="inline mini" data-kind-for="${c.id}" title="نوع اللجنة">
           <option value=""${committeeKindOf(c) === '' ? ' selected' : ''}>—</option>
           <option value="بنين"${committeeKindOf(c) === 'بنين' ? ' selected' : ''}>بنين</option>
@@ -179,7 +189,7 @@ window.Actions = window.Actions || {};
           <option value="مشترك"${committeeKindOf(c) === 'مشترك' ? ' selected' : ''}>مشترك</option>
         </select></td>
         <td>${gTxt}</td>
-        <td>${ok ? UI.badge('مكتمل', 'ok') : UI.badge('ناقص', 'warn')}</td>
+        <td>${ok ? UI.badge('مكتملة', 'ok') : UI.badge('ناقصة — باقي ' + U.ar(left), 'warn')}</td>
         <td class="num">
           <button class="btn btn-sm" data-action="committee-edit" data-id="${c.id}">تعديل</button>
           ${(App.can && App.can('edit')) ? `<button class="btn btn-sm btn-danger" data-action="committee-del" data-id="${c.id}">حذف</button>` : ''}
@@ -195,8 +205,13 @@ window.Actions = window.Actions || {};
     <div class="stats">
       ${UI.stat('التلاميذ المقيدون', U.ar(students.length), `${U.ar(students.filter(s => s.gender === 'ذكر').length)} بنين · ${U.ar(students.filter(s => s.gender === 'أنثى').length)} بنات`)}
       ${UI.stat('لهم أرقام جلوس', U.ar(seated.length), missingSeat ? `ناقص ${U.ar(missingSeat)}` : 'الكل له رقم جلوس', missingSeat ? 'warn' : 'ok')}
-      ${UI.stat('اللجان', U.ar(committees.length), complete ? 'العدد مكتمل' : 'العدد غير مكتمل', complete ? 'ok' : 'warn')}
+      ${UI.stat('اللجان', U.ar(committees.length), `مكتملة ${U.ar(fullList.length)} · ناقصة ${U.ar(partList.length)}`, partList.length ? 'warn' : 'ok')}
     </div>
+
+    ${committees.length ? `<div class="alert ${partList.length ? 'alert-warn' : 'alert-ok'}" style="font-weight:700">
+      اللجان: ${U.ar(committees.length)} — مكتملة: ${U.ar(fullList.length)} — ناقصة: ${U.ar(partList.length)}
+      <span class="muted" style="font-weight:400"> · إجمالي السعة ${U.ar(totalCap)} مقعد، الباقي ${U.ar(Math.max(0, totalCap - totalAssigned))}</span>
+    </div>` : ''}
 
     ${students.length === 0 ? `<div class="alert alert-info">أضف التلاميذ أولاً من شاشة «التلاميذ»، ثم وزّع أرقام الجلوس واللجان.</div>` : ''}
 
@@ -228,10 +243,10 @@ window.Actions = window.Actions || {};
           <table class="tbl">
             <thead><tr>
               <th class="num">رقم اللجنة</th><th>المقر</th><th class="num">من رقم جلوس</th><th class="num">إلى رقم جلوس</th>
-              <th class="num">العدد</th><th class="num">السعة</th><th>النوع</th><th>التركيب الفعلي</th><th>الحالة</th><th class="num">أدوات</th>
+              <th class="num">العدد / السعة</th><th class="num">الباقي</th><th>النوع</th><th>التركيب الفعلي</th><th>الحالة</th><th class="num">أدوات</th>
             </tr></thead>
             <tbody>${rows}</tbody>
-            <tfoot><tr><td colspan="4">الإجمالي</td><td class="num">${U.ar(totalAssigned)}</td><td colspan="5">${complete ? UI.badge('العدد مكتمل ✓', 'ok') : UI.badge('العدد غير مكتمل', 'warn')}</td></tr></tfoot>
+            <tfoot><tr><td colspan="4">الإجمالي</td><td class="num"><b>${U.ar(totalAssigned)}</b> / ${U.ar(totalCap)}</td><td class="num">${U.ar(Math.max(0, totalCap - totalAssigned))}</td><td colspan="4">${fullList.length === committees.length && committees.length ? UI.badge('كل اللجان مكتملة ✓', 'ok') : UI.badge('مكتملة: ' + U.ar(fullList.length) + ' · ناقصة: ' + U.ar(partList.length), partList.length ? 'warn' : 'ok')}</td></tr></tfoot>
           </table>
         </div>` : UI.emptyState('لا توجد لجان بعد', 'اضغط «توزيع اللجان تلقائياً» أو أضف لجنة يدوياً')}
       </div>
@@ -247,8 +262,9 @@ window.Actions = window.Actions || {};
       <div class="card-head"><div><h3>التلاميذ واللجان</h3><div class="sub">يمكن تغيير لجنة أي تلميذ من شاشة التلاميذ أو من هنا</div></div>
         <div class="row" style="gap:8px;flex-wrap:wrap">
           <label class="inline-field"><span>اللجنة</span>
-            <select class="inline" id="cmPick">${(App.state.committees || []).slice().sort((a, b) => Number(a.number) - Number(b.number)).map((c) => `<option value="${c.number}">لجنة ${U.ar(c.number)}</option>`).join('') || '<option value="">—</option>'}</select>
+            <select class="inline" id="cmPick">${(App.state.committees || []).slice().sort((a, b) => Number(a.number) - Number(b.number)).map((c) => `<option value="${c.number}">لجنة ${U.ar(c.number)} — ${U.ar(committeeCount(c))}/${U.ar(capOf(c))}</option>`).join('') || '<option value="">—</option>'}</select>
           </label>
+          <span class="badge badge-mute" id="cmPickInfo" title="عدد تلاميذ اللجنة المختارة من السعة">—</span>
           <button class="btn" data-action="plan-print" data-pick="1" type="button">كشف اللجنة</button>
           <button class="btn" data-action="plan-renumber" data-pick="1" type="button">ترقيم بالتسلسل</button>
           <button class="btn" data-action="plan-secrets" data-pick="1" type="button">أرقام سرية</button>
@@ -466,7 +482,7 @@ window.Actions = window.Actions || {};
   function committeeForm(c) {
     const isNew = !c;
     const maxNo = (App.state.committees || []).reduce((m, x) => Math.max(m, +x.number || 0), 0);
-    const v = c || { number: maxNo + 1, location: '', fromSeat: '', toSeat: '', capacity: App.state.settings.studentsPerCommittee || 20 };
+    const v = c || { number: maxNo + 1, location: '', fromSeat: '', toSeat: '', capacity: App.state.settings.studentsPerCommittee || 40 };
     const m = UI.modal({
       title: isNew ? 'إضافة لجنة' : 'تعديل لجنة',
       narrow: true,
@@ -482,7 +498,7 @@ window.Actions = window.Actions || {};
           ${UI.field('من رقم جلوس', `<input id="cmFrom" inputmode="numeric" value="${U.ar(v.fromSeat || '')}">`)}
           ${UI.field('إلى رقم جلوس', `<input id="cmTo" inputmode="numeric" value="${U.ar(v.toSeat || '')}">`)}
         </div>
-        ${UI.field('السعة', `<input id="cmCap" inputmode="numeric" value="${U.ar(v.capacity || '')}">`)}
+        ${UI.field('السعة (عدد التلاميذ)', `<input id="cmCap" inputmode="numeric" value="${U.ar(v.capacity || 40)}">`, 'الافتراضي ٤٠ — لما اللجنة توصل للسعة تتحول «مكتملة»')}
         <div class="small muted">بعد الحفظ يمكن توزيع التلاميذ على النطاقات من زر «تطبيق النطاقات على التلاميذ».</div>`,
       footer: `${(isNew || !(App.can && App.can('edit'))) ? '' : '<button type="button" class="btn btn-danger" data-del>حذف اللجنة</button>'}<button type="button" class="btn btn-primary" data-save>حفظ</button><button type="button" class="btn" data-cancel>إلغاء</button>`
     });
@@ -752,6 +768,22 @@ window.Actions = window.Actions || {};
         App.render();
       });
     });
+    const pick = document.getElementById('cmPick');
+    if (pick && pick.dataset.boundPick !== '1') {
+      pick.dataset.boundPick = '1';
+      const paint = () => {
+        const info = document.getElementById('cmPickInfo');
+        if (!info) return;
+        const c = (App.state.committees || []).find((x) => String(x.number) === String(pick.value));
+        if (!c) { info.textContent = '—'; info.className = 'badge badge-mute'; return; }
+        const n = committeeCount(c); const cap = capOf(c);
+        const full = cap > 0 && n >= cap;
+        info.textContent = 'العدد ' + U.ar(n) + ' / ' + U.ar(cap) + (full ? ' — مكتملة' : ' — باقي ' + U.ar(Math.max(0, cap - n)));
+        info.className = 'badge ' + (full ? 'badge-ok' : 'badge-warn');
+      };
+      pick.addEventListener('change', paint);
+      paint();
+    }
     const po = document.getElementById('planOrder');
     if (po) {
       po.addEventListener('change', () => {
