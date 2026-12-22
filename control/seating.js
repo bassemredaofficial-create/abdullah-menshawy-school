@@ -181,7 +181,7 @@ window.Actions = window.Actions || {};
         <td class="num">${c.fromSeat ? U.ar(c.fromSeat) : '—'}</td>
         <td class="num">${c.toSeat ? U.ar(c.toSeat) : '—'}</td>
         <td class="num"><b>${U.ar(n)}</b> / ${U.ar(cap)}</td>
-        <td class="num">${ok ? UI.badge('مكتملة', 'ok') : U.ar(left)}</td>
+        <td class="num">${U.ar(left)}</td>
         <td><select class="inline mini" data-kind-for="${c.id}" title="نوع اللجنة">
           <option value=""${committeeKindOf(c) === '' ? ' selected' : ''}>—</option>
           <option value="بنين"${committeeKindOf(c) === 'بنين' ? ' selected' : ''}>بنين</option>
@@ -189,7 +189,7 @@ window.Actions = window.Actions || {};
           <option value="مشترك"${committeeKindOf(c) === 'مشترك' ? ' selected' : ''}>مشترك</option>
         </select></td>
         <td>${gTxt}</td>
-        <td>${ok ? UI.badge('مكتملة', 'ok') : UI.badge('ناقصة — باقي ' + U.ar(left), 'warn')}</td>
+        <td>${ok ? UI.badge('مكتملة', 'ok') : UI.badge('ناقصة', 'warn')}</td>
         <td class="num">
           <button class="btn btn-sm" data-action="committee-edit" data-id="${c.id}">تعديل</button>
           ${(App.can && App.can('edit')) ? `<button class="btn btn-sm btn-danger" data-action="committee-del" data-id="${c.id}">حذف</button>` : ''}
@@ -264,7 +264,7 @@ window.Actions = window.Actions || {};
           <label class="inline-field"><span>اللجنة</span>
             <select class="inline" id="cmPick">${(App.state.committees || []).slice().sort((a, b) => Number(a.number) - Number(b.number)).map((c) => `<option value="${c.number}">لجنة ${U.ar(c.number)} — ${U.ar(committeeCount(c))}/${U.ar(capOf(c))}</option>`).join('') || '<option value="">—</option>'}</select>
           </label>
-          <span class="badge badge-mute" id="cmPickInfo" title="عدد تلاميذ اللجنة المختارة من السعة">—</span>
+          <span class="badge ${(() => { const f = committees[0]; if (!f) return 'badge-mute'; return (capOf(f) > 0 && committeeCount(f) >= capOf(f)) ? 'badge-ok' : 'badge-warn'; })()}" id="cmPickInfo" title="عدد تلاميذ اللجنة المختارة من السعة">${(() => { const f = committees[0]; if (!f) return '—'; const n = committeeCount(f); const cp = capOf(f); return 'العدد ' + U.ar(n) + ' / ' + U.ar(cp) + (cp > 0 && n >= cp ? ' — مكتملة' : ' — باقي ' + U.ar(Math.max(0, cp - n))); })()}</span>
           <button class="btn" data-action="plan-print" data-pick="1" type="button">كشف اللجنة</button>
           <button class="btn" data-action="plan-renumber" data-pick="1" type="button">ترقيم بالتسلسل</button>
           <button class="btn" data-action="plan-secrets" data-pick="1" type="button">أرقام سرية</button>
