@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٣٥';
+const APP_VERSION = '٢٠٢٦.١٢.١٣٦';
 
 const App = (function () {
   const PERMS = {
@@ -1148,7 +1148,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const members = (App.state.students || []).filter(x => x.committeeId === com.id && x.id !== id && (x.status || 'مقيد') === 'مقيد');
     const cap = Number(com.capacity || App.state.settings.studentsPerCommittee || 40);
     if (members.length + 1 > cap) {
-      UI.toast('تنبيه: لجنة ' + U.ar(num) + ' تعدّت السعة — ' + U.ar(members.length + 1) + ' من ' + U.ar(cap), 'warn', 5000);
+      UI.toast('تنبيه: لجنة ' + U.ar(num) + ' مكتملة (' + U.ar(cap) + '/' + U.ar(cap) + ') — هتضيف فوق السعة: ' + U.ar(members.length + 1) + ' من ' + U.ar(cap), 'warn', 6000);
     }
     const sg = String(obj.gender || '').trim();
     if (sg && members.length) {
@@ -1199,7 +1199,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (obj.committeeId === com.id) { App.render(); return; }
     const members = (App.state.students || []).filter(x => x.committeeId === com.id && x.id !== studentId && (x.status || 'مقيد') === 'مقيد');
     const cap = Number(com.capacity || App.state.settings.studentsPerCommittee || 40);
-    if (members.length + 1 > cap) UI.toast('تنبيه: لجنة ' + U.ar(com.number) + ' تعدّت السعة — ' + U.ar(members.length + 1) + ' من ' + U.ar(cap), 'warn', 5000);
+    if (members.length + 1 > cap) UI.toast('تنبيه: لجنة ' + U.ar(com.number) + ' مكتملة (' + U.ar(cap) + '/' + U.ar(cap) + ') — هتضيف فوق السعة: ' + U.ar(members.length + 1) + ' من ' + U.ar(cap), 'warn', 6000);
     const kind = String(com.kind || '').trim();
     const sg = String(obj.gender || '').trim();
     if (kind && kind !== 'مشترك' && sg) {

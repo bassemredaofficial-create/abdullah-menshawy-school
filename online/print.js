@@ -435,6 +435,11 @@ const Print = (function () {
     App.log('إعدادات التوقيعات', 'settings', 'printSigs', JSON.stringify(cfg), '', '');
   }
 
+  function capOfCommittee(c) {
+    const n = Number((c && c.capacity) || (App.state.settings && App.state.settings.studentsPerCommittee) || 40);
+    return n > 0 ? n : 40;
+  }
+
   function studentsOfCommittee(c) {
     return App.state.students
       .filter(s => s.committeeId === c.id && (s.status || 'مقيد') !== 'محوَّل خارجاً')
@@ -458,7 +463,7 @@ const Print = (function () {
         </tr>`).join('')}</tbody>
       </table>`;
       return `<div class="page att-sheet">
-        ${head('كشف مناداة لجنة رقم ' + U.ar(c.number), `المقر: ${U.esc(c.location || '................')} — من رقم ${c.fromSeat ? U.ar(c.fromSeat) : '....'} إلى رقم ${c.toSeat ? U.ar(c.toSeat) : '....'} — العدد: ${U.ar(list.length)}`)}
+        ${head('كشف مناداة لجنة رقم ' + U.ar(c.number), `المقر: ${U.esc(c.location || '................')} — من رقم ${c.fromSeat ? U.ar(c.fromSeat) : '....'} إلى رقم ${c.toSeat ? U.ar(c.toSeat) : '....'} — العدد: ${U.ar(list.length)} / السعة: ${U.ar(capOfCommittee(c))}`)}
         <div class="p-cols">
           <div>${col(list.slice(0, half), 1)}</div>
           <div>${col(list.slice(half), half + 1)}</div>
