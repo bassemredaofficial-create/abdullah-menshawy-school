@@ -229,7 +229,7 @@ window.Actions = window.Actions || {};
         <td class="num">${U.ar(i + 1)}</td>
         <td>${U.esc(s.name)}${s.inclusion ? ' ' + '<span style="font-size:9px;color:#7a1f2b;border:1px solid #7a1f2b;border-radius:3px;padding:0 3px;margin-inline-start:4px;white-space:nowrap">دمج</span>' : ''}</td>
         <td>${U.esc(cls ? cls.name : '—')}</td>
-        <td class="num">${s.seatNumber ? U.ar(s.seatNumber) : UI.badge('بدون', 'warn')}</td>
+        <td class="num"><input class="inline mini seat-edit" data-seat-for="${s.id}" inputmode="numeric" value="${s.seatNumber ? U.ar(s.seatNumber) : ''}" placeholder="بدون" title="اكتب رقم الجلوس ثم Enter"></td>
         <td>${c ? U.ar(c.number) : '—'}</td>
         <td>${U.esc(c ? (c.location || '—') : '—')}</td>
       </tr>`;
@@ -246,26 +246,42 @@ window.Actions = window.Actions || {};
   Actions['seating-auto-seats'] = async function () {
     const students = studentsWithSeat();
     if (!students.length) return UI.toast('لا يوجد تلاميذ', 'warn');
-    const ok = await UI.confirm({
-      title: 'توزيع أرقام الجلوس',
-      message: `سيتم ترقيم ${U.ar(students.length)} تلميذاً بالتسلسل من ${U.ar(App.state.settings.seatStart)} حسب الترتيب الحالي (بنين أولاً ثم بنات أبجدياً).`,
-      detail: 'سيتم أخذ نسخة احتياطية تلقائية قبل التوزيع.'
-    });
-    if (!ok) return;
-    await App.snapshot('قبل توزيع أرقام الجلوس');
     const list = students.slice().sort((a, b) => (a.sequence || 0) - (b.sequence || 0) || U.compareStudents(a, b));
-    let seat = Number(App.state.settings.seatStart) || 1;
-    const changed = [];
-    for (const s of list) {
-      s.seatNumber = seat++;
-      s.updatedAt = U.nowStamp();
-      changed.push(s);
-    }
-    await DB.bulkPut('students', changed);
-    await App.reload();
-    App.log('توزيع أرقام الجلوس', 'students', '', '', `${changed.length} تلميذاً`, '');
-    UI.toast('تم توزيع أرقام الجلوس', 'ok');
-    App.render();
+    const start0 = Number(App.state.settings.seatStart) || 1;
+    const previewRows = (start) => list.slice(0, 12).map((s, i) =>
+      `<tr><td class="num">${U.ar(start + i)}</td><td>${U.esc(s.name)}</td><td class="num">${s.seatNumber ? U.ar(s.seatNumber) : '—'}</td></tr>`).join('');
+    const m = UI.modal({
+      title: 'إعادة ترقيم أرقام الجلوس',
+      body: `${UI.field('رقم البداية', `<input id="rsStart" inputmode="numeric" value="${U.ar(start0)}">`)}
+        <div class="small muted" style="margin-bottom:6px">عدد التلاميذ: ${U.ar(list.length)} — الترتيب زي ما هو (بنين أولاً ثم بنات أبجدياً).</div>
+        <div class="table-wrap" style="max-height:320px;overflow:auto"><table class="tbl">
+          <thead><tr><th class="num">الرقم الجديد</th><th>التلميذ</th><th class="num">الرقم الحالي</th></tr></thead>
+          <tbody id="rsPrev">${previewRows(start0)}</tbody>
+        </table></div>
+        <div class="small muted" style="margin-top:6px">دي معاينة لأول ${U.ar(12)} تلميذ. التطبيق بياخد نسخة احتياطية تلقائية قبل التغيير.</div>`,
+      footer: `<button class="btn btn-primary" data-apply>تطبيق الترقيم</button><button class="btn" data-cancel>إلغاء</button>`
+    });
+    const inp = m.body.querySelector('#rsStart');
+    const prev = m.body.querySelector('#rsPrev');
+    const redraw = () => { prev.innerHTML = previewRows(Math.max(1, U.num(inp.value) || 1)); };
+    inp.addEventListener('input', redraw);
+    m.foot.querySelector('[data-cancel]').addEventListener('click', () => m.close());
+    m.foot.querySelector('[data-apply]').addEventListener('click', async () => {
+      const start = Math.max(1, U.num(inp.value) || 1);
+      m.close();
+      await App.snapshot('قبل توزيع أرقام الجلوس');
+      let seat = start;
+      const changed = [];
+      for (const s of list) {
+        const next = Object.assign({}, s, { seatNumber: seat++, updatedAt: U.nowStamp() });
+        changed.push(next);
+      }
+      await DB.bulkPut('students', changed);
+      await App.reload();
+      App.log('إعادة ترقيم أرقام الجلوس', 'students', '', '', `من ${U.ar(start)} — ${changed.length} تلميذاً`, '');
+      UI.toast('تم ترقيم ' + U.ar(changed.length) + ' تلميذاً من ' + U.ar(start), 'ok', 3000);
+      App.render();
+    });
   };
 
   Actions['seating-auto-committees'] = async function () {
@@ -488,6 +504,7 @@ window.Actions = window.Actions || {};
 
   /* ربط شاشة اللجان: ترتيب الكشف + تحديث الإجماليات لحظيًا */
   App.bindSeating = function () {
+    App.bindSeatInputs();
     const po = document.getElementById('planOrder');
     if (po) {
       po.addEventListener('change', () => {
