@@ -7,10 +7,17 @@ window.Actions = window.Actions || {};
   const STATUSES = ['مستجد', 'منقول', 'معيد', 'منازل'];
   const STUDENT_STATUS = ['مقيد', 'محوَّل خارجاً', 'موقوف'];
 
-  App.studentFilters = { q: '', grade: '', classId: '', status: '', religion: '', inclusion: '', enroll: '' };
+  App.studentFilters = { q: '', grade: '', classId: '', status: '', religion: '', inclusion: '', enroll: '', committeeId: '' };
 
   function classOf(s) { return App.state.classes.find(c => c.id === s.classId); }
   function committeeOf(s) { return App.state.committees.find(c => c.id === s.committeeId); }
+
+  /* قائمة اللجان من نفس جدول اللجان اللي في تاب الجلوس واللجان */
+  function committeeOptions() {
+    const coms = (App.state.committees || []).slice().sort((a, b) => Number(a.number) - Number(b.number));
+    /* القائمة بتعرض رقم اللجنة بس */
+    return coms.map((c) => ({ value: c.id, label: 'لجنة ' + U.ar(c.number) }));
+  }
 
   function filtered() {
     const f = App.studentFilters;
@@ -25,6 +32,10 @@ window.Actions = window.Actions || {};
     if (f.religion) {
       if (f.religion === 'بدون') list = list.filter(s => !s.religion);
       else list = list.filter(s => (s.religion || '') === f.religion);
+    }
+    if (f.committeeId) {
+      if (f.committeeId === '__none') list = list.filter(s => !s.committeeId || !App.state.committees.some(c => c.id === s.committeeId));
+      else list = list.filter(s => s.committeeId === f.committeeId);
     }
     if (f.inclusion === 'only') list = list.filter(s => !!s.inclusion);
     if (f.inclusion === 'no') list = list.filter(s => !s.inclusion);
@@ -58,7 +69,11 @@ window.Actions = window.Actions || {};
         <td><select class="inline mini" data-enroll-for="${s.id}" title="تعديل حالة القيد">${UI.options(STATUSES, U.enrollNorm(s.enrollmentStatus), '—')}</select></td>
         <td class="num"><input class="inline mini seat-edit" data-seat-for="${s.id}" inputmode="numeric" value="${s.seatNumber ? U.ar(s.seatNumber) : ''}" placeholder="—" title="اكتب رقم الجلوس ثم Enter"></td>
         <td class="num"><input class="inline mini seat-edit keep-latin" data-secret-for="${s.id}" inputmode="numeric" value="${U.esc(App.secretOf ? App.secretOf(s) : (s.secretCode1 || ''))}" placeholder="—" title="اكتب الرقم السري ثم Enter"></td>
-        <td class="num"><input class="inline mini seat-edit" list="cmNums" data-committee-for="${s.id}" value="${com ? U.ar(com.number) : ''}" placeholder="—" title="رقم اللجنة — اكتب أو اختار ثم Enter"></td>
+        <td class="num"><select class="inline mini" data-committee-sel="${s.id}" title="لجنة التلميذ">
+          <option value=""${!com ? ' selected' : ''}>— بدون</option>
+          ${committeeOptions().map((o) => `<option value="${o.value}"${com && com.id === o.value ? ' selected' : ''}>${U.esc(o.label)}</option>`).join('')}
+          <option value="__new">➕ لجنة جديدة…</option>
+        </select></td>
         <td>${archived ? UI.badge(s.status, 'mute') : UI.badge('مقيد', 'ok')}</td>
         <td class="num">
           <button class="btn btn-sm" data-action="student-edit" data-id="${s.id}">تعديل</button>
@@ -67,7 +82,9 @@ window.Actions = window.Actions || {};
       </tr>`;
     }).join('');
 
+    const orphans = App.state.students.filter(s => s.committeeId && !App.state.committees.some(c => c.id === s.committeeId));
     return `
+    ${orphans.length ? `<div class="alert alert-warn">تنبيه: ${U.ar(orphans.length)} تلميذ كانوا في لجنة اتشالت (بقوا «بدون لجنة»). <button class="btn btn-sm" data-action="students-clear-orphan-com" type="button">افصل الطلبة دول</button></div>` : ''}
     <div class="stats">
       ${UI.stat('إجمالي التلاميذ', U.ar(total), `${U.ar(App.state.students.filter(s => s.gender === 'ذكر' && (s.status || 'مقيد') === 'مقيد').length)} بنين · ${U.ar(App.state.students.filter(s => s.gender === 'أنثى' && (s.status || 'مقيد') === 'مقيد').length)} بنات`)}
       ${UI.stat('عدد الفصول', U.ar(App.state.classes.length), `${U.ar(grades.length)} صفوف`)}
@@ -99,6 +116,11 @@ window.Actions = window.Actions || {};
           </select>
           <select class="inline" id="stClass">
             ${UI.options(App.state.classes.filter(c => !App.studentFilters.grade || c.grade === App.studentFilters.grade).map(c => ({ value: c.id, label: c.name })), App.studentFilters.classId, 'كل الفصول')}
+          </select>
+          <select class="inline" id="stCommittee">
+            <option value=""${App.studentFilters.committeeId === '' ? ' selected' : ''}>كل اللجان</option>
+            <option value="__none"${App.studentFilters.committeeId === '__none' ? ' selected' : ''}>بدون لجنة</option>
+            ${committeeOptions().map((o) => `<option value="${o.value}"${App.studentFilters.committeeId === o.value ? ' selected' : ''}>${U.esc(o.label)}</option>`).join('')}
           </select>
           <select class="inline" id="stStatus">
             ${UI.options(STUDENT_STATUS, App.studentFilters.status, 'المقيدون')}
@@ -149,6 +171,21 @@ window.Actions = window.Actions || {};
     if (rel) rel.addEventListener('change', e => { App.studentFilters.religion = e.target.value; redraw(); });
     const inc = document.getElementById('stInclusion');
     if (inc) inc.addEventListener('change', e => { App.studentFilters.inclusion = e.target.value; redraw(); });
+    const comSel = document.getElementById('stCommittee');
+    if (comSel) comSel.addEventListener('change', (e) => { App.studentFilters.committeeId = e.target.value; redraw(); });
+
+    document.querySelectorAll('[data-committee-sel]').forEach((sel) => {
+      if (sel.dataset.boundComSel === '1') return;
+      sel.dataset.boundComSel = '1';
+      sel.addEventListener('change', async () => {
+        if (!App.can('edit')) { UI.toast('غير مسموح لك بتعديل البيانات', 'bad'); App.render(); return; }
+        const sid = sel.dataset.committeeSel;
+        const val = sel.value;
+        if (val === '__new') { App.newCommitteeFor(sid); return; }
+        await App.setCommitteeById(sid, val);
+      });
+    });
+
     const enr = document.getElementById('stEnroll');
     if (enr) enr.addEventListener('change', e => { App.studentFilters.enroll = e.target.value; redraw(); });
 
@@ -197,6 +234,18 @@ window.Actions = window.Actions || {};
   };
 
   /* ---------------- تعديل الديانة جماعياً حسب الفلتر ---------------- */
+  Actions['students-clear-orphan-com'] = async function () {
+    if (!App.can('edit')) return UI.toast('غير مسموح لك بتعديل البيانات', 'bad');
+    const orphans = (App.state.students || []).filter(s => s.committeeId && !(App.state.committees || []).some(c => c.id === s.committeeId));
+    if (!orphans.length) return UI.toast('مفيش طلبة بلجان محذوفة', 'ok');
+    const changed = orphans.map(s => Object.assign({}, s, { committeeId: '', updatedAt: U.nowStamp() }));
+    await DB.bulkPut('students', changed);
+    await App.reload();
+    App.log('فصل طلبة عن لجان محذوفة', 'students', '', '', U.ar(changed.length) + ' تلميذ', 'بدون لجنة');
+    UI.toast('اتفصل ' + U.ar(changed.length) + ' تلميذ عن لجان محذوفة', 'ok', 3000);
+    App.render();
+  };
+
   Actions['students-bulk-religion'] = function () {
     const f = App.studentFilters;
     const list = filtered();
