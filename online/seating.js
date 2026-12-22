@@ -217,6 +217,7 @@ window.Actions = window.Actions || {};
             <thead><tr><th class="num">م</th><th>اسم التلميذ</th><th>الفصل</th><th class="num">رقم الجلوس</th><th class="num">الرقم السري</th><th>اللجنة</th><th>المقر</th></tr></thead>
             <tbody>${seatRows()}</tbody>
           </table>
+          <datalist id="cmNums">${(App.state.committees || []).slice().sort((a, b) => Number(a.number) - Number(b.number)).map((c) => `<option value="${U.ar(c.number)}">`).join('')}</datalist>
         </div>
       </div>
     </div>`;
@@ -239,7 +240,7 @@ window.Actions = window.Actions || {};
         <td>${U.esc(cls ? cls.name : '—')}</td>
         <td class="num"><input class="inline mini seat-edit" data-seat-for="${s.id}" inputmode="numeric" value="${s.seatNumber ? U.ar(s.seatNumber) : ''}" placeholder="بدون" title="اكتب رقم الجلوس ثم Enter"></td>
         <td class="num"><input class="inline mini seat-edit" data-secret-for="${s.id}" inputmode="numeric" value="${U.esc(App.secretOf ? App.secretOf(s) : (s.secretCode1 || ''))}" placeholder="—" title="اكتب الرقم السري ثم Enter"></td>
-        <td>${c ? U.ar(c.number) : '—'}</td>
+        <td class="num"><input class="inline mini seat-edit" list="cmNums" data-committee-for="${s.id}" value="${c ? U.ar(c.number) : ''}" placeholder="—" title="رقم اللجنة — اكتب أو اختار ثم Enter"></td>
         <td>${U.esc(c ? (c.location || '—') : '—')}</td>
       </tr>`;
     }).join('');
