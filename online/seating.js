@@ -269,6 +269,11 @@ window.Actions = window.Actions || {};
           <button class="btn" data-action="plan-secrets" data-pick="1" type="button">أرقام سرية</button>
           <button class="btn" data-action="plan-excel" data-pick="1" type="button">Excel</button>
           <button class="btn" data-action="seating-secret-link" type="button">كشف الجلوس والرقم السري</button>
+          <select class="inline" id="seatGender" title="فلتر النوع">
+            <option value=""${((App.seatingUI && App.seatingUI.gender) || '') === '' ? ' selected' : ''}>الكل (بنين وبنات)</option>
+            <option value="ذكر"${(App.seatingUI && App.seatingUI.gender) === 'ذكر' ? ' selected' : ''}>بنين فقط</option>
+            <option value="أنثى"${(App.seatingUI && App.seatingUI.gender) === 'أنثى' ? ' selected' : ''}>بنات فقط</option>
+          </select>
           <div class="search-box"><input id="seatSearch" placeholder="بحث بالاسم أو رقم الجلوس" oninput="App.filterSeatTable(this.value)"></div>
         </div>
       </div>
@@ -291,6 +296,8 @@ window.Actions = window.Actions || {};
       ? Print.classSort(studentsWithSeat())
       : studentsWithSeat().slice().sort((a, b) => (a.seatNumber || 999999) - (b.seatNumber || 999999));
     let filtered = q ? list.filter(s => s.name.includes(q) || String(s.seatNumber || '').includes(U.toLatin(q))) : list;
+    const g = (App.seatingUI && App.seatingUI.gender) || '';
+    if (g) filtered = filtered.filter(s => (s.gender || '') === g);
     if (App.seatingUI && App.seatingUI.onlyMismatch) {
       filtered = filtered.filter((s) => {
         const c = (App.state.committees || []).find((x) => x.id === s.committeeId);
@@ -316,6 +323,16 @@ window.Actions = window.Actions || {};
   App.filterSeatTable = function (q) {
     const tb = document.querySelector('#seatTable tbody');
     if (tb) tb.innerHTML = seatRows(q);
+  };
+
+  /* فلتر النوع في جدول التلاميذ — بيحافظ على نص البحث */
+  App.setSeatGender = function (g) {
+    App.seatingUI = App.seatingUI || {};
+    App.seatingUI.gender = g || '';
+    const inp = document.getElementById('seatSearch');
+    App.filterSeatTable(inp ? inp.value : '');
+    const cnt = document.getElementById('seatGenderCount');
+    if (cnt) cnt.textContent = '';
   };
 
   /* ------------ إجراءات ------------ */
@@ -750,6 +767,11 @@ window.Actions = window.Actions || {};
   /* ربط شاشة اللجان: ترتيب الكشف + تحديث الإجماليات لحظيًا */
   App.bindSeating = function () {
     App.bindSeatInputs();
+    const gsel = document.getElementById('seatGender');
+    if (gsel && gsel.dataset.boundGender !== '1') {
+      gsel.dataset.boundGender = '1';
+      gsel.addEventListener('change', (e) => App.setSeatGender(e.target.value));
+    }
     document.querySelectorAll('[data-kind-for]').forEach((sel) => {
       if (sel.dataset.boundKind === '1') return;
       sel.dataset.boundKind = '1';

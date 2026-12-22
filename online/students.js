@@ -7,7 +7,7 @@ window.Actions = window.Actions || {};
   const STATUSES = ['مستجد', 'منقول', 'معيد', 'منازل'];
   const STUDENT_STATUS = ['مقيد', 'محوَّل خارجاً', 'موقوف'];
 
-  App.studentFilters = { q: '', grade: '', classId: '', status: '', religion: '', inclusion: '', enroll: '', committeeId: '' };
+  App.studentFilters = { q: '', grade: '', classId: '', status: '', religion: '', inclusion: '', enroll: '', committeeId: '', gender: '' };
 
   function classOf(s) { return App.state.classes.find(c => c.id === s.classId); }
   function committeeOf(s) { return App.state.committees.find(c => c.id === s.committeeId); }
@@ -37,6 +37,7 @@ window.Actions = window.Actions || {};
       if (f.committeeId === '__none') list = list.filter(s => !s.committeeId || !App.state.committees.some(c => c.id === s.committeeId));
       else list = list.filter(s => s.committeeId === f.committeeId);
     }
+    if (f.gender) list = list.filter(s => (s.gender || '') === f.gender);
     if (f.inclusion === 'only') list = list.filter(s => !!s.inclusion);
     if (f.inclusion === 'no') list = list.filter(s => !s.inclusion);
     if (f.enroll) list = list.filter(s => U.enrollNorm(s.enrollmentStatus) === f.enroll);
@@ -125,6 +126,11 @@ window.Actions = window.Actions || {};
           <select class="inline" id="stStatus">
             ${UI.options(STUDENT_STATUS, App.studentFilters.status, 'المقيدون')}
           </select>
+          <select class="inline" id="stGender" title="فلتر النوع">
+            <option value=""${App.studentFilters.gender === '' ? ' selected' : ''}>الكل (بنين وبنات)</option>
+            <option value="ذكر"${App.studentFilters.gender === 'ذكر' ? ' selected' : ''}>بنين فقط</option>
+            <option value="أنثى"${App.studentFilters.gender === 'أنثى' ? ' selected' : ''}>بنات فقط</option>
+          </select>
           <select class="inline" id="stReligion">
             ${UI.options(['مسلم', 'مسيحي', 'بدون'], App.studentFilters.religion, 'كل الديانات')}
           </select>
@@ -167,6 +173,8 @@ window.Actions = window.Actions || {};
     });
     if (cls) cls.addEventListener('change', e => { App.studentFilters.classId = e.target.value; redraw(); });
     if (status) status.addEventListener('change', e => { App.studentFilters.status = e.target.value; redraw(); });
+    const gen = document.getElementById('stGender');
+    if (gen) gen.addEventListener('change', e => { App.studentFilters.gender = e.target.value; redraw(); });
     const rel = document.getElementById('stReligion');
     if (rel) rel.addEventListener('change', e => { App.studentFilters.religion = e.target.value; redraw(); });
     const inc = document.getElementById('stInclusion');
