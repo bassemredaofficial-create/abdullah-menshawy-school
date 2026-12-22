@@ -170,9 +170,8 @@ window.Actions = window.Actions || {};
 
     ${students.length === 0 ? `<div class="alert alert-info">أضف التلاميذ أولاً من شاشة «التلاميذ»، ثم وزّع أرقام الجلوس واللجان.</div>` : ''}
 
-    ${planCard()}
 
-    ${mixedCommittees.length ? `<div class="alert alert-warn" style="font-weight:700">تنبيه: ${U.ar(mixedCommittees.length)} لجنة فيها بنين وبنات مع بعض: ${mixedCommittees.map(c => 'لجنة ' + U.ar(c.number)).join('، ')} — استخدم «توزيع على اللجان» من خطة الكنترول، أو نادي أ. باسم.</div>` : (committees.length ? `<div class="alert alert-ok">مفيش لجنة مختلطة: كل لجنة بنين لوحدها أو بنات لوحدها.</div>` : '')}
+    ${mixedCommittees.length ? `<div class="alert alert-warn" style="font-weight:700">تنبيه: ${U.ar(mixedCommittees.length)} لجنة فيها بنين وبنات مع بعض: ${mixedCommittees.map(c => 'لجنة ' + U.ar(c.number)).join('، ')} — استخدم «توزيع اللجان تلقائياً»، أو عدّل لجنة التلميذ يدويًا من الجدول تحت.</div>` : (committees.length ? `<div class="alert alert-ok">مفيش لجنة مختلطة: كل لجنة بنين لوحدها أو بنات لوحدها.</div>` : '')}
 
     <div class="card">
       <div class="card-head">
@@ -206,7 +205,14 @@ window.Actions = window.Actions || {};
 
     <div class="card">
       <div class="card-head"><div><h3>التلاميذ واللجان</h3><div class="sub">يمكن تغيير لجنة أي تلميذ من شاشة التلاميذ أو من هنا</div></div>
-        <div class="row" style="gap:8px">
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <label class="inline-field"><span>اللجنة</span>
+            <select class="inline" id="cmPick">${(App.state.committees || []).slice().sort((a, b) => Number(a.number) - Number(b.number)).map((c) => `<option value="${c.number}">لجنة ${U.ar(c.number)}</option>`).join('') || '<option value="">—</option>'}</select>
+          </label>
+          <button class="btn" data-action="plan-print" data-pick="1" type="button">كشف اللجنة</button>
+          <button class="btn" data-action="plan-renumber" data-pick="1" type="button">ترقيم بالتسلسل</button>
+          <button class="btn" data-action="plan-secrets" data-pick="1" type="button">أرقام سرية</button>
+          <button class="btn" data-action="plan-excel" data-pick="1" type="button">Excel</button>
           <button class="btn" data-action="seating-secret-link" type="button">كشف الجلوس والرقم السري</button>
           <div class="search-box"><input id="seatSearch" placeholder="بحث بالاسم أو رقم الجلوس" oninput="App.filterSeatTable(this.value)"></div>
         </div>
@@ -487,7 +493,8 @@ window.Actions = window.Actions || {};
   };
 
   Actions['plan-print'] = function (el) {
-    const n = Number(el.dataset.n);
+    const n = Number(el.dataset.n || (document.getElementById('cmPick') || {}).value || 0);
+    if (!n) return UI.toast('اختار لجنة من القائمة الأول', 'warn', 3000);
     const plan = committeePlan().find((p) => p.number === n) || { number: n, g1: 0, g2: 0, gender: '' };
     const list = committeeStudents(n);
     const order = (App.seatingUI && App.seatingUI.order) || 'class';
@@ -496,7 +503,8 @@ window.Actions = window.Actions || {};
 
   /* ترقيم جلوس لجنة بالتسلسل حسب الترتيب المعروض — بمعاينة ومن غير تكرار */
   Actions['plan-renumber'] = async function (el) {
-    const n = Number(el.dataset.n);
+    const n = Number(el.dataset.n || (document.getElementById('cmPick') || {}).value || 0);
+    if (!n) return UI.toast('اختار لجنة من القائمة الأول', 'warn', 3000);
     const ord = (App.seatingUI && App.seatingUI.order) || 'class';
     const base = committeeStudents(n);
     if (!base.length) return UI.toast('اللجنة فاضية', 'warn');
@@ -548,7 +556,8 @@ window.Actions = window.Actions || {};
 
   /* توليد أرقام سرية فريدة للجنة — بمعاينة ونسخة احتياطية */
   Actions['plan-secrets'] = async function (el) {
-    const n = Number(el.dataset.n);
+    const n = Number(el.dataset.n || (document.getElementById('cmPick') || {}).value || 0);
+    if (!n) return UI.toast('اختار لجنة من القائمة الأول', 'warn', 3000);
     const ord = (App.seatingUI && App.seatingUI.order) || 'class';
     const base = committeeStudents(n);
     if (!base.length) return UI.toast('اللجنة فاضية', 'warn');
@@ -622,7 +631,8 @@ window.Actions = window.Actions || {};
   };
 
   Actions['plan-excel'] = function (el) {
-    const n = Number(el.dataset.n);
+    const n = Number(el.dataset.n || (document.getElementById('cmPick') || {}).value || 0);
+    if (!n) return UI.toast('اختار لجنة من القائمة الأول', 'warn', 3000);
     const plan = committeePlan().find((p) => p.number === n) || { number: n, g1: 0, g2: 0, gender: '' };
     const ord = (App.seatingUI && App.seatingUI.order) || 'class';
     const base = committeeStudents(n);
