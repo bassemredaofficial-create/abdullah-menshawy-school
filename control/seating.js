@@ -262,9 +262,8 @@ window.Actions = window.Actions || {};
       <div class="card-head"><div><h3>التلاميذ واللجان</h3><div class="sub">يمكن تغيير لجنة أي تلميذ من شاشة التلاميذ أو من هنا</div></div>
         <div class="row" style="gap:8px;flex-wrap:wrap">
           <label class="inline-field"><span>اللجنة</span>
-            <select class="inline" id="cmPick">${(App.state.committees || []).slice().sort((a, b) => Number(a.number) - Number(b.number)).map((c) => `<option value="${c.number}">لجنة ${U.ar(c.number)} — ${U.ar(committeeCount(c))}/${U.ar(capOf(c))}</option>`).join('') || '<option value="">—</option>'}</select>
+            <select class="inline" id="cmPick">${(App.state.committees || []).slice().sort((a, b) => Number(a.number) - Number(b.number)).map((c) => `<option value="${c.number}">لجنة ${U.ar(c.number)}</option>`).join('') || '<option value="">—</option>'}</select>
           </label>
-          <span class="badge ${(() => { const f = committees[0]; if (!f) return 'badge-mute'; return (capOf(f) > 0 && committeeCount(f) >= capOf(f)) ? 'badge-ok' : 'badge-warn'; })()}" id="cmPickInfo" title="عدد تلاميذ اللجنة المختارة من السعة">${(() => { const f = committees[0]; if (!f) return '—'; const n = committeeCount(f); const cp = capOf(f); return 'العدد ' + U.ar(n) + ' / ' + U.ar(cp) + (cp > 0 && n >= cp ? ' — مكتملة' : ' — باقي ' + U.ar(Math.max(0, cp - n))); })()}</span>
           <button class="btn" data-action="plan-print" data-pick="1" type="button">كشف اللجنة</button>
           <button class="btn" data-action="plan-renumber" data-pick="1" type="button">ترقيم بالتسلسل</button>
           <button class="btn" data-action="plan-secrets" data-pick="1" type="button">أرقام سرية</button>
@@ -768,22 +767,6 @@ window.Actions = window.Actions || {};
         App.render();
       });
     });
-    const pick = document.getElementById('cmPick');
-    if (pick && pick.dataset.boundPick !== '1') {
-      pick.dataset.boundPick = '1';
-      const paint = () => {
-        const info = document.getElementById('cmPickInfo');
-        if (!info) return;
-        const c = (App.state.committees || []).find((x) => String(x.number) === String(pick.value));
-        if (!c) { info.textContent = '—'; info.className = 'badge badge-mute'; return; }
-        const n = committeeCount(c); const cap = capOf(c);
-        const full = cap > 0 && n >= cap;
-        info.textContent = 'العدد ' + U.ar(n) + ' / ' + U.ar(cap) + (full ? ' — مكتملة' : ' — باقي ' + U.ar(Math.max(0, cap - n)));
-        info.className = 'badge ' + (full ? 'badge-ok' : 'badge-warn');
-      };
-      pick.addEventListener('change', paint);
-      paint();
-    }
     const po = document.getElementById('planOrder');
     if (po) {
       po.addEventListener('change', () => {
