@@ -56,7 +56,7 @@ window.Actions = window.Actions || {};
         ${incMode ? `<td>${U.esc(s.inclusionType || '—')}</td><td>${U.esc(s.inclusionDegree || '—')}</td>` : ''}
         <td><select class="inline mini" data-religion-for="${s.id}" title="تعديل الديانة">${UI.options(RELIGIONS, s.religion || '', '—')}</select></td>
         <td><select class="inline mini" data-enroll-for="${s.id}" title="تعديل حالة القيد">${UI.options(STATUSES, U.enrollNorm(s.enrollmentStatus), '—')}</select></td>
-        <td class="num">${s.seatNumber ? U.ar(s.seatNumber) : '—'}</td>
+        <td class="num"><input class="inline mini seat-edit" data-seat-for="${s.id}" inputmode="numeric" value="${s.seatNumber ? U.ar(s.seatNumber) : ''}" placeholder="—" title="اكتب رقم الجلوس ثم Enter"></td>
         <td class="num">${com ? U.ar(com.number) : '—'}</td>
         <td>${archived ? UI.badge(s.status, 'mute') : UI.badge('مقيد', 'ok')}</td>
         <td class="num">
@@ -166,6 +166,9 @@ window.Actions = window.Actions || {};
         App.render();
       });
     });
+
+    // تعديل رقم الجلوس من الجدول (Enter أو الخروج من الخانة)
+    App.bindSeatInputs();
 
     // تعديل سريع للديانة من الجدول
     document.querySelectorAll('[data-religion-for]').forEach(sel => {

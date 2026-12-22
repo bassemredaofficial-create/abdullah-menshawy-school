@@ -411,6 +411,8 @@ table.grade-tbl tbody tr:nth-child(even){background:#fdfbf8}
 .update-bar span{font-weight:700}
 
 select.inline.mini{padding:3px 6px;font-size:12px;border-radius:8px;min-width:86px}
+input.inline.mini.seat-edit{width:72px;text-align:center;padding:3px 4px;font-size:12px;border-radius:8px;border:1px solid var(--line);background:#fff}
+input.seat-edit.bad{border-color:#c62828!important;background:#ffe9e9!important;box-shadow:0 0 0 2px rgba(198,40,40,.35)}
 
 /* ===== خانة تاريخ عربية ===== */
 input.ardate-native{position:absolute!important;width:1px;height:1px;opacity:0;pointer-events:none;margin:0;padding:0;border:0}
