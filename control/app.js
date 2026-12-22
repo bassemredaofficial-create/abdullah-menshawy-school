@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٢٦';
+const APP_VERSION = '٢٠٢٦.١٢.١٢٧';
 
 const App = (function () {
   const PERMS = {
@@ -1030,3 +1030,53 @@ document.addEventListener('DOMContentLoaded', () => {
     document.body.insertAdjacentHTML('afterbegin', `<div style="padding:20px;background:#fbe8ea;color:#a11f2c;font-family:Tahoma">تعذر تشغيل البرنامج: ${err.message}</div>`);
   });
 });
+
+  /* ---------- تعديل رقم الجلوس يدويًا (شاشة التلاميذ وشاشة الجلوس) ---------- */
+  App.setSeat = async function (id, raw, el, nextId) {
+    if (!App.can('edit')) { UI.toast('غير مسموح لك بتعديل البيانات', 'bad'); App.render(); return; }
+    const obj = App.state.students.find(x => x.id === id);
+    if (!obj) return;
+    const restore = () => { if (el) el.value = (obj.seatNumber == null || obj.seatNumber === '') ? '' : U.ar(obj.seatNumber); };
+    const v = U.toLatin(String(raw == null ? '' : raw)).trim();
+    if (v === '') { UI.toast('رقم الجلوس ممنوع يكون فاضي', 'bad', 3500); restore(); return; }
+    const num = Number(v);
+    if (!Number.isFinite(num) || num < 1 || Math.floor(num) !== num) { UI.toast('اكتب رقم صحيح أكبر من صفر', 'bad', 3500); restore(); return; }
+    const dup = App.state.students.find(x => x.id !== id && Number(x.seatNumber) === num && (x.status || 'مقيد') === 'مقيد');
+    if (dup) {
+      UI.toast('الرقم ' + U.ar(num) + ' مستخدم بالفعل عند: ' + dup.name, 'bad', 5000);
+      if (el) el.classList.add('bad');
+      const other = document.querySelector('[data-seat-for="' + dup.id + '"]');
+      if (other) other.classList.add('bad');
+      setTimeout(() => { if (el) el.classList.remove('bad'); if (other) other.classList.remove('bad'); }, 2600);
+      restore();
+      return;
+    }
+    if (Number(obj.seatNumber) === num) { restore(); return; }
+    const before = (obj.seatNumber == null) ? '' : String(obj.seatNumber);
+    await DB.put('students', Object.assign({}, obj, { seatNumber: num, updatedAt: U.nowStamp() }));
+    await App.reload();
+    App.log('تعديل رقم جلوس', 'students', id, obj.name, before, String(num));
+    UI.toast('اتحفظ رقم الجلوس ' + U.ar(num) + ' — ' + obj.name, 'ok', 2400);
+    App.render();
+    if (nextId) {
+      const nx = document.querySelector('[data-seat-for="' + nextId + '"]');
+      if (nx) { nx.focus(); try { nx.select(); } catch (e) {} }
+    }
+  };
+
+  /* ربط خانات رقم الجلوس في أي شاشة (Enter يحفظ وينتقل للخانة اللي بعدها) */
+  App.bindSeatInputs = function () {
+    document.querySelectorAll('[data-seat-for]').forEach((inp) => {
+      if (inp.dataset.boundSeat === '1') return;
+      inp.dataset.boundSeat = '1';
+      inp.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const all = Array.from(document.querySelectorAll('[data-seat-for]'));
+        const i = all.indexOf(inp);
+        const nextId = (i >= 0 && all[i + 1]) ? all[i + 1].dataset.seatFor : '';
+        App.setSeat(inp.dataset.seatFor, inp.value, inp, nextId);
+      });
+      inp.addEventListener('change', () => { App.setSeat(inp.dataset.seatFor, inp.value, inp); });
+    });
+  };
