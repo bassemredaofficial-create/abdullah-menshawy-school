@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٢٧';
+const APP_VERSION = '٢٠٢٦.١٢.١٢٨';
 
 const App = (function () {
   const PERMS = {
@@ -1064,8 +1064,63 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
+  /* ---------- الرقم السري (بيتخزن في secretCode1 — نفس العمود اللي التقارير بتقراه) ---------- */
+  App.secretOf = function (st) { return String((st && (st.secretCode1 || st.secretNo || st.secretCode2)) || ''); };
+
+  App.setSecret = async function (id, raw, el, nextId) {
+    if (!App.can('edit')) { UI.toast('غير مسموح لك بتعديل البيانات', 'bad'); App.render(); return; }
+    const obj = App.state.students.find(x => x.id === id);
+    if (!obj) return;
+    const restore = () => { if (el) el.value = App.secretOf(obj); };
+    const v = U.toLatin(String(raw == null ? '' : raw)).trim();
+    if (v === '') {
+      if (!App.secretOf(obj)) { restore(); return; }
+      await DB.put('students', Object.assign({}, obj, { secretCode1: '', updatedAt: U.nowStamp() }));
+      await App.reload();
+      App.log('مسح رقم سري', 'students', id, obj.name, App.secretOf(obj), '');
+      UI.toast('اتمسح الرقم السري — ' + obj.name, 'ok', 2200);
+      App.render();
+      if (nextId) { const nx = document.querySelector('[data-secret-for="' + nextId + '"]'); if (nx) { nx.focus(); try { nx.select(); } catch (e) {} } }
+      return;
+    }
+    const dup = App.state.students.find(x => x.id !== id && (String(x.secretCode1 || '') === v || String(x.secretCode2 || '') === v) && (x.status || 'مقيد') === 'مقيد');
+    if (dup) {
+      UI.toast('الرقم السري ' + U.esc(v) + ' مستخدم بالفعل عند: ' + dup.name, 'bad', 5000);
+      if (el) el.classList.add('bad');
+      const other = document.querySelector('[data-secret-for="' + dup.id + '"]');
+      if (other) other.classList.add('bad');
+      setTimeout(() => { if (el) el.classList.remove('bad'); if (other) other.classList.remove('bad'); }, 2600);
+      restore();
+      return;
+    }
+    if (App.secretOf(obj) === v) { restore(); return; }
+    await DB.put('students', Object.assign({}, obj, { secretCode1: v, updatedAt: U.nowStamp() }));
+    await App.reload();
+    App.log('تعديل رقم سري', 'students', id, obj.name, App.secretOf(obj), v);
+    UI.toast('اتحفظ الرقم السري — ' + obj.name, 'ok', 2200);
+    App.render();
+    if (nextId) { const nx = document.querySelector('[data-secret-for="' + nextId + '"]'); if (nx) { nx.focus(); try { nx.select(); } catch (e) {} } }
+  };
+
+  App.bindSecretInputs = function () {
+    document.querySelectorAll('[data-secret-for]').forEach((inp) => {
+      if (inp.dataset.boundSecret === '1') return;
+      inp.dataset.boundSecret = '1';
+      inp.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const all = Array.from(document.querySelectorAll('[data-secret-for]'));
+        const i = all.indexOf(inp);
+        const nextId = (i >= 0 && all[i + 1]) ? all[i + 1].dataset.secretFor : '';
+        App.setSecret(inp.dataset.secretFor, inp.value, inp, nextId);
+      });
+      inp.addEventListener('change', () => { App.setSecret(inp.dataset.secretFor, inp.value, inp); });
+    });
+  };
+
   /* ربط خانات رقم الجلوس في أي شاشة (Enter يحفظ وينتقل للخانة اللي بعدها) */
   App.bindSeatInputs = function () {
+    if (App.bindSecretInputs) App.bindSecretInputs();
     document.querySelectorAll('[data-seat-for]').forEach((inp) => {
       if (inp.dataset.boundSeat === '1') return;
       inp.dataset.boundSeat = '1';

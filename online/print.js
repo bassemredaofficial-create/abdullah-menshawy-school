@@ -330,7 +330,8 @@ const Print = (function () {
     { key: 'inclusion', label: 'كشوف الدمج' },
     { key: 'schedule', label: 'جداول الامتحانات' },
     { key: 'passcert', label: 'شهادة النجاح' },
-    { key: 'certpct', label: 'بيان النسبة' }
+    { key: 'certpct', label: 'بيان النسبة' },
+    { key: 'secretlink', label: 'كشف الجلوس والرقم السري' }
   ];
   const SIG_DEFAULTS = {
     order: ['computerOfficer', 'controlHead', 'principal', 'teacher'],
@@ -883,6 +884,30 @@ const Print = (function () {
     </div>`;
   }
 
+  /* كشف «ربط رقم الجلوس بالرقم السري» — للجنة النظام والمراقبة، مع خيار من غير أسماء */
+  function secretLinkPage(rows, opts) {
+    const o = opts || {};
+    const hideNames = !!o.hideNames;
+    const list = (rows || []).slice().sort((a, b) =>
+      (Number(a.committee) || 999) - (Number(b.committee) || 999) ||
+      (Number(a.seat) || 0) - (Number(b.seat) || 0));
+    const body = list.length ? list.map((r, i) => `<tr>
+      <td class="num">${U.ar(i + 1)}</td>
+      <td class="num">${r.committee ? U.ar(r.committee) : '—'}</td>
+      <td class="num">${r.seat ? U.ar(r.seat) : '—'}</td>
+      <td class="num" style="font-weight:700">${U.esc(r.secret || '—')}</td>
+      ${hideNames ? '' : `<td class="name">${U.esc(r.name || '')}</td>`}
+    </tr>`).join('') : `<tr><td colspan="${hideNames ? 4 : 5}" style="text-align:center;padding:6mm">لا توجد بيانات</td></tr>`;
+    return `<div class="page">
+      ${head('كشف ربط رقم الجلوس بالرقم السري')}
+      <table class="p-tbl">
+        <thead><tr><th style="width:8%">م</th><th style="width:14%">اللجنة</th><th style="width:16%">رقم الجلوس</th><th style="width:22%">الرقم السري</th>${hideNames ? '' : '<th>اسم التلميذ</th>'}</tr></thead>
+        <tbody>${body}</tbody>
+      </table>
+      ${sign({ report: 'secretlink' })}
+    </div>`;
+  }
+
   /* كشف الموانع: معلم / نوع المنع / الطلبة الأقارب */
   function conflictsPage(rows) {
     const list = rows || [];
@@ -977,7 +1002,7 @@ const Print = (function () {
     root.innerHTML = '';
   }
 
-  return { open, close, doPrint, head, sign, sigItems, refreshSignatures, zoom, fitWidth, showTimes, classSort, classRankOf, sigSettings, SIG_ITEMS, SIG_REPORTS, SIG_DEFAULTS, saveSigSettings, resetMargins, settings: settingsModal, printSettings, applyPrintSettings, sortStudents, PRINT_DEFAULTS, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, invigilatorsExamPage, invigilatorCardPage, correctorsSheetPage, correctorCardPage, conflictsPage, studentCard, examSchedulePage, scheduleTable, scheduleRowsFor, durationWords, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
+  return { open, close, doPrint, head, sign, sigItems, refreshSignatures, zoom, fitWidth, showTimes, classSort, classRankOf, secretLinkPage, sigSettings, SIG_ITEMS, SIG_REPORTS, SIG_DEFAULTS, saveSigSettings, resetMargins, settings: settingsModal, printSettings, applyPrintSettings, sortStudents, PRINT_DEFAULTS, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, invigilatorsExamPage, invigilatorCardPage, correctorsSheetPage, correctorCardPage, conflictsPage, studentCard, examSchedulePage, scheduleTable, scheduleRowsFor, durationWords, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
 })();
 
 (function () {
