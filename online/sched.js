@@ -669,7 +669,9 @@
     const sub = '(' + sheet.period + ')';
     const line = sheet.term + ' للعام الدراسي ' + U.toLatin(sheet.year || '') + ' م.';
     const fs = Math.max(60, Math.min(160, Number(style.fontScale) || 100)) / 100;
-    const cols = visibleCols(style);
+    /* إعداد الطباعة: الأوقات بتظهر بس لو المستخدم فعّلها من إعدادات الطباعة */
+    const wantTimes = !(typeof Print !== 'undefined' && typeof Print.showTimes === 'function' && !Print.showTimes());
+    const cols = visibleCols(style).filter((k) => wantTimes || (k !== 'from' && k !== 'to' && k !== 'duration'));
     const labelOf = (k) => (COLS.find((c) => c.key === k) || {}).label || k;
     const widthOf = (k) => (style.widths && style.widths[k]) ? style.widths[k] : ((COLS.find((c) => c.key === k) || {}).width || 15);
     const alignOf = (k) => (style.aligns && style.aligns[k]) ? style.aligns[k] : ((COLS.find((c) => c.key === k) || {}).align || 'center');
@@ -744,10 +746,10 @@
           const exBody = ex.map((x) => `<tr>
             <td style="text-align:center;white-space:nowrap">${U.esc(x.day || '')}${x.date ? ' — ' + U.fmtDateShort(x.date) : ''}</td>
             <td style="text-align:right">${U.esc(x.subject || '')}</td>
-            <td style="text-align:center;white-space:nowrap" colspan="2">${U.esc(x.from || '')} — ${U.esc(x.to || '')}</td>
+            ${wantTimes ? `<td style="text-align:center;white-space:nowrap" colspan="2">${U.esc(x.from || '')} — ${U.esc(x.to || '')}</td>` : ''}
           </tr>`).join('');
           return `<div class="sched-notes-title" style="margin:3mm 0 1mm">امتحان المواد التي لا تضاف للمجموع :-</div>
-          <table class="sched-tbl"><thead><tr><th style="width:34%">اليوم والتاريخ</th><th>المادة</th><th colspan="2" style="width:26%">الوقت</th></tr></thead><tbody>${exBody}</tbody></table>`;
+          <table class="sched-tbl"><thead><tr><th style="width:34%">اليوم والتاريخ</th><th>المادة</th>${wantTimes ? '<th colspan="2" style="width:26%">الوقت</th>' : ''}</tr></thead><tbody>${exBody}</tbody></table>`;
         })()}
         <table class="sched-tbl">
           <thead><tr>${headTop.join('')}</tr><tr>${headSecond.join('')}</tr></thead>
