@@ -14,7 +14,7 @@ const Print = (function () {
   };
   const PRINT_DEFAULTS = {
     paper: 'A4', orientation: 'portrait', top: 10, right: 10, bottom: 10, left: 10,
-    fontScale: 100, perPage: 4, order: 'seat'
+    fontScale: 100, perPage: 4, order: 'seat', showTimes: false
   };
 
   function printSettings() {
@@ -23,6 +23,7 @@ const Print = (function () {
     if (!PAPER[p.paper]) p.paper = 'A4';
     if (p.orientation !== 'landscape') p.orientation = 'portrait';
     ['top', 'right', 'bottom', 'left'].forEach((k) => { p[k] = Math.max(0, Math.min(50, Number(p[k]) || 0)); });
+    p.showTimes = !!p.showTimes;
     p.fontScale = Math.max(60, Math.min(160, Number(p.fontScale) || 100));
     p.perPage = [1, 2, 4, 6, 8, 9].includes(Number(p.perPage)) ? Number(p.perPage) : 4;
     if (!['seat', 'name', 'class', 'committee'].includes(p.order)) p.order = 'seat';
@@ -36,6 +37,9 @@ const Print = (function () {
     const h = Math.round((sz.h - p.top - p.bottom) * 10) / 10;
     return `مساحة المحتوى: ${U.ar(w)}×${U.ar(h)} مم`;
   }
+
+  /* إظهار الأوقات في الجداول المطبوعة (مقفول افتراضيًا) */
+  function showTimes() { return !!printSettings().showTimes; }
 
   function paperSize(p) {
     const base = PAPER[p.paper] || PAPER.A4;
@@ -168,6 +172,7 @@ const Print = (function () {
             <option value="committee" ${p.order === 'committee' ? 'selected' : ''}>حسب اللجنة</option></select>`)}
         </div>
         ${UI.field('حجم الخط (٪)', `<input id="psFont" inputmode="numeric" value="${U.ar(p.fontScale)}">`)}
+        ${UI.field('الأوقات في الجداول', `<label style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="psTimes" ${p.showTimes ? 'checked' : ''}> إظهار الأوقات (من / إلى) والزمن في الجداول المطبوعة</label>`)}
         <div style="border-top:1px solid #ddd;margin:14px 0 8px"></div>
         <div style="font-weight:700;margin-bottom:6px">التوقيعات</div>
         <div id="psSigs"></div>
@@ -258,7 +263,8 @@ const Print = (function () {
       const next = {
         paper: val('#psPaper'), orientation: val('#psOrient'),
         top: U.num(val('#psTop')), right: U.num(val('#psRight')), bottom: U.num(val('#psBottom')), left: U.num(val('#psLeft')),
-        perPage: U.num(val('#psPerPage')), order: val('#psOrder'), fontScale: U.num(val('#psFont'))
+        perPage: U.num(val('#psPerPage')), order: val('#psOrder'), fontScale: U.num(val('#psFont')),
+        showTimes: !!(m.body.querySelector('#psTimes') && m.body.querySelector('#psTimes').checked)
       };
       await savePrintSettings(next);
       await saveSigSettings(sigDraft);
@@ -507,6 +513,7 @@ const Print = (function () {
     const o = opts || {};
     const list = rows || [];
     if (!list.length) return '<table class="sc-tbl"><tbody><tr><td style="text-align:center;padding:6mm">لم يُدخل الجدول الامتحاني بعد</td></tr></tbody></table>';
+    const times = showTimes();
     const body = list.map((r, i) => {
       const prev = list[i - 1];
       const sameDay = prev && prev.date && prev.date === r.date;
@@ -518,13 +525,13 @@ const Print = (function () {
       return `<tr>
         ${startOfDay ? `<td rowspan="${count}" class="sc-day">${U.esc(r.day || '')}</td><td rowspan="${count}" class="sc-date">${r.date ? U.fmtDateShort(r.date) : ''}</td>` : ''}
         <td class="sc-sub">${U.esc(r.subject)}</td>
-        <td class="sc-dur">${U.esc(durationWords(r.from, r.to))}</td>
+        ${times ? `<td class="sc-dur">${U.esc(durationWords(r.from, r.to))}</td>
         <td class="sc-time">${U.esc(r.from || '')}</td>
-        <td class="sc-time">${U.esc(r.to || '')}</td>
+        <td class="sc-time">${U.esc(r.to || '')}</td>` : ''}
       </tr>`;
     }).join('');
     return `<table class="sc-tbl">
-      <thead><tr><th style="width:14%">اليوم</th><th style="width:14%">التاريخ</th><th>المادة</th><th style="width:15%">الزمن</th><th style="width:11%">من</th><th style="width:11%">إلى</th></tr></thead>
+      <thead><tr><th style="width:14%">اليوم</th><th style="width:14%">التاريخ</th><th>المادة</th>${times ? '<th style="width:15%">الزمن</th><th style="width:11%">من</th><th style="width:11%">إلى</th>' : ''}</tr></thead>
       <tbody>${body}</tbody>
     </table>`;
   }
@@ -540,10 +547,10 @@ const Print = (function () {
       <td class="sc-day">${U.esc(x.day || '')}</td>
       <td class="sc-date">${x.date ? U.fmtDateShort(x.date) : ''}</td>
       <td class="sc-sub">${U.esc(x.subject || '')}</td>
-      <td class="sc-time">${U.esc(x.from || '')} — ${U.esc(x.to || '')}</td>
+      ${showTimes() ? `<td class="sc-time">${U.esc(x.from || '')} — ${U.esc(x.to || '')}</td>` : ''}
     </tr>`).join('');
     return `<div class="sc-sched-title" style="margin-top:1mm">امتحان المواد التي لا تضاف للمجموع</div>
-      <table class="sc-tbl"><thead><tr><th style="width:20%">اليوم</th><th style="width:20%">التاريخ</th><th>المادة</th><th style="width:24%">من — إلى</th></tr></thead><tbody>${body}</tbody></table>`;
+      <table class="sc-tbl"><thead><tr><th style="width:20%">اليوم</th><th style="width:20%">التاريخ</th><th>المادة</th>${showTimes() ? '<th style="width:24%">من — إلى</th>' : ''}</tr></thead><tbody>${body}</tbody></table>`;
   }
 
   function studentCard(s, opts) {
@@ -944,7 +951,7 @@ const Print = (function () {
     root.innerHTML = '';
   }
 
-  return { open, close, head, sign, sigItems, refreshSignatures, zoom, fitWidth, sigSettings, SIG_ITEMS, SIG_REPORTS, SIG_DEFAULTS, saveSigSettings, resetMargins, settings: settingsModal, printSettings, applyPrintSettings, sortStudents, PRINT_DEFAULTS, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, invigilatorsExamPage, invigilatorCardPage, correctorsSheetPage, correctorCardPage, conflictsPage, studentCard, examSchedulePage, scheduleTable, scheduleRowsFor, durationWords, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
+  return { open, close, head, sign, sigItems, refreshSignatures, zoom, fitWidth, showTimes, sigSettings, SIG_ITEMS, SIG_REPORTS, SIG_DEFAULTS, saveSigSettings, resetMargins, settings: settingsModal, printSettings, applyPrintSettings, sortStudents, PRINT_DEFAULTS, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, invigilatorsExamPage, invigilatorCardPage, correctorsSheetPage, correctorCardPage, conflictsPage, studentCard, examSchedulePage, scheduleTable, scheduleRowsFor, durationWords, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
 })();
 
 (function () {
