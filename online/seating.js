@@ -54,7 +54,7 @@ window.Actions = window.Actions || {};
   function planCard() {
     const plan = committeePlan();
     const st = App.state.settings || {};
-    const order = (App.seatingUI && App.seatingUI.order) || 'seat';
+    const order = (App.seatingUI && App.seatingUI.order) || 'class';
     const t1 = plan.reduce((a, p) => a + p.g1, 0);
     const t2 = plan.reduce((a, p) => a + p.g2, 0);
     const boys = plan.filter((p) => p.gender === 'بنين').reduce((a, p) => a + p.g1 + p.g2, 0);
@@ -74,6 +74,7 @@ window.Actions = window.Actions || {};
         <td class="num">${actual ? U.ar(actual) : '—'}</td>
         <td class="num">
           <button class="btn btn-sm" data-action="plan-print" data-n="${p.number}">كشف اللجنة</button>
+          <button class="btn btn-sm" data-action="plan-renumber" data-n="${p.number}" title="ترقيم جلوس اللجنة بالتسلسل">ترقيم بالتسلسل</button>
           <button class="btn btn-sm btn-ghost" data-action="plan-excel" data-n="${p.number}">Excel</button>
         </td>
       </tr>`;
@@ -91,8 +92,9 @@ window.Actions = window.Actions || {};
         <div class="toolbar" style="margin-bottom:10px">
           <label class="inline-field"><span>ترتيب كشف اللجنة</span>
             <select class="inline" id="planOrder">
-              <option value="seat"${order === 'seat' ? ' selected' : ''}>أرقام الجلوس</option>
+              <option value="class"${order === 'class' ? ' selected' : ''}>بالفصول: أولى ثم تانية</option>
               <option value="mix"${order === 'mix' ? ' selected' : ''}>تناوب أولى وتانية</option>
+              <option value="seat"${order === 'seat' ? ' selected' : ''}>أرقام الجلوس</option>
             </select></label>
           <span class="spacer"></span>
           <span class="pill-count">المقيدون فعليًا: أولى ${U.ar(actG1)} · تانية ${U.ar(actG2)}</span>
@@ -160,7 +162,6 @@ window.Actions = window.Actions || {};
 
     return `
     <div class="stats">
-      ${UI.stat('بداية أرقام الجلوس', U.ar(st.seatStart), 'من إعداد المدرسة')}
       ${UI.stat('التلاميذ المقيدون', U.ar(students.length), `${U.ar(students.filter(s => s.gender === 'ذكر').length)} بنين · ${U.ar(students.filter(s => s.gender === 'أنثى').length)} بنات`)}
       ${UI.stat('لهم أرقام جلوس', U.ar(seated.length), missingSeat ? `ناقص ${U.ar(missingSeat)}` : 'الكل له رقم جلوس', missingSeat ? 'warn' : 'ok')}
       ${UI.stat('اللجان', U.ar(committees.length), complete ? 'العدد مكتمل' : 'العدد غير مكتمل', complete ? 'ok' : 'warn')}
@@ -219,7 +220,10 @@ window.Actions = window.Actions || {};
 
   function seatRows(filter) {
     const q = (filter || '').trim();
-    const list = studentsWithSeat().slice().sort((a, b) => (a.seatNumber || 999999) - (b.seatNumber || 999999));
+    const mode = (App.seatingUI && App.seatingUI.order) || 'class';
+    const list = mode === 'class'
+      ? Print.classSort(studentsWithSeat())
+      : studentsWithSeat().slice().sort((a, b) => (a.seatNumber || 999999) - (b.seatNumber || 999999));
     const filtered = q ? list.filter(s => s.name.includes(q) || String(s.seatNumber || '').includes(U.toLatin(q))) : list;
     if (!filtered.length) return `<tr><td colspan="6">${UI.emptyState('لا يوجد تلاميذ مطابقون')}</td></tr>`;
     return filtered.map((s, i) => {
@@ -270,6 +274,13 @@ window.Actions = window.Actions || {};
       const start = Math.max(1, U.num(inp.value) || 1);
       m.close();
       await App.snapshot('قبل توزيع أرقام الجلوس');
+      try {
+        const s0 = App.state.settings || {};
+        s0.seatStart = start;
+        s0.updatedAt = U.nowStamp();
+        App.state.settings = s0;
+        await DB.setMeta('settings', s0);
+      } catch (e) { /* لا شيء */ }
       let seat = start;
       const changed = [];
       for (const s of list) {
@@ -473,14 +484,68 @@ window.Actions = window.Actions || {};
     const n = Number(el.dataset.n);
     const plan = committeePlan().find((p) => p.number === n) || { number: n, g1: 0, g2: 0, gender: '' };
     const list = committeeStudents(n);
-    const order = (App.seatingUI && App.seatingUI.order) || 'seat';
+    const order = (App.seatingUI && App.seatingUI.order) || 'class';
     Print.open(Print.committeeSheetPage(plan, list, { order }));
+  };
+
+  /* ترقيم جلوس لجنة بالتسلسل حسب الترتيب المعروض — بمعاينة ومن غير تكرار */
+  Actions['plan-renumber'] = async function (el) {
+    const n = Number(el.dataset.n);
+    const ord = (App.seatingUI && App.seatingUI.order) || 'class';
+    const base = committeeStudents(n);
+    if (!base.length) return UI.toast('اللجنة فاضية', 'warn');
+    const list = ord === 'class' ? Print.classSort(base) : base.slice().sort((a, b) => (Number(a.seatNumber) || 0) - (Number(b.seatNumber) || 0));
+    const ids = new Set(list.map((s) => s.id));
+    const used = new Set((App.state.students || [])
+      .filter((s) => !ids.has(s.id) && (s.status || 'مقيد') === 'مقيد' && s.seatNumber != null && s.seatNumber !== '')
+      .map((s) => Number(s.seatNumber)));
+    let start = Math.max(1, Number(App.state.settings.seatStart) || 1);
+    while (used.has(start)) start++;
+    const plan = (from) => {
+      const out = [];
+      let cur = Math.max(1, Number(from) || 1);
+      for (const s of list) {
+        while (used.has(cur)) cur++;
+        out.push({ s, seat: cur });
+        cur++;
+      }
+      return out;
+    };
+    const previewRows = (from) => plan(from).slice(0, 12).map((x, i) =>
+      `<tr><td class="num">${U.ar(x.seat)}</td><td>${U.esc(x.s.name)}</td><td class="num">${x.s.seatNumber ? U.ar(x.s.seatNumber) : '—'}</td></tr>`).join('');
+    const m = UI.modal({
+      title: 'ترقيم جلوس لجنة ' + U.ar(n) + ' بالتسلسل',
+      body: `${UI.field('الرقم يبدأ من', `<input id="prStart" inputmode="numeric" value="${U.ar(start)}">`)}
+        <div class="small muted" style="margin-bottom:6px">الترتيب: ${ord === 'class' ? 'بالفصول (أولى ثم تانية، وأبجديًا جوه الفصل)' : ord === 'mix' ? 'تناوب أولى وتانية' : 'أرقام الجلوس'} — ${U.ar(list.length)} تلميذ. الأرقام المستخدمة في لجان تانية بتتخطى تلقائيًا.</div>
+        <div class="table-wrap" style="max-height:320px;overflow:auto"><table class="tbl">
+          <thead><tr><th class="num">الرقم الجديد</th><th>التلميذ</th><th class="num">الحالي</th></tr></thead>
+          <tbody id="prPrev">${previewRows(start)}</tbody></table></div>`,
+      footer: `<button class="btn btn-primary" data-apply>تطبيق</button><button class="btn" data-cancel>إلغاء</button>`
+    });
+    const inp = m.body.querySelector('#prStart');
+    const prev = m.body.querySelector('#prPrev');
+    inp.addEventListener('input', () => { prev.innerHTML = previewRows(U.num(inp.value) || 1); });
+    m.foot.querySelector('[data-cancel]').addEventListener('click', () => m.close());
+    m.foot.querySelector('[data-apply]').addEventListener('click', async () => {
+      const from = Math.max(1, U.num(inp.value) || 1);
+      m.close();
+      const rows = plan(from);
+      const changed = rows.filter((x) => Number(x.s.seatNumber) !== x.seat).map((x) => Object.assign({}, x.s, { seatNumber: x.seat, updatedAt: U.nowStamp() }));
+      if (!changed.length) return UI.toast('الأرقام زي ما هي — مفيش تغيير', 'ok');
+      await DB.bulkPut('students', changed);
+      await App.reload();
+      App.log('ترقيم جلوس لجنة', 'students', '', 'لجنة ' + n, 'من ' + from, changed.length + ' تلميذ');
+      UI.toast('تم ترقيم ' + U.ar(changed.length) + ' تلميذاً في لجنة ' + U.ar(n), 'ok', 3000);
+      App.render();
+    });
   };
 
   Actions['plan-excel'] = function (el) {
     const n = Number(el.dataset.n);
     const plan = committeePlan().find((p) => p.number === n) || { number: n, g1: 0, g2: 0, gender: '' };
-    const list = committeeStudents(n).slice().sort((a, b) => (Number(a.seatNumber) || 0) - (Number(b.seatNumber) || 0));
+    const ord = (App.seatingUI && App.seatingUI.order) || 'class';
+    const base = committeeStudents(n);
+    const list = ord === 'class' ? Print.classSort(base) : base.slice().sort((a, b) => (Number(a.seatNumber) || 0) - (Number(b.seatNumber) || 0));
     const st = App.state.settings || {};
     const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
     const head = ['م', 'رقم الجلوس', 'اسم التلميذ', 'الصف', 'الفصل', 'النوع'];

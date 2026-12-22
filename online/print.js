@@ -130,13 +130,28 @@ const Print = (function () {
     return `grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr)`;
   }
 
+  /* ترتيب بالفصول: أولى ثم تانية، وجوه كل فصل أبجديًا بالاسم */
+  function classRankOf(s) {
+    const g = String((s && s.grade) || '');
+    if (/أول/.test(g)) return 1;
+    if (/ثاني|ثان/.test(g)) return 2;
+    return 9;
+  }
+  function classNameOf(s) {
+    const c = (App.state.classes || []).find((x) => x.id === s.classId);
+    return c ? String(c.name || '') : String(s.className || '');
+  }
+  function classSort(list) {
+    return (list || []).slice().sort((a, b) =>
+      (classRankOf(a) - classRankOf(b)) ||
+      classNameOf(a).localeCompare(classNameOf(b), 'ar', { numeric: true }) ||
+      String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
+  }
+
   function sortStudents(list, p) {
     const arr = list.slice();
     if (p.order === 'name') return arr.sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
-    if (p.order === 'class') {
-      const cn = (s) => { const c = App.state.classes.find((x) => x.id === s.classId); return c ? c.name : ''; };
-      return arr.sort((a, b) => String(cn(a)).localeCompare(String(cn(b)), 'ar') || (a.seatNumber || 0) - (b.seatNumber || 0));
-    }
+    if (p.order === 'class') return classSort(arr);
     if (p.order === 'committee') {
       const nn = (s) => { const c = App.state.committees.find((x) => x.id === s.committeeId); return c ? Number(c.number) : 999; };
       return arr.sort((a, b) => nn(a) - nn(b) || (a.seatNumber || 0) - (b.seatNumber || 0));
@@ -676,6 +691,8 @@ const Print = (function () {
         if (second[i]) ordered.push(second[i]);
       }
       ordered = ordered.concat(rest);
+    } else if (order === 'class') {
+      ordered = classSort(rows);
     } else {
       ordered.sort((a, b) => (Number(a.seatNumber) || 0) - (Number(b.seatNumber) || 0));
     }
@@ -960,7 +977,7 @@ const Print = (function () {
     root.innerHTML = '';
   }
 
-  return { open, close, doPrint, head, sign, sigItems, refreshSignatures, zoom, fitWidth, showTimes, sigSettings, SIG_ITEMS, SIG_REPORTS, SIG_DEFAULTS, saveSigSettings, resetMargins, settings: settingsModal, printSettings, applyPrintSettings, sortStudents, PRINT_DEFAULTS, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, invigilatorsExamPage, invigilatorCardPage, correctorsSheetPage, correctorCardPage, conflictsPage, studentCard, examSchedulePage, scheduleTable, scheduleRowsFor, durationWords, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
+  return { open, close, doPrint, head, sign, sigItems, refreshSignatures, zoom, fitWidth, showTimes, classSort, classRankOf, sigSettings, SIG_ITEMS, SIG_REPORTS, SIG_DEFAULTS, saveSigSettings, resetMargins, settings: settingsModal, printSettings, applyPrintSettings, sortStudents, PRINT_DEFAULTS, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, invigilatorsExamPage, invigilatorCardPage, correctorsSheetPage, correctorCardPage, conflictsPage, studentCard, examSchedulePage, scheduleTable, scheduleRowsFor, durationWords, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
 })();
 
 (function () {
