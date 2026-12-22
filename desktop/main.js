@@ -295,6 +295,21 @@ function registerUpdaterIpc() {
       return { ok: false, error: String((e && e.message) || e) };
     }
   });
+  /* طباعة من البرنامج نفسه: بدون هيدر/فوتر (مفيش تاريخ أو وقت طباعة تحت الورقة) */
+  ipcMain.handle('app:print', async (event) => {
+    try {
+      const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+      if (!win) return { ok: false, error: 'مفيش نافذة للطباعة' };
+      return await new Promise((resolve) => {
+        win.webContents.print({ silent: false, printBackground: true, headerFooter: false, margins: { marginType: 'none' } }, (ok, reason) => {
+          resolve({ ok: !!ok, reason: reason || '' });
+        });
+      });
+    } catch (e) {
+      logLine('الطباعة فشلت: ' + e);
+      return { ok: false, error: String((e && e.message) || e) };
+    }
+  });
   ipcMain.handle('update:install', () => {
     if (updateState.status !== 'downloaded') return { ok: false, error: 'لا يوجد تحديث جاهز للتثبيت.' };
     logLine('إعادة التشغيل لتثبيت التحديث');

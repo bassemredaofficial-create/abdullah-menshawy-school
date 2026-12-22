@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('menshawyDesktop', {
   state: () => ipcRenderer.invoke('update:state'),
   checkNow: () => ipcRenderer.invoke('update:check'),
   installNow: () => ipcRenderer.invoke('update:install'),
+  print: (opts) => ipcRenderer.invoke('app:print', opts || {}),
   onEvent: (cb) => {
     if (typeof cb !== 'function') return () => {};
     const handler = (_event, payload) => cb(payload);
