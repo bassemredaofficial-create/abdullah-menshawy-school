@@ -73,7 +73,10 @@ const ReportSheet = (function () {
   }
 
   function classesOf(grade) {
-    return (App.state.classes || []).filter(c => !c.deleted && (!grade || sameGrade(c.grade, grade)));
+    return (App.state.classes || [])
+      .filter(c => !c.deleted && (!grade || sameGrade(c.grade, grade)))
+      /* ترتيب الفصول أبجدياً (١-١، ١-٢، ١-٣...) — والكشف بيمشي فصلاً فصلاً */
+      .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar', { numeric: true }));
   }
 
   function studentsOf(grade) {
