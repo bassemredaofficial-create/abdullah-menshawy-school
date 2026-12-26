@@ -495,3 +495,10 @@ table.sc-tbl td.sc-sub{text-align:right}
 .rs-tbl thead .rs-stick{z-index:3;background:#f3efe7}
 .rs-tbl .rs-limits td{background:#faf7f2;font-size:10px}
 .rs-tbl .rs-cls{white-space:nowrap;font-size:10px;color:#6b6255}
+
+/* الشيت اليدوي — أعمدة أعمال السنة/الامتحان/المجموع */
+.rs-tbl .rs-c-yw{background:#f7f5f1;font-weight:700}
+.rs-tbl .rs-c-ex{background:#fbf9f5}
+.rs-tbl .rs-c-tot{background:#f0ece4;font-weight:700}
+.rs-tbl .rs-c-act{background:#fcfbf8}
+.rs-tbl th.rs-c-yw,.rs-tbl th.rs-c-tot,.rs-tbl th.rs-c-ex{font-size:9px}
