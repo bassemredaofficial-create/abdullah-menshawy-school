@@ -883,5 +883,22 @@ const Grades = (function () {
     UI.toast('تم تصدير ملف CSV', 'ok');
   };
 
-  return { COMPS, STAGES, subj, canSubject, cls, classStudents, scopeClasses, recId, recOf, recYw, recYwPartial, appComps, ywDone, examDone, compMax, ywMax, examMax, pracMax, termDays, lockOf, isLocked, gradesOf, label, num, totalText };
+  /* حفظ خانة من شاشة تانية (الشيت اليدوي) بنفس مسار الحفظ بتاع شاشة الرصد:
+     نفس التحقق من النهاية العظمى، ونفس القفل، ونفس الـcleared، ونفس سجل التعديلات. */
+  async function saveCellFor(inp, term, s) {
+    if (!s) return;
+    if (!App.can('grades')) { UI.toast('غير مسموح لك برصد الدرجات', 'bad'); return; }
+    const u = ui();
+    const prev = { subjectId: u.subjectId, term: u.term, mode: u.mode };
+    u.subjectId = s.id;
+    u.term = Number(term) === 2 ? 2 : 1;
+    u.mode = 'detailed';
+    App.bumpPending(1);
+    try { await saveCellInner(inp, u, s); } finally {
+      u.subjectId = prev.subjectId; u.term = prev.term; u.mode = prev.mode;
+      App.bumpPending(-1);
+    }
+  }
+
+  return { COMPS, STAGES, subj, canSubject, cls, classStudents, scopeClasses, recId, recOf, recYw, recYwPartial, appComps, ywDone, examDone, compMax, ywMax, examMax, pracMax, termDays, lockOf, isLocked, gradesOf, label, num, totalText, saveCellFor };
 })();
