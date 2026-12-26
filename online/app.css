@@ -502,3 +502,9 @@ table.sc-tbl td.sc-sub{text-align:right}
 .rs-tbl .rs-c-tot{background:#f0ece4;font-weight:700}
 .rs-tbl .rs-c-act{background:#fcfbf8}
 .rs-tbl th.rs-c-yw,.rs-tbl th.rs-c-tot,.rs-tbl th.rs-c-ex{font-size:9px}
+
+/* الشيت اليدوي — خانات الكتابة */
+.rs-tbl .rs-inp{width:100%;border:0;background:transparent;text-align:center;font:inherit;padding:0;color:#1b1b1b}
+.rs-tbl .rs-inp:focus{outline:2px solid #b8860b;background:#fffdf5}
+.rs-tbl .rs-inp:disabled{color:#8a8a8a}
+.rs-tbl .rs-calc{font-weight:700;background:#f7f5f1}

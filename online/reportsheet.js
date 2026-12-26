@@ -105,16 +105,16 @@ const ReportSheet = (function () {
 
   /* ---------- الأعمدة ---------- */
   function columnsFor(s, term) {
-    if (isActivity(s)) return [{ key: 'act', label: 'الدرجة', max: Number(s.annualMax) || 0, cls: 'act' }];
+    if (isActivity(s)) return [{ key: 'act', label: 'الدرجة', max: Number(s.annualMax) || 0, cls: 'act', col: 'yearWorkTotal' }];
     const cols = [
-      { key: 'hw', label: 'الواجب', max: Grades.compMax(s, 'homework') },
-      { key: 'bh', label: 'السلوك', max: Grades.compMax(s, 'behavior') },
-      { key: 'ev', label: 'التقييم', max: Grades.compMax(s, 'weekly') },
-      { key: 'ts', label: 'الاختبارين', max: Grades.compMax(s, 'monthly') },
+      { key: 'hw', label: 'الواجب', max: Grades.compMax(s, 'homework'), col: 'homework' },
+      { key: 'bh', label: 'السلوك', max: Grades.compMax(s, 'behavior'), col: 'behavior' },
+      { key: 'ev', label: 'التقييم', max: Grades.compMax(s, 'weekly'), col: 'weekly' },
+      { key: 'ts', label: 'الاختبارين', max: Grades.compMax(s, 'monthly'), col: 'monthly' },
       { key: 'yw', label: 'أعمال السنة', max: Grades.ywMax(s), cls: 'yw' }
     ];
-    if (hasPractical(s)) cols.push({ key: 'pr', label: 'العملي', max: Grades.pracMax(s) });
-    cols.push({ key: 'ex', label: term === 2 ? 'آخر العام' : 'نصف العام', max: Grades.examMax(s), cls: 'ex' });
+    if (hasPractical(s)) cols.push({ key: 'pr', label: 'العملي', max: Grades.pracMax(s), col: 'practical' });
+    cols.push({ key: 'ex', label: term === 2 ? 'آخر العام' : 'نصف العام', max: Grades.examMax(s), cls: 'ex', col: 'exam' });
     cols.push({ key: 'tot', label: 'المجموع', max: (Grades.ywMax(s) || 0) + (Grades.pracMax(s) || 0) + (Grades.examMax(s) || 0), cls: 'tot' });
     return cols;
   }
@@ -180,7 +180,13 @@ const ReportSheet = (function () {
         <td class="num">${st.seatNumber ? U.ar(st.seatNumber) : ''}</td>
         ${subs.map(s => {
           const cells = cellsFor(st, s, term);
-          return columnsFor(s, term).map(c => `<td class="num rs-c-${c.cls || 'n'}${cells[c.key] === 'غ' ? ' rs-absent' : ''}">${fmt(cells[c.key])}</td>`).join('');
+          const locked = Grades.isLocked(s.id, st.classId, term);
+          return columnsFor(s, term).map(c => {
+            if (!c.col) return `<td class="num rs-c-${c.cls || 'n'} rs-calc" data-cell="${c.key}-${st.id}-${s.id}">${fmt(cells[c.key])}</td>`;
+            const v = cells[c.key];
+            const shown = v === 'غ' ? 'غ' : (v == null ? '' : U.ar(v));
+            return `<td class="num rs-c-${c.cls || 'n'}${v === 'غ' ? ' rs-absent' : ''}"><input class="rs-inp" inputmode="text" data-sid="${st.id}" data-cid="${st.classId || ''}" data-col="${c.col}" data-max="${c.max || 0}" data-subject="${s.id}" value="${shown}" ${locked ? 'disabled title="المادة مقفولة"' : ''}></td>`;
+          }).join('');
         }).join('')}
       </tr>`;
     }).join('') : `<tr><td colspan="${5 + subs.reduce((a, s) => a + columnsFor(s, term).length, 0)}" class="muted" style="text-align:center;padding:18px">مفيش تلاميذ في الصف ده — اتأكد إن التلاميذ متسجلين على فصول من الصف ده.</td></tr>`;
@@ -222,11 +228,49 @@ const ReportSheet = (function () {
   Screens.rs1 = function () { return render(1); };
   Screens.rs2 = function () { return render(2); };
 
+  function recalcTotals() {
+    const term = ui().term === 2 ? 2 : 1;
+    document.querySelectorAll('.rs-inp').forEach(inp => {
+      const st = (App.state.students || []).find(x => x.id === inp.dataset.sid);
+      const s = (App.state.subjects || []).find(x => x.id === inp.dataset.subject);
+      if (!st || !s) return;
+      const cells = cellsFor(st, s, term);
+      const ywEl = document.querySelector(`[data-cell="yw-${st.id}-${s.id}"]`);
+      if (ywEl) ywEl.textContent = fmt(cells.yw);
+      const totEl = document.querySelector(`[data-cell="tot-${st.id}-${s.id}"]`);
+      if (totEl) totEl.textContent = fmt(cells.tot);
+    });
+  }
+
+  function bindInputs() {
+    document.querySelectorAll('.rs-inp').forEach(inp => {
+      if (inp._rsBound) return;
+      inp._rsBound = true;
+      inp.addEventListener('input', () => { inp._typed = true; });
+      inp.addEventListener('change', async () => {
+        if (!inp._typed) return;
+        const s = (App.state.subjects || []).find(x => x.id === inp.dataset.subject);
+        await Grades.saveCellFor(inp, ui().term, s);
+        inp._typed = false;
+        recalcTotals();
+      });
+      inp.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const all = Array.from(document.querySelectorAll('.rs-inp:not([disabled])'));
+        const i = all.indexOf(inp);
+        const next = all[i + 1];
+        if (next) { next.focus(); next.select && next.select(); }
+      });
+    });
+  }
+
   App.bindReportSheet = function () {
     const el = document.getElementById('rsClass');
     if (el) el.addEventListener('change', () => { ui().classFilter = el.value; App.render(); });
     const t = document.getElementById('rsTerm');
     if (t) t.addEventListener('change', () => { ui().term = Number(t.value) === 2 ? 2 : 1; App.render(); });
+    bindInputs();
   };
   App.bindRs1 = App.bindReportSheet;
   App.bindRs2 = App.bindReportSheet;
