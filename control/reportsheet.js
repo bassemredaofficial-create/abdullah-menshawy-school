@@ -312,15 +312,18 @@ const ReportSheet = (function () {
 
     return `<div class="page rs-page">
       <style>@page{size:A3 landscape;margin:6mm}
-      .rs-page{font-size:8px;padding:0}
-      .rs-page .p-head{margin-bottom:2mm}
-      .rs-page table{width:100%;border-collapse:collapse;table-layout:fixed}
-      .rs-page th,.rs-page td{border:1px solid #000;padding:0 1px;text-align:center;font-size:6.6px;line-height:1.15;height:4.2mm}
-      .rs-page th{background:#eee;font-weight:700}
-      .rs-page .c-name{width:34mm;text-align:right;font-size:7.5px;white-space:nowrap;overflow:hidden}
-      .rs-page .c-cls{width:8mm;font-size:6.5px}
-      .rs-page .c-num{width:4.6mm}
-      .rs-page .c-sub{font-size:5.6px;background:#f4f4f4}
+      .rs-page{font-size:8px;padding:0;max-width:100%}
+      .rs-page .p-head{margin-bottom:1.5mm}
+      /* الجدول بيتقفل على عرض الورقة: عمود الاسم له عرضه، والباقي بيتقسم بالتساوي ويلف جوه الخانة */
+      .rs-page table{width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed}
+      .rs-page thead{display:table-header-group}
+      .rs-page tr{page-break-inside:avoid;break-inside:avoid}
+      .rs-page th,.rs-page td{border:1px solid #000;padding:0 .2mm;text-align:center;font-size:5.4px;line-height:1.05;height:3.8mm;overflow:hidden;white-space:normal;word-break:break-word}
+      .rs-page th{background:#eee;font-weight:700;font-size:4.9px;height:auto}
+      .rs-page .c-name{width:32mm;text-align:right;font-size:6.2px;white-space:nowrap}
+      .rs-page .c-cls{width:7mm;font-size:5.6px}
+      .rs-page .c-num{width:auto}
+      .rs-page .c-sub{font-size:4.6px;background:#f4f4f4}
       .rs-page .c-yw{background:#f7f7f7;font-weight:700}
       .rs-page .c-ex{background:#f7f7f7}
       .rs-page .c-tot{background:#efefef;font-weight:700}
