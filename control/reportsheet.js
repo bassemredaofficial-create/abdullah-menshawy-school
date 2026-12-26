@@ -311,7 +311,8 @@ const ReportSheet = (function () {
     const totalCols = 5 + subs.reduce((a, s) => a + columnsFor(s, term).length, 0);
 
     return `<div class="page rs-page">
-      <style>@page{size:A3 landscape;margin:6mm}
+      <style>
+      /* مقاس الورق والهوامش بتيجي من إعدادات الطباعة المركزية (A3 أفقي) — مش من هنا */
       .rs-page{font-size:8px;padding:0;max-width:100%}
       .rs-page .p-head{margin-bottom:1.5mm}
       /* الجدول بيتقفل على عرض الورقة: عمود الاسم له عرضه، والباقي بيتقسم بالتساوي ويلف جوه الخانة */
