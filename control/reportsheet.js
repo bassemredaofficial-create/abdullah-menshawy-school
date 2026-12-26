@@ -219,7 +219,7 @@ const ReportSheet = (function () {
           <span class="muted small">الطباعة على ورق A3 أفقي.</span>
         </div>
       </div>
-      <div class="card-body tight" style="overflow:auto">
+      <div class="card-body tight" id="rsGridWrap" style="overflow:auto;max-height:calc(100vh - 290px)">
         <table class="tbl rs-tbl"><thead>${head1}${head2}${maxRow}</thead><tbody>${body}</tbody></table>
       </div>
     </div>`;
@@ -242,6 +242,59 @@ const ReportSheet = (function () {
     });
   }
 
+  /* ---------- التنقل بين الخانات بالكيبورد ----------
+     الشبكة بتتقري من الجدول نفسه: كل صف = تلميذ، وكل خانة إدخال جوه الصف = عمود.
+     الترتيب في الـDOM من اليمين للشمال (الجدول RTL)، فالحركة لليمين = العمود السابق. */
+  function rsGrid() {
+    const rows = Array.from(document.querySelectorAll('.rs-tbl tbody tr'));
+    return rows.map(tr => Array.from(tr.querySelectorAll('.rs-inp'))).filter(cells => cells.length);
+  }
+
+  /* التركيز من غير ما الصفحة تنط: preventScroll + block:nearest (بيحرّك الجدول بس لو الخانة مش باينة) */
+  function rsFocus(el) {
+    if (!el) return;
+    try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
+    if (el.select) el.select();
+    try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
+  }
+
+  function rsMove(inp, dr, dc) {
+    const grid = rsGrid();
+    let r = -1, c = -1;
+    for (let i = 0; i < grid.length && r < 0; i++) {
+      const j = grid[i].indexOf(inp);
+      if (j >= 0) { r = i; c = j; }
+    }
+    if (r < 0) return;
+    let nr = r, nc = c;
+    for (let guard = 0; guard < 2000; guard++) {
+      nr += dr; nc += dc;
+      if (nr < 0 || nr >= grid.length) return;
+      const row = grid[nr];
+      if (nc < 0 || nc >= row.length) return;
+      const t = row[nc];
+      if (t && !t.disabled) { rsFocus(t); return; }
+    }
+  }
+
+  /* رأس الجدول يفضل باين وأنت بتنزل في الصفوف: كل صف رأس بيلزق تحت اللي قبله بمقدار ارتفاعه */
+  function rsStickyHead() {
+    const tbl = document.querySelector('.rs-tbl');
+    if (!tbl) return;
+    const rows = Array.from(tbl.querySelectorAll('thead tr'));
+    const heights = rows.map(tr => tr.getBoundingClientRect().height);
+    let acc = 0;
+    rows.forEach((tr, idx) => {
+      const top = acc;
+      tr.querySelectorAll('th,td').forEach(cell => {
+        cell.style.position = 'sticky';
+        cell.style.top = top + 'px';
+        cell.style.zIndex = String(6 - idx);
+      });
+      acc += heights[idx];
+    });
+  }
+
   function bindInputs() {
     document.querySelectorAll('.rs-inp').forEach(inp => {
       if (inp._rsBound) return;
@@ -255,12 +308,16 @@ const ReportSheet = (function () {
         recalcTotals();
       });
       inp.addEventListener('keydown', (e) => {
-        if (e.key !== 'Enter') return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        let dr = 0, dc = 0;
+        if (e.key === 'Enter') { dr = 1; }
+        else if (e.key === 'ArrowDown') { dr = 1; }
+        else if (e.key === 'ArrowUp') { dr = -1; }
+        else if (e.key === 'ArrowRight') { dc = -1; }   /* RTL: يمين = العمود اللي قبله */
+        else if (e.key === 'ArrowLeft') { dc = 1; }
+        else return;
         e.preventDefault();
-        const all = Array.from(document.querySelectorAll('.rs-inp:not([disabled])'));
-        const i = all.indexOf(inp);
-        const next = all[i + 1];
-        if (next) { next.focus(); next.select && next.select(); }
+        rsMove(inp, dr, dc);
       });
     });
   }
@@ -271,6 +328,11 @@ const ReportSheet = (function () {
     const t = document.getElementById('rsTerm');
     if (t) t.addEventListener('change', () => { ui().term = Number(t.value) === 2 ? 2 : 1; App.render(); });
     bindInputs();
+    rsStickyHead();
+    if (!App._rsStickyResize) {
+      App._rsStickyResize = true;
+      window.addEventListener('resize', () => { try { rsStickyHead(); } catch (e) {} });
+    }
   };
   App.bindRs1 = App.bindReportSheet;
   App.bindRs2 = App.bindReportSheet;
