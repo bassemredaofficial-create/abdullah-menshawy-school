@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٤٣';
+const APP_VERSION = '٢٠٢٦.١٢.١٤٤';
 
 const App = (function () {
   const PERMS = {
@@ -21,7 +21,7 @@ const App = (function () {
   };
 
   const VIEW_TITLES = {
-    dashboard: 'الرئيسية', students: 'التلاميذ', inclusion: 'تدقيق الدمج والمعيدين', seating: 'الجلوس واللجان', grades: 'الرصد والدرجات', rs1: 'رصد أولى إعدادي', rs2: 'رصد تانية إعدادي', settings: 'بيانات المدرسة والعام',
+    dashboard: 'الرئيسية', students: 'التلاميذ', inclusion: 'تدقيق الدمج والمعيدين', seating: 'الجلوس واللجان', grades: 'الرصد والدرجات', rs1: 'الشيت اليدوي أولى إعدادي', rs2: 'الشيت اليدوي تانية إعدادي', settings: 'بيانات المدرسة والعام',
     subjects: 'المواد والنهايات', classes: 'الصفوف والفصول', schedule: 'الجدول الامتحاني',
     print: 'الطباعة', printcalc: 'حاسبة الطباعة', invigilators: 'المراقبون', correctors: 'المصححون', conflicts: 'الموانع', statement: 'بيان الدرجات', passcert: 'بيان نجاح', certpct: 'شهادة النسبة المئوية', users: 'المستخدمون', audit: 'سجل التعديلات', backup: 'النسخ الاحتياطي', account: 'حسابي'
   };
