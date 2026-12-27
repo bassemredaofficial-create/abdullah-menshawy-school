@@ -10,6 +10,26 @@ window.Actions = window.Actions || {};
   App.studentFilters = { q: '', grade: '', classId: '', status: '', religion: '', inclusion: '', enroll: '', committeeId: '', gender: '' };
 
   function classOf(s) { return App.state.classes.find(c => c.id === s.classId); }
+
+  /* ترتيب القائمة: الصف أولاً (الأول ثم الثاني…)، ثم الفصل،
+     وجوه الفصل البنين أبجدياً ورا بعض، وبعدهم البنات أبجدياً ورا بعض. */
+  function listOrder() {
+    const grades = (App.state.settings && App.state.settings.grades) || [];
+    const byId = {};
+    (App.state.classes || []).forEach(c => { byId[c.id] = c; });
+    const gRank = g => { const i = grades.indexOf(g); return i < 0 ? 99 : i; };
+    return function (a, b) {
+      const ca = byId[a.classId] || null, cb = byId[b.classId] || null;
+      if (!ca !== !cb) return ca ? -1 : 1;
+      if (ca && cb) {
+        const d = gRank(ca.grade) - gRank(cb.grade);
+        if (d) return d;
+        const n = U.compareNames(ca.name || '', cb.name || '');
+        if (n) return n;
+      }
+      return U.compareStudents(a, b);
+    };
+  }
   function committeeOf(s) { return App.state.committees.find(c => c.id === s.committeeId); }
 
   /* قائمة اللجان من نفس جدول اللجان اللي في تاب الجلوس واللجان */
@@ -45,7 +65,7 @@ window.Actions = window.Actions || {};
       const q = f.q.trim();
       list = list.filter(s => (s.name || '').includes(q) || String(s.nationalId || '').includes(U.toLatin(q)) || String(s.seatNumber || '') === U.toLatin(q));
     }
-    return list.sort((a, b) => (a.sequence || 0) - (b.sequence || 0) || U.compareStudents(a, b));
+    return list.sort(listOrder());
   }
   App.studentsFiltered = filtered;
 
@@ -104,6 +124,7 @@ window.Actions = window.Actions || {};
           <button class="btn" data-action="students-bulk-religion">تعديل الديانة جماعياً</button>
           <button class="btn" data-action="students-quality">تقرير جودة البيانات</button>
           <button class="btn" data-action="students-export">تصدير CSV</button>
+          <button class="btn" data-action="students-print-list">طباعة القائمة</button>
           <button class="btn" data-action="students-inclusion-print">كشف طلاب الدمج</button>
           <button class="btn btn-ghost" data-action="students-inclusion-excel">كشف الدمج Excel</button>
           ${Cols.buttonHTML('inclusion')}
@@ -147,7 +168,7 @@ window.Actions = window.Actions || {};
             <option value="no"${App.studentFilters.inclusion === 'no' ? ' selected' : ''}>غير دمج فقط</option>
           </select>
           <span class="spacer"></span>
-          <span class="pill-count">الترتيب: بنين أولاً ثم بنات أبجدياً</span>
+          <span class="pill-count">الترتيب: فصل فصل، وجوه الفصل البنين أبجدياً ثم البنات أبجدياً</span>
         </div>
         ${list.length ? `<div class="table-wrap"><table class="tbl">
           <thead><tr><th class="num">م</th><th>اسم التلميذ</th><th class="num">الرقم القومي</th><th>النوع</th><th>الفصل</th>
@@ -540,6 +561,28 @@ window.Actions = window.Actions || {};
       });
   }
   App.inclusionList = inclusionList;
+
+  /* طباعة قائمة التلاميذ زي ما هي معروضة بالفلتر الحالي */
+  Actions['students-print-list'] = function () {
+    const list = filtered();
+    if (!list.length) return UI.toast('مفيش تلاميذ مطابقين للفلتر الحالي', 'warn', 3500);
+    const f = App.studentFilters || {};
+    const parts = [];
+    if (f.grade) parts.push('الصف: ' + f.grade);
+    if (f.classId) { const c = (App.state.classes || []).find(x => x.id === f.classId); if (c) parts.push('الفصل: ' + c.name); }
+    if (f.gender) parts.push(f.gender === 'ذكر' ? 'بنين فقط' : 'بنات فقط');
+    if (f.committeeId) {
+      if (f.committeeId === '__none') parts.push('بدون لجنة');
+      else { const c = (App.state.committees || []).find(x => x.id === f.committeeId); if (c) parts.push('لجنة ' + U.ar(c.number)); }
+    }
+    if (f.status) parts.push('الحالة: ' + f.status);
+    if (f.religion) parts.push('الديانة: ' + f.religion);
+    if (f.enroll) parts.push('القيد: ' + f.enroll);
+    if (f.inclusion === 'only') parts.push('طلاب الدمج');
+    if (f.q) parts.push('بحث: ' + f.q);
+    Print.open(Print.studentsListPage({ list: list, sub: parts.join(' · ') }));
+    UI.toast('كشف التلاميذ للطباعة — ' + U.ar(list.length) + ' تلميذ', 'ok', 3000);
+  };
 
   Actions['students-inclusion-print'] = function () {
     const list = inclusionList();

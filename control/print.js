@@ -324,6 +324,7 @@ const Print = (function () {
     { key: 'grades', label: 'بيان الدرجات' },
     { key: 'attendance', label: 'كشوف الحضور والغياب' },
     { key: 'classlist', label: 'كشوف الفصول' },
+    { key: 'studentslist', label: 'قوائم التلاميذ' },
     { key: 'committee', label: 'كشوف اللجان' },
     { key: 'invigilators', label: 'كشوف المراقبة' },
     { key: 'correctors', label: 'كشوف التصحيح' },
@@ -679,6 +680,68 @@ const Print = (function () {
     </div>`;
   }
 
+  /* قائمة التلاميذ كما هي معروضة على الشاشة — نفس الفلتر، ورأس الجدول بيتكرر على كل صفحة */
+  function studentsListPage(opts) {
+    const o = opts || {};
+    const list = o.list || [];
+    const clsOf = (s) => (App.state.classes || []).find(x => x.id === s.classId) || null;
+    const comOf = (s) => { const c = (App.state.committees || []).find(x => x.id === s.committeeId); return c ? U.ar(c.number) : ''; };
+    const gradesSeen = [];
+    list.forEach(s => { const c = clsOf(s); const g = c ? c.grade : ''; if (g && gradesSeen.indexOf(g) < 0) gradesSeen.push(g); });
+    const showGrade = gradesSeen.length > 1;
+    const cols = [
+      { key: 'no', label: 'م', w: '4%' },
+      { key: 'name', label: 'اسم التلميذ', w: showGrade ? '28%' : '38%' },
+      { key: 'grade', label: 'الصف', w: '14%', on: showGrade },
+      { key: 'cls', label: 'الفصل', w: showGrade ? '7%' : '8%' },
+      { key: 'gender', label: 'النوع', w: showGrade ? '6%' : '7%' },
+      { key: 'nid', label: 'الرقم القومي', w: '17%' },
+      { key: 'religion', label: 'الديانة', w: showGrade ? '8%' : '9%' },
+      { key: 'seat', label: 'رقم الجلوس', w: '8%' },
+      { key: 'com', label: 'اللجنة', w: '8%' }
+    ].filter(c => c.on !== false);
+    const cell = (s, k, i) => {
+      const c = clsOf(s);
+      switch (k) {
+        case 'no': return U.ar(i + 1);
+        case 'name': return U.esc(s.name || '');
+        case 'grade': return U.esc(c ? c.grade : '');
+        case 'cls': return U.esc(c ? c.name : '');
+        case 'gender': return U.esc(s.gender || '');
+        case 'nid': return U.esc(String(s.nationalId || ''));
+        case 'religion': return U.esc(s.religion || '');
+        case 'seat': return s.seatNumber ? U.ar(s.seatNumber) : '';
+        case 'com': return comOf(s);
+        default: return '';
+      }
+    };
+    /* صف ترويسة بيتكرر مع رأس الجدول على كل صفحة، عشان أي ورقة تتقرأ لوحدها */
+    const strip = `${U.esc(o.title || 'قائمة التلاميذ')} — عدد التلاميذ: ${U.ar(list.length)}`;
+    const thead = `<thead>
+      <tr class="rs-strip"><th colspan="${cols.length}">${strip}</th></tr>
+      <tr>${cols.map(c => `<th>${U.esc(c.label)}</th>`).join('')}</tr>
+    </thead>`;
+    const colgroup = `<colgroup>${cols.map(c => `<col style="width:${c.w}">`).join('')}</colgroup>`;
+    const nowrap = { no: 1, gender: 1, nid: 1, seat: 1, com: 1 };
+    const rows = list.map((s, i) => `<tr>${cols.map(c => `<td class="${c.key === 'name' ? 'name' : (nowrap[c.key] ? 'nowrap' : '')}">${cell(s, c.key, i)}</td>`).join('')}</tr>`).join('');
+    const sub = o.sub ? String(o.sub) : '';
+    return `<div class="page rs-list">
+      <style>
+        .rs-list td.nowrap { white-space: nowrap; }
+        @media print {
+          .rs-list table.p-tbl { font-size: 10.5px; }
+          .rs-list table.p-tbl th, .rs-list table.p-tbl td { padding: 2px 3px; }
+        }
+        .rs-list td.nid { letter-spacing: -0.2px; }
+        .rs-list .rs-strip th { background:#f3efe7; font-size:10px; font-weight:700; padding:2px 4px; border:1px solid #000; }
+        @media print { .rs-list thead { display: table-header-group } .rs-list tr { page-break-inside: avoid; break-inside: avoid } }
+      </style>
+      ${head(o.title || 'قائمة التلاميذ', U.esc(sub))}
+      <table class="p-tbl">${colgroup}${thead}<tbody>${rows}</tbody></table>
+      ${sign({ report: 'studentslist' })}
+    </div>`;
+  }
+
   /* كشف طلاب الدمج: الصف/الفصل/الاسم/رقم الجلوس/النوع/نوع الإعاقة/ولي الأمر والتليفون */
   /* كشف لجنة: أرقام الجلوس بالترتيب أو بالتناوب بين أولى وتانية */
   function committeeSheetPage(info, list, opts) {
@@ -1008,7 +1071,7 @@ const Print = (function () {
     root.innerHTML = '';
   }
 
-  return { open, close, doPrint, head, sign, sigItems, refreshSignatures, zoom, fitWidth, showTimes, classSort, classRankOf, secretLinkPage, sigSettings, SIG_ITEMS, SIG_REPORTS, SIG_DEFAULTS, saveSigSettings, resetMargins, settings: settingsModal, printSettings, applyPrintSettings, sortStudents, PRINT_DEFAULTS, attendancePages, seatCardPages, examCardPages, classListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, invigilatorsExamPage, invigilatorCardPage, correctorsSheetPage, correctorCardPage, conflictsPage, studentCard, examSchedulePage, scheduleTable, scheduleRowsFor, durationWords, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
+  return { open, close, doPrint, head, sign, sigItems, refreshSignatures, zoom, fitWidth, showTimes, classSort, classRankOf, secretLinkPage, sigSettings, SIG_ITEMS, SIG_REPORTS, SIG_DEFAULTS, saveSigSettings, resetMargins, settings: settingsModal, printSettings, applyPrintSettings, sortStudents, PRINT_DEFAULTS, attendancePages, seatCardPages, examCardPages, classListPage, studentsListPage, CLASS_COLS, committeeSheetPage, invigilatorsSheetPage, invigilatorsExamPage, invigilatorCardPage, correctorsSheetPage, correctorCardPage, conflictsPage, studentCard, examSchedulePage, scheduleTable, scheduleRowsFor, durationWords, inclusionPages, INCLUSION_COLS, studentsOfCommittee };
 })();
 
 (function () {
@@ -1232,7 +1295,7 @@ const Print = (function () {
     const cls = App.state.classes.find(c => c.id === id);
     if (!cls) return UI.toast('اختر فصلاً', 'warn');
     const list = App.state.students.filter(s => s.classId === id && (s.status || 'مقيد') !== 'محوَّل خارجاً')
-      .sort((a, b) => (a.sequence || 0) - (b.sequence || 0));
+      .sort(U.compareStudents);
     if (!list.length) return UI.toast('هذا الفصل ليس به تلاميذ', 'warn');
     const keys = (typeof Cols !== 'undefined' && Cols.enabled) ? Cols.enabled('classlist', Print.CLASS_COLS) : null;
     Print.open(Print.classListPage(cls, list, keys));
