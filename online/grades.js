@@ -51,7 +51,7 @@ const Grades = (function () {
     return App.state.students.filter(s => (s.status || 'مقيد') !== 'محوَّل خارجاً');
   }
   function classStudents(classId) {
-    return activeStudents().filter(s => s.classId === classId).sort((a, b) => U.compareNames(a.name, b.name));
+    return activeStudents().filter(s => s.classId === classId).sort(U.compareStudents);
   }
   function gradesOf() { return App.state.grades || []; }
   function scopeClasses() {

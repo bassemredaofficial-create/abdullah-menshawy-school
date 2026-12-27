@@ -239,7 +239,7 @@ window.Inclusion = (function () {
         if (ga !== gb) return ga.localeCompare(gb, 'ar');
         const na = String(a.cls ? a.cls.name : ''), nb = String(b.cls ? b.cls.name : '');
         if (na !== nb) return na.localeCompare(nb, 'ar', { numeric: true });
-        return U.compareNames(a.student.name, b.student.name);
+        return U.compareStudents(a.student, b.student);
       });
   }
 

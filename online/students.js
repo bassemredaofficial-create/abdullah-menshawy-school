@@ -557,7 +557,7 @@ window.Actions = window.Actions || {};
         if (ga !== gb) return ga.localeCompare(gb, 'ar');
         const na = String(ca ? ca.name : ''), nb = String(cb ? cb.name : '');
         if (na !== nb) return na.localeCompare(nb, 'ar', { numeric: true });
-        return U.compareNames(a.name, b.name);
+        return U.compareStudents(a, b);
       });
   }
   App.inclusionList = inclusionList;
