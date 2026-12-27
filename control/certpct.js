@@ -61,7 +61,7 @@ window.CertPct = (function () {
     if (!cls) return [];
     return (App.state.students || [])
       .filter((s) => s.classId === cls.id && (s.status || 'مقيد') !== 'محوَّل خارجاً')
-      .sort((a, b) => U.compareNames(a.name, b.name));
+      .sort(U.compareStudents);
   }
 
   function recOf(sid, subId, term) {
