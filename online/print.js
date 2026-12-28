@@ -900,6 +900,7 @@ const Print = (function () {
     { key: 'class', label: 'الفصل' },
     { key: 'name', label: 'اسم التلميذ', required: true },
     { key: 'seat', label: 'رقم الجلوس' },
+    { key: 'committee', label: 'رقم اللجنة' },
     { key: 'gender', label: 'النوع' },
     { key: 'type', label: 'نوع الإعاقة' },
     { key: 'degree', label: 'الدرجة' },
@@ -919,6 +920,10 @@ const Print = (function () {
         case 'class': return U.esc(cl ? cl.name : '');
         case 'name': return U.esc(s.name || '');
         case 'seat': return s.seatNumber ? U.ar(s.seatNumber) : '—';
+        case 'committee': {
+          const com = (App.state.committees || []).find((x) => x.id === s.committeeId);
+          return com && com.number != null && String(com.number).trim() !== '' ? U.ar(com.number) : '—';
+        }
         case 'gender': return U.esc(s.gender || '');
         case 'type': return U.esc(s.inclusionType || '—');
         case 'degree': return U.esc(s.inclusionDegree || '—');
@@ -928,12 +933,12 @@ const Print = (function () {
       }
     };
     const prepared = list.map((s) => ({ s, c: classOf ? classOf(s) : null }));
-    const head = cols.map((c) => `<th${c.key === 'no' ? ' style="width:5%"' : ''}>${U.esc(c.label)}</th>`).join('');
+    const headRow = cols.map((c) => `<th${c.key === 'no' ? ' style="width:5%"' : ''}>${U.esc(c.label)}</th>`).join('');
     const body = prepared.map((r, i) => `<tr>${cols.map((c) => `<td${c.key === 'name' ? ' class="name"' : ''}>${cell(r, i, c)}</td>`).join('')}</tr>`).join('');
     return `<div class="page">
       ${head('كشف طلاب الدمج', `العدد: ${U.ar(list.length)} تلميذاً`)}
       <table class="p-tbl">
-        <thead><tr>${head}</tr></thead>
+        <thead><tr>${headRow}</tr></thead>
         <tbody>${body || `<tr><td colspan="${cols.length}" style="text-align:center;padding:16px">لا يوجد تلاميذ دمج</td></tr>`}</tbody>
       </table>
       <div class="alert alert-info" style="margin-top:6mm;font-size:9pt">يفضَّل توزيع طلاب الدمج على لجان الدور الأرضي.</div>

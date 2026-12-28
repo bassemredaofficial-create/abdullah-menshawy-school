@@ -11,12 +11,32 @@ window.Actions = window.Actions || {};
 window.Inclusion = (function () {
   const ui = () => (App.inclusionUI = App.inclusionUI || {
     rows: null, fileName: '', applied: false,
-    studentsRows: null, studentsFileName: ''
+    studentsRows: null, studentsFileName: '', gradeFilter: ''
   });
+
+  /* ملف الدمج المحفوظ: بيخلي الشاشة تعرض آخر ملف اترفع حتى بعد إعادة التحميل أو تحديث النسخة */
+  const MERGE_KEY = 'menshawy:mergeAudit';
+  function saveMerge(rows, fileName) {
+    try { localStorage.setItem(MERGE_KEY, JSON.stringify({ fileName: fileName || '', savedAt: Date.now(), rows: rows || [] })); } catch (e) { /* لا شيء */ }
+  }
+  function loadMerge() {
+    try {
+      const raw = localStorage.getItem(MERGE_KEY);
+      if (!raw) return null;
+      const o = JSON.parse(raw);
+      return o && Array.isArray(o.rows) && o.rows.length ? o : null;
+    } catch (e) { return null; }
+  }
+  function clearMerge() { try { localStorage.removeItem(MERGE_KEY); } catch (e) { /* لا شيء */ } }
 
   /* النطاق: الصف الأول والثاني الإعدادي فقط — تالتة إعدادي خارج البرنامج */
   const outOfScopeText = (t) => /ثالث|تالت/.test(txt(t));
   const clsOutOfScope = (cls) => !!(cls && outOfScopeText(cls.grade));
+
+  function committeeOfStudent(s) {
+    if (!s) return null;
+    return (App.state.committees || []).find((c) => c.id === s.committeeId) || null;
+  }
 
   const digits = (v) => String(v == null ? '' : v).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
   const txt = (v) => String(v == null ? '' : v).trim();
@@ -113,6 +133,76 @@ window.Inclusion = (function () {
     return c;
   }
 
+  /* ---- أعمدة جدول الدمج: نفس التعريف للعرض والطباعة ---- */
+  const INC_COLS = [
+    { key: 'no', label: 'م', defaultOff: true },
+    { key: 'fileName', label: 'الاسم في الملف', required: true },
+    { key: 'fileGrade', label: 'الصف في الملف' },
+    { key: 'nid', label: 'الرقم القومي' },
+    { key: 'code', label: 'الكود' },
+    { key: 'type', label: 'نوع الإعاقة' },
+    { key: 'degree', label: 'الدرجة' },
+    { key: 'student', label: 'التلميذ في البرنامج' },
+    { key: 'class', label: 'الفصل' },
+    { key: 'seat', label: 'رقم الجلوس' },
+    { key: 'committee', label: 'رقم اللجنة' },
+    { key: 'how', label: 'طابق بـ' }
+  ];
+  /* الأعمدة اللي بتظهر في الجدول على الشاشة (كلها ما عدا المسلسل) */
+  const INC_SHOW = ['fileName', 'fileGrade', 'nid', 'code', 'type', 'degree', 'student', 'class', 'seat', 'committee', 'how'];
+  const INC_NUM = ['no', 'nid', 'code', 'seat', 'committee'];
+
+  function committeeNumberOf(s) {
+    if (!s) return '';
+    const c = committeeOfStudent(s);
+    return c && c.number != null && String(c.number).trim() !== '' ? String(c.number) : '';
+  }
+
+  function incVal(m, c, i) {
+    const s = m.student, cl = m.cls;
+    switch (c.key) {
+      case 'no': return U.ar(i + 1);
+      case 'fileName': return txt(m.row.name);
+      case 'fileGrade': return txt(m.row.grade);
+      case 'nid': return m.row.nid ? U.ar(m.row.nid) : '—';
+      case 'code': return m.row.code ? U.ar(m.row.code) : '—';
+      case 'type': return txt(m.row.type) || '—';
+      case 'degree': return m.row.degree ? U.ar(txt(m.row.degree)) : '—';
+      case 'student': return s ? txt(s.name) : 'مش موجود';
+      case 'class': return cl ? txt(cl.name) : '—';
+      case 'seat': return s && s.seatNumber ? U.ar(s.seatNumber) : '—';
+      case 'committee': { const n = committeeNumberOf(s); return n ? U.ar(n) : '—'; }
+      case 'how': return m.how || '—';
+      default: return '';
+    }
+  }
+
+  /* فلتر الصف: من فصل التلميذ في البرنامج، ولو مش موجود في البرنامج من الصف اللي في الملف */
+  const GRADE_FILTERS = [
+    { value: '', label: 'كل الصفوف' },
+    { value: 'first', label: 'الصف الأول الإعدادي' },
+    { value: 'second', label: 'الصف الثاني الإعدادي' },
+    { value: 'third', label: 'تالتة إعدادي (خارج النطاق)' }
+  ];
+
+  function gradeKeyOf(m) {
+    const g = txt(m.cls ? m.cls.grade : '') || txt(m.row && m.row.grade);
+    if (/ثالث|تالت/.test(g)) return 'third';
+    if (/ثاني|ثانى|تانية/.test(g)) return 'second';
+    if (/أول|اول|اولى|الأولى/.test(g)) return 'first';
+    return '';
+  }
+
+  function gradeFilterLabel(v) {
+    const f = GRADE_FILTERS.find((x) => x.value === (v || ''));
+    return f ? f.label : GRADE_FILTERS[0].label;
+  }
+
+  function filteredMatched(matched) {
+    const k = ui().gradeFilter || '';
+    return k ? matched.filter((m) => gradeKeyOf(m) === k) : matched;
+  }
+
   /* ---- تطبيق الدمج ---- */
   async function applyInclusion() {
     const st = ui();
@@ -150,36 +240,43 @@ window.Inclusion = (function () {
           <div class="alert alert-info">الملف المتوقع: صف عناوين فيه «اسم التلميذ» و«الرقم القومي» و«نوع الإعاقة» و«درجة الإعاقة» (والكود ورقم الهاتف إن وُجدا).</div>
           <input type="file" id="incFile" accept=".xlsx,.xls,.csv">
           <div id="incFileMsg" class="small muted" style="margin-top:6px"></div>
+          <div class="alert alert-info" style="margin-top:10px">التلاميذ اللي اتعلم عليهم «دمج» بيتحفظوا في بيانات التلميذ نفسه. لو رفعت ملف قبل كده ومش لاقيهم هنا، دوّر عليهم في «التلاميذ» بفلتر «دمج فقط»، أو اطبع «كشف طلاب الدمج» من شاشة الطباعة.</div>
         </div>
       </div>`;
     }
-    const matched = matchAll(st.rows);
+    const matched = filteredMatched(matchAll(st.rows));
     const c = summary(matched);
     const markRows = matched.filter((m) => m.state === 'mark' || m.state === 'update');
     const missRows = matched.filter((m) => m.state === 'missing');
     const sameRows = matched.filter((m) => m.state === 'same');
     const outRows = matched.filter((m) => m.state === 'out');
 
-    const line = (m) => `<tr>
-      <td>${U.esc(m.row.name)}</td>
-      <td>${U.esc(m.row.grade || '')}</td>
-      <td class="num">${m.row.nid ? U.ar(m.row.nid) : '—'}</td>
-      <td class="num">${m.row.code ? U.ar(m.row.code) : '—'}</td>
-      <td>${U.esc(m.row.type || '—')}</td>
-      <td class="num">${U.esc(m.row.degree || '—')}</td>
-      <td>${m.student ? U.esc(m.student.name) : '<span class="badge badge-warn">مش موجود</span>'}</td>
-      <td>${m.cls ? U.esc(m.cls.name) : '—'}</td>
-      <td>${m.how ? UI.badge(m.how, 'ok') : '—'}</td>
-    </tr>`;
+    const cellHTML = (m, c2) => {
+      if (c2.key === 'student' && !m.student) return '<span class="badge badge-warn">مش موجود</span>';
+      if (c2.key === 'how' && m.how) return UI.badge(m.how, 'ok');
+      return U.esc(incVal(m, c2, 0));
+    };
+    const line = (m) => `<tr>${INC_SHOW.map((k) => {
+      const col = INC_COLS.find((x) => x.key === k);
+      return `<td${INC_NUM.includes(k) ? ' class="num"' : ''}>${cellHTML(m, col)}</td>`;
+    }).join('')}</tr>`;
 
-    const table = (rows, title, kind) => rows.length ? `<h4 style="margin:14px 0 8px">${title} (${U.ar(rows.length)})</h4>
+    const table = (rows, title) => rows.length ? `<h4 style="margin:14px 0 8px">${title} (${U.ar(rows.length)})</h4>
       <div class="table-wrap"><table class="tbl">
-        <thead><tr><th>الاسم في الملف</th><th>الصف في الملف</th><th class="num">الرقم القومي</th><th class="num">الكود</th><th>نوع الإعاقة</th><th class="num">الدرجة</th><th>التلميذ في البرنامج</th><th>الفصل</th><th>طابق بـ</th></tr></thead>
+        <thead><tr>${INC_SHOW.map((k) => {
+          const col = INC_COLS.find((x) => x.key === k);
+          return `<th${INC_NUM.includes(k) ? ' class="num"' : ''}>${U.esc(col.label)}</th>`;
+        }).join('')}</tr></thead>
         <tbody>${rows.map(line).join('')}</tbody></table></div>` : '';
 
     return `<div class="card">
-      <div class="card-head"><div><h3>تدقيق الدمج</h3><div class="sub">ملف: ${U.esc(st.fileName)} — ${U.ar(st.rows.length)} صفاً</div></div>
-        <div class="row" style="gap:8px">
+      <div class="card-head"><div><h3>تدقيق الدمج</h3><div class="sub">ملف: ${U.esc(st.fileName)} — ${U.ar(st.rows.length)} صفاً${st.gradeFilter ? ' — ' + U.esc(gradeFilterLabel(st.gradeFilter)) : ''}</div></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <select class="inline" id="incGrade" title="فلتر الصف">
+            ${GRADE_FILTERS.map((f) => `<option value="${f.value}"${(st.gradeFilter || '') === f.value ? ' selected' : ''}>${U.esc(f.label)}</option>`).join('')}
+          </select>
+          ${Cols.buttonHTML('mergeAudit')}
+          <button class="btn" data-action="inc-print" type="button">طباعة الكشف</button>
           <button class="btn btn-ghost" data-action="inc-reset" type="button">ملف تاني</button>
           <button class="btn btn-primary" data-action="inc-apply" type="button"${markRows.length ? '' : ' disabled'}>تطبيق الدمج (${U.ar(markRows.length)})</button>
         </div>
@@ -193,10 +290,68 @@ window.Inclusion = (function () {
           ${UI.stat('خارج النطاق', U.ar(c.out), 'تالتة إعدادي — خارج البرنامج', 'mute')}
         </div>
         ${st.applied ? '<div class="alert alert-ok">تم تطبيق الدمج على الملف ده.</div>' : ''}
+        ${st.restored ? '<div class="alert alert-info">دي آخر نسخة من ملف الدمج اترفعت على الجهاز ده، محفوظة عشان الشاشة تفضل زي ما هي بعد إعادة التحميل. ارفع الملف تاني لو عايز أحدث نسخة.</div>' : ''}
+        ${matched.length ? '' : '<div class="alert alert-warn">مفيش صفوف في فلتر الصف الحالي — غيّر الفلتر أو ارجع لـ«كل الصفوف».</div>'}
         ${table(markRows, 'مطابق ويحتاج تعليم/تحديث', 'mark')}
         ${table(missRows, 'مش موجود في البرنامج', 'missing')}
         ${table(sameRows, 'مطابق ومعلَّم بالفعل', 'same')}
         ${table(outRows, 'خارج النطاق (تالتة إعدادي) — مستثنى', 'out')}
+      </div>
+    </div>`;
+  }
+
+  /* ---- تلاميذ الدمج المسجلين في البرنامج (من غير ملف) ---- */
+  function flaggedList() {
+    const all = (App.state.students || []).filter((s) => (s.status || 'مقيد') !== 'محوَّل خارجاً')
+      .filter((s) => !clsOutOfScope((App.state.classes || []).find((c) => c.id === s.classId)));
+    let list = all.filter((s) => !!s.inclusion).map((s) => ({
+      student: s,
+      cls: (App.state.classes || []).find((c) => c.id === s.classId) || null
+    }));
+    const k = ui().gradeFilter || '';
+    if (k) list = list.filter((x) => gradeKeyOf({ cls: x.cls, row: null }) === k);
+    return list.sort((a, b) => {
+      const ga = String(a.cls ? a.cls.grade : ''), gb = String(b.cls ? b.cls.grade : '');
+      if (ga !== gb) return ga.localeCompare(gb, 'ar');
+      const na = String(a.cls ? a.cls.name : ''), nb = String(b.cls ? b.cls.name : '');
+      if (na !== nb) return na.localeCompare(nb, 'ar', { numeric: true });
+      return U.compareStudents(a.student, b.student);
+    });
+  }
+
+  function flaggedSection() {
+    const st = ui();
+    const list = flaggedList();
+    const g1 = list.filter((x) => gradeKeyOf({ cls: x.cls, row: null }) === 'first').length;
+    const g2 = list.filter((x) => gradeKeyOf({ cls: x.cls, row: null }) === 'second').length;
+    const rows = list.map((x, i) => `<tr>
+      <td class="num">${U.ar(i + 1)}</td>
+      <td><b>${U.esc(x.student.name || '')}</b></td>
+      <td>${U.esc(x.cls ? x.cls.name : '—')}</td>
+      <td class="num">${x.student.seatNumber ? U.ar(x.student.seatNumber) : '—'}</td>
+      <td class="num">${committeeNumberOf(x.student) ? U.ar(committeeNumberOf(x.student)) : '—'}</td>
+      <td>${U.esc(x.student.inclusionType || '—')}</td>
+      <td class="num">${x.student.inclusionDegree ? U.ar(x.student.inclusionDegree) : '—'}</td>
+    </tr>`).join('');
+    return `<div class="card">
+      <div class="card-head"><div><h3>تلاميذ الدمج المسجلين في البرنامج</h3><div class="sub">من بيانات التلاميذ نفسها — الشاشة دي بتفضل تعرضهم من غير ما ترفع ملف تاني</div></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <select class="inline" id="incListGrade" title="فلتر الصف">
+            ${GRADE_FILTERS.map((f) => `<option value="${f.value}"${(st.gradeFilter || '') === f.value ? ' selected' : ''}>${U.esc(f.label)}</option>`).join('')}
+          </select>
+          <button class="btn" data-action="inc-flagged-print" type="button">طباعة كشف الدمج</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="stats" style="margin-bottom:12px">
+          ${UI.stat('المعروض', U.ar(list.length), 'معلَّمين «دمج» في بياناتهم')}
+          ${UI.stat('الصف الأول', U.ar(g1), '')}
+          ${UI.stat('الصف الثاني', U.ar(g2), '')}
+        </div>
+        ${list.length ? `<div class="table-wrap"><table class="tbl">
+          <thead><tr><th class="num">م</th><th>اسم التلميذ</th><th>الفصل</th><th class="num">رقم الجلوس</th><th class="num">رقم اللجنة</th><th>نوع الإعاقة</th><th class="num">درجة الإعاقة</th></tr></thead>
+          <tbody>${rows}</tbody></table></div>`
+        : UI.emptyState('مفيش تلاميذ دمج', 'مفيش تلميذ معلَّم «دمج» في بياناته')}
       </div>
     </div>`;
   }
@@ -208,6 +363,7 @@ window.Inclusion = (function () {
     { key: 'class', label: 'الفصل' },
     { key: 'name', label: 'اسم التلميذ', required: true },
     { key: 'seat', label: 'رقم الجلوس' },
+    { key: 'committee', label: 'رقم اللجنة' },
     { key: 'nid', label: 'الرقم القومي' },
     { key: 'enroll', label: 'حالة القيد' }
   ];
@@ -220,6 +376,7 @@ window.Inclusion = (function () {
       case 'class': return U.esc(cl ? cl.name : '');
       case 'name': return U.esc(st.name || '');
       case 'seat': return st.seatNumber ? U.ar(st.seatNumber) : '—';
+      case 'committee': { const n = committeeNumberOf(st); return n ? U.ar(n) : '—'; }
       case 'nid': return st.nationalId ? U.ar(st.nationalId) : '—';
       case 'enroll': return U.esc(st.enrollmentStatus || '');
       default: return '';
@@ -295,6 +452,7 @@ window.Inclusion = (function () {
       <td>${U.esc(x.cls ? x.cls.name : '')}</td>
       <td><b>${U.esc(x.student.name)}</b></td>
       <td class="num">${x.student.seatNumber ? U.ar(x.student.seatNumber) : '—'}</td>
+      <td class="num">${committeeNumberOf(x.student) ? U.ar(committeeNumberOf(x.student)) : '—'}</td>
       <td class="num">${x.student.nationalId ? U.ar(x.student.nationalId) : '—'}</td>
       <td>${U.esc(x.student.enrollmentStatus || '')}</td>
     </tr>`).join('');
@@ -317,7 +475,7 @@ window.Inclusion = (function () {
         <input type="file" id="repFile" accept=".xlsx,.xls,.csv">
         <div class="small muted" style="margin:6px 0 10px">${st.studentsFileName ? 'الملف: ' + U.esc(st.studentsFileName) : ''}</div>
         ${list.length ? `<div class="table-wrap"><table class="tbl">
-          <thead><tr><th class="num">م</th><th>الصف</th><th>الفصل</th><th>اسم التلميذ</th><th class="num">رقم الجلوس</th><th class="num">الرقم القومي</th><th>القيد</th></tr></thead>
+          <thead><tr><th class="num">م</th><th>الصف</th><th>الفصل</th><th>اسم التلميذ</th><th class="num">رقم الجلوس</th><th class="num">رقم اللجنة</th><th class="num">الرقم القومي</th><th>القيد</th></tr></thead>
           <tbody>${rows}</tbody></table></div>` : UI.emptyState('مفيش معيدين', 'مفيش تلميذ حالة قيده «معيد» في البيانات')}
         ${cmp && cmp.onlyInFile.length ? `<h4 style="margin:14px 0 8px">في الملف ومش معلَّم «معيد» في البرنامج (${U.ar(cmp.onlyInFile.length)})</h4>
           <div class="table-wrap"><table class="tbl"><thead><tr><th>اسم التلميذ</th><th class="num">الرقم القومي</th><th>الفصل في الملف</th><th>القيد في الملف</th></tr></thead>
@@ -332,11 +490,29 @@ window.Inclusion = (function () {
   Screens.inclusion = function () {
     return `<div class="alert alert-info">الصفحة دي للتدقيق قبل الرصد: تطابق ملف الدمج الرسمي مع بيانات البرنامج، وتراجع المعيدين.</div>
       ${inclusionSection()}
+      ${flaggedSection()}
       ${repeatersSection()}`;
   };
 
   App.bindInclusion = function () {
-    Cols.bindAll({ repeaters: { cols: REP_COLS, onChange: () => App.render() } });
+    /* لو الشاشة فاضية بعد إعادة تحميل، نرجّع آخر ملف دمج محفوظ */
+    if (!ui().rows) {
+      const saved = loadMerge();
+      if (saved) {
+        const st = ui();
+        st.rows = saved.rows; st.fileName = saved.fileName; st.restored = true;
+        setTimeout(() => { try { App.render(); } catch (e) { /* لا شيء */ } }, 0);
+      }
+    }
+    Cols.bindAll({
+      repeaters: { cols: REP_COLS, onChange: () => App.render() },
+      mergeAudit: { cols: INC_COLS, onChange: () => App.render() }
+    });
+    const onGrade = (e) => { ui().gradeFilter = e.target.value; App.render(); };
+    const ig = document.getElementById('incGrade');
+    if (ig) ig.addEventListener('change', onGrade);
+    const il = document.getElementById('incListGrade');
+    if (il) il.addEventListener('change', onGrade);
     const f = document.getElementById('incFile');
     if (f) f.addEventListener('change', async () => {
       const file = f.files[0];
@@ -345,9 +521,14 @@ window.Inclusion = (function () {
       if (msg) msg.textContent = 'جارٍ قراءة الملف…';
       try {
         const rows = await readInclusionFile(file);
-        if (!rows.length) { UI.toast('مفيش صفوف دمج واضحة في الملف', 'bad', 4000); if (msg) msg.textContent = ''; return; }
+        if (!rows.length) {
+          UI.toast('مفيش صفوف دمج واضحة في الملف', 'bad', 5000);
+          if (msg) msg.textContent = 'الملف اتقرأ لكن مفيش صف دمج اتعرّف عليه: لازم صف عناوين فيه «الرقم القومي» و«اسم»، وكل صف فيه الرقم القومي (١٤ رقم) أو الكود.';
+          return;
+        }
         const st = ui();
-        st.rows = rows; st.fileName = file.name; st.applied = false;
+        st.rows = rows; st.fileName = file.name; st.applied = false; st.restored = false; st.lastError = '';
+        saveMerge(rows, file.name);
         App.render();
       } catch (err) {
         if (msg) msg.textContent = 'تعذّر قراءة الملف: ' + err.message;
@@ -371,15 +552,57 @@ window.Inclusion = (function () {
 
   Actions['inc-reset'] = function () {
     const st = ui();
-    st.rows = null; st.fileName = ''; st.applied = false;
+    st.rows = null; st.fileName = ''; st.applied = false; st.restored = false;
+    clearMerge();
     App.render();
   };
   Actions['inc-apply'] = applyInclusion;
 
+  Actions['inc-flagged-print'] = function () {
+    const list = flaggedList().map((x) => x.student);
+    if (!list.length) return UI.toast('مفيش تلاميذ معلَّمين كدمج', 'warn');
+    const classOf = (s) => (App.state.classes || []).find((c) => c.id === s.classId);
+    Print.open(Print.inclusionPages(list, classOf, Cols.enabled('inclusion', Print.INCLUSION_COLS)));
+  };
+
+  /* ---- طباعة كشف الدمج بالأعمدة المختارة ---- */
+  Actions['inc-print'] = function () {
+    const st = ui();
+    if (!st.rows) return UI.toast('استورد ملف الدمج الأول', 'warn');
+    const matched = filteredMatched(matchAll(st.rows));
+    if (!matched.length) return UI.toast('مفيش صفوف في الفلتر الحالي', 'warn');
+    const cols = Cols.active('mergeAudit', INC_COLS);
+    const groups = [
+      ['مطابق ويحتاج تعليم/تحديث', matched.filter((m) => m.state === 'mark' || m.state === 'update')],
+      ['مش موجود في البرنامج', matched.filter((m) => m.state === 'missing')],
+      ['مطابق ومعلَّم بالفعل', matched.filter((m) => m.state === 'same')],
+      ['خارج النطاق (تالتة إعدادي) — مستثنى', matched.filter((m) => m.state === 'out')]
+    ];
+    let n = 0;
+    const body = groups.map(([title, rows]) => {
+      if (!rows.length) return '';
+      const head = cols.map((c) => `<th>${U.esc(c.label)}</th>`).join('');
+      const trs = rows.map((m) => {
+        const idx = n++;
+        return `<tr>${cols.map((c) => {
+          const cls = INC_NUM.includes(c.key) ? ' class="num"' : ((c.key === 'student' || c.key === 'fileName') ? ' class="name"' : '');
+          return `<td${cls}>${U.esc(incVal(m, c, idx))}</td>`;
+        }).join('')}</tr>`;
+      }).join('');
+      return `<div style="margin:4mm 0 1.5mm;font-weight:700;font-size:11px">${U.esc(title)} (${U.ar(rows.length)})</div>
+        <table class="p-tbl"><thead><tr>${head}</tr></thead><tbody>${trs}</tbody></table>`;
+    }).join('');
+    Print.open(`<div class="page">
+      ${Print.head('تدقيق الدمج', `ملف: ${U.esc(st.fileName)} — ${U.ar(matched.length)} صفاً${st.gradeFilter ? ' — ' + U.esc(gradeFilterLabel(st.gradeFilter)) : ''}`)}
+      ${body}
+      ${Print.sign({ report: 'inclusion' })}
+    </div>`);
+  };
+
   /* ---- طباعة/تصدير المعيدين ---- */
   function repeatersRows() {
     return repeatersList().map((x, i) => [i + 1, x.cls ? x.cls.grade : '', x.cls ? x.cls.name : '', x.student.name || '',
-      x.student.seatNumber || '', x.student.nationalId || '', x.student.enrollmentStatus || 'معيد']);
+      x.student.seatNumber || '', committeeNumberOf(x.student), x.student.nationalId || '', x.student.enrollmentStatus || 'معيد']);
   }
 
   Actions['rep-print'] = function () {
