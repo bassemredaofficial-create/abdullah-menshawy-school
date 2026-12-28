@@ -13,7 +13,7 @@ const ReportSheet = (function () {
     'التربية الموسيقية', 'نشاط'
   ];
 
-  App.reportSheetUI = App.reportSheetUI || { classFilter: '', term: 1 };
+  App.reportSheetUI = App.reportSheetUI || { classFilter: '', term: 1, gender: '' };
 
   function ui() { return App.reportSheetUI; }
   function gradesList() { return ((App.state.settings || {}).grades || []); }
@@ -63,6 +63,7 @@ const ReportSheet = (function () {
 
   function studentsOf(grade) {
     const u = ui();
+    const g = u.gender || '';
     const cls = classesOf(grade);
     const ids = {};
     cls.forEach(c => { ids[c.id] = true; });
@@ -80,7 +81,8 @@ const ReportSheet = (function () {
         const ca = ia < 0 ? 99 : ia, cb = ib < 0 ? 99 : ib;
         if (ca !== cb) return ca - cb;
         return U.compareStudents(a, b);
-      });
+      })
+      .filter(s => !g || (s.gender || '') === g);
   }
 
   function className(id) { const c = classOf(id); return c ? c.name : '—'; }
@@ -195,7 +197,7 @@ const ReportSheet = (function () {
     <div class="card">
       <div class="card-head"><div>
         <h3>${U.esc('سجل رصد درجات — ' + grade)}</h3>
-        <div class="sub">${U.esc('الفصل الدراسي ' + (term === 1 ? 'الأول' : 'الثاني') + ' — ' + U.ar(list.length) + ' تلميذ')}</div>
+        <div class="sub">${U.esc('الفصل الدراسي ' + (term === 1 ? 'الأول' : 'الثاني') + ' — ' + U.ar(list.length) + ' تلميذ' + (ui().gender ? (ui().gender === 'ذكر' ? ' — بنين فقط' : ' — بنات فقط') : ''))}</div>
       </div>
         <div class="row" style="gap:8px">
           <button class="btn" data-action="rs-print" data-which="${which}" type="button">طباعة الشيت</button>
@@ -210,6 +212,12 @@ const ReportSheet = (function () {
             <select class="inline" id="rsClass">
               <option value="">كل فصول الصف</option>
               ${classesOf(grade).map(c => `<option value="${c.id}"${ui().classFilter === c.id ? ' selected' : ''}>${U.esc(c.name)}</option>`).join('')}
+            </select></label>
+          <label class="inline-field"><span>النوع</span>
+            <select class="inline" id="rsGender" title="فلتر النوع">
+              <option value=""${!ui().gender ? ' selected' : ''}>الكل (بنين وبنات)</option>
+              <option value="ذكر"${ui().gender === 'ذكر' ? ' selected' : ''}>بنين فقط</option>
+              <option value="أنثى"${ui().gender === 'أنثى' ? ' selected' : ''}>بنات فقط</option>
             </select></label>
           <label class="inline-field"><span>الترم</span>
             <select class="inline" id="rsTerm">
@@ -325,6 +333,8 @@ const ReportSheet = (function () {
   App.bindReportSheet = function () {
     const el = document.getElementById('rsClass');
     if (el) el.addEventListener('change', () => { ui().classFilter = el.value; App.render(); });
+    const gs = document.getElementById('rsGender');
+    if (gs) gs.addEventListener('change', () => { ui().gender = gs.value; App.render(); });
     const t = document.getElementById('rsTerm');
     if (t) t.addEventListener('change', () => { ui().term = Number(t.value) === 2 ? 2 : 1; App.render(); });
     bindInputs();

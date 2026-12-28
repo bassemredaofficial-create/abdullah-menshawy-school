@@ -13,7 +13,7 @@ const Grades = (function () {
 
   App.gradeUI = App.gradeUI || {
     tab: 'entry', grade: '', classId: '', subjectId: '', term: 1,
-    mode: 'detailed', stage: 'yearwork', examMode: 'seat', showAbsence: true
+    mode: 'detailed', stage: 'yearwork', examMode: 'seat', showAbsence: true, gender: ''
   };
   /* نحفظ اختيار الشاشة (المادة/الفصل/الترم...) عشان مايرجعش لأول قيمة لوحده بعد إعادة التحميل
      — رجوع الترم للأول كان بيخلي المادة المقفولة تبان مفتوحة. */
@@ -21,7 +21,7 @@ const Grades = (function () {
   try {
     const savedUI = JSON.parse(localStorage.getItem(GUI_KEY) || 'null');
     if (savedUI && typeof savedUI === 'object') {
-      ['tab', 'grade', 'classId', 'subjectId', 'mode', 'stage', 'examMode'].forEach((k) => {
+      ['tab', 'grade', 'classId', 'subjectId', 'mode', 'stage', 'examMode', 'gender'].forEach((k) => {
         if (savedUI[k] != null) App.gradeUI[k] = savedUI[k];
       });
       if (Number(savedUI.term) === 1 || Number(savedUI.term) === 2) App.gradeUI.term = Number(savedUI.term);
@@ -51,7 +51,10 @@ const Grades = (function () {
     return App.state.students.filter(s => (s.status || 'مقيد') !== 'محوَّل خارجاً');
   }
   function classStudents(classId) {
-    return activeStudents().filter(s => s.classId === classId).sort(U.compareStudents);
+    const g = (App.gradeUI && App.gradeUI.gender) || '';
+    let list = activeStudents().filter(s => s.classId === classId);
+    if (g) list = list.filter(s => (s.gender || '') === g);
+    return list.sort(U.compareStudents);
   }
   function gradesOf() { return App.state.grades || []; }
   function scopeClasses() {
@@ -105,7 +108,8 @@ const Grades = (function () {
   function label() {
     const u = ui(), s = subj(u.subjectId);
     const c = u.classId && u.classId !== 'all' ? cls(u.classId) : null;
-    return (s ? s.name : '—') + ' — ' + (c ? c.name : (u.grade || 'كل الصفوف')) + ' — الترم ' + U.ar(u.term);
+    return (s ? s.name : '—') + ' — ' + (c ? c.name : (u.grade || 'كل الصفوف')) + ' — الترم ' + U.ar(u.term)
+      + (u.gender ? (u.gender === 'ذكر' ? ' — بنين فقط' : ' — بنات فقط') : '');
   }
 
   /* ---------- شاشة الرصد ---------- */
@@ -138,6 +142,12 @@ const Grades = (function () {
             <select class="inline" id="gClass">
               <option value="all">كل الفصول (${U.ar(classes.length)})</option>
               ${classes.map(c => `<option value="${c.id}"${c.id === u.classId ? ' selected' : ''}>${U.esc(c.name)}</option>`).join('')}
+            </select></label>
+          <label class="inline-field"><span>النوع</span>
+            <select class="inline" id="gGender" title="فلتر النوع">
+              <option value=""${!u.gender ? ' selected' : ''}>الكل (بنين وبنات)</option>
+              <option value="ذكر"${u.gender === 'ذكر' ? ' selected' : ''}>بنين فقط</option>
+              <option value="أنثى"${u.gender === 'أنثى' ? ' selected' : ''}>بنات فقط</option>
             </select></label>
           <label class="inline-field"><span>المادة</span>
             <select class="inline" id="gSubject">${subjects.map(x => `<option value="${x.id}"${x.id === u.subjectId ? ' selected' : ''}>${U.esc(x.name)}</option>`).join('')}</select></label>
@@ -747,6 +757,7 @@ const Grades = (function () {
       if (el) el.addEventListener('change', () => { u[key] = cast ? cast(el.value) : el.value; if (key === 'grade') { u.classId = ''; } App.render(); });
     };
     bind('gGrade', 'grade'); bind('gClass', 'classId'); bind('gSubject', 'subjectId');
+    bind('gGender', 'gender');
     bind('gTerm', 'term', Number); bind('gStage', 'stage'); bind('gMode', 'mode');
 
     const views = document.getElementById('views');
