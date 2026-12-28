@@ -1,5 +1,5 @@
 -- =====================================================================
--- برنامج الكنترول — مدرسة عبد الله المنشاوي الإعدادية
+-- برنامج الكنترول — مدرسة عبدالله المنشاوي للتعليم الأساسي
 -- مخطط قاعدة البيانات على Supabase (يُلصق مرة واحدة في SQL Editor)
 -- =====================================================================
 
@@ -106,6 +106,7 @@ create table if not exists public.grades (
   year_total numeric,
   practical numeric, activity numeric, absence_days int,
   exam numeric, exam_absent boolean default false,
+  clear_ok text[],                            -- علامة «مسح مقصود» بتتبعت من البرنامج بعد تأكيد المستخدم
   updated_at timestamptz not null default now(),
   device_id text,
   deleted boolean not null default false
@@ -114,6 +115,8 @@ create index if not exists grades_student_idx on public.grades(student_id);
 create index if not exists grades_subject_idx on public.grades(subject_id);
 create index if not exists grades_term_idx on public.grades(term);
 create index if not exists grades_updated_idx on public.grades(updated_at);
+-- عمود علامة المسح المقصود — للقواعد اللي اتعملت قبل الحارس (آمن لو موجود)
+alter table public.grades add column if not exists clear_ok text[];
 
 -- 9) الأقفال
 create table if not exists public.locks (
@@ -339,3 +342,44 @@ for each row execute function public.handle_new_user();
 -- alter table public.profiles add constraint profiles_role_check
 --   check (role in ('admin','control','system','teacher','viewer'));
 -- (سياسات grades و locks بتتحدّث تلقائيًا من الأقسام اللي فوق لما تعيد لصق الملف)
+
+-- =====================================================================
+-- حارس المسح على الدرجات — grades_guard_mass_clear
+-- بيمنع تفريغ أي درجة موجودة إلا لو البرنامج بعت علامة «مسح مقصود»
+-- في العمود clear_ok (البرنامج بيسأل المستخدم الأول، وبيبعت العلامة بعد تأكيده).
+-- ولو أكتر من خانة اتفرغت في تحديث واحد بيرفض العملية كلها.
+-- آمن لإعادة اللزق: create or replace + drop trigger if exists
+-- =====================================================================
+create or replace function public.grades_guard_mass_clear()
+returns trigger
+language plpgsql
+as $$
+declare
+  cols text[] := array['monthly','behaviour','homework','weekly','year_total','practical','activity','absence_days','exam'];
+  c text;
+  n int := 0;
+  o jsonb := to_jsonb(OLD);
+  w jsonb := to_jsonb(NEW);
+  ok text[] := coalesce(NEW.clear_ok, array[]::text[]);
+begin
+  if NEW.deleted is true then return NEW; end if;
+  foreach c in array cols loop
+    if (o ->> c) is not null and (w ->> c) is null then
+      if not (c = any(ok)) then
+        raise exception 'اترفض مسح درجة موجودة: خانة % — تلميذ % — مادة % — ترم %', c, OLD.student_id, OLD.subject_id, OLD.term
+          using hint = 'المسح لازم يكون من البرنامج بعد تأكيد المستخدم.';
+      end if;
+      n := n + 1;
+    end if;
+  end loop;
+  if n >= 2 then
+    raise exception 'اترفض الحفظ: % خانات اتفرغت في تحديث واحد', n;
+  end if;
+  NEW.clear_ok := null;
+  return NEW;
+end $$;
+
+drop trigger if exists grades_guard_mass_clear on public.grades;
+create trigger grades_guard_mass_clear
+before update on public.grades
+for each row execute function public.grades_guard_mass_clear();
