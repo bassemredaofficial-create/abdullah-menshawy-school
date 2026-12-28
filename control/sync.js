@@ -415,7 +415,8 @@ window.Sync = (function () {
   const GRADE_MAP = {
     id: 'id', studentId: 'student_id', subjectId: 'subject_id', classId: 'class_id', term: 'term',
     monthly: 'monthly', behaviour: 'behaviour', homework: 'homework', weekly: 'weekly', yearTotal: 'year_total',
-    practical: 'practical', activity: 'activity', absenceDays: 'absence_days', exam: 'exam', examAbsent: 'exam_absent'
+    practical: 'practical', activity: 'activity', absenceDays: 'absence_days', exam: 'exam', examAbsent: 'exam_absent',
+    clearOk: 'clear_ok'
   };
 
   /* الدرجات: المكوّنات متخزنة محليًا جوه comp، وعلى السيرفر أعمدة منفصلة
