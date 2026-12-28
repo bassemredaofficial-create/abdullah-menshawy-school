@@ -547,6 +547,64 @@ const Grades = (function () {
     try { await saveCellInner(inp, u, s); } finally { App.bumpPending(-1); }
   }
 
+  /* اسم العمود على السيرفر — بيتبعت مع المسح المقصود عشان الحارس هناك يسمح بيه بس */
+  const SERVER_COL = { monthly: 'monthly', behavior: 'behaviour', homework: 'homework', weekly: 'weekly',
+    yearWorkTotal: 'year_total', practical: 'practical', exam: 'exam', absenceDays: 'absence_days', activity: 'activity' };
+  function serverCol(col) { return SERVER_COL[col] || null; }
+
+  /* شريط «رجّع» بعد أي مسح — بيفضل ظاهر دقيقة، وبضغطة واحدة بيرجّع القيمة القديمة */
+  let undoState = null;
+  function hideUndo() {
+    const bar = document.getElementById('gradeUndoBar');
+    if (bar) bar.remove();
+    undoState = null;
+  }
+  function showUndo(sid, col, oldVal, s) {
+    hideUndo();
+    undoState = { sid: sid, col: col, oldVal: oldVal, subjectId: s ? s.id : '' };
+    const bar = document.createElement('div');
+    bar.id = 'gradeUndoBar';
+    bar.setAttribute('style', 'position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:9999;' +
+      'background:#2b1a1a;color:#fff;border:1px solid #7a3b3b;border-radius:12px;padding:10px 14px;' +
+      'display:flex;gap:12px;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:14px;max-width:92vw');
+    bar.innerHTML = '<span>اتشالت درجة ' + U.esc(colLabel(col)) + ' — ' + U.esc(studentName(sid)) + '</span>' +
+      '<button class="btn btn-sm btn-primary" data-undo>رجّع</button>' +
+      '<button class="btn btn-sm btn-ghost" data-dismiss>إغلاق</button>';
+    document.body.appendChild(bar);
+    bar.querySelector('[data-undo]').addEventListener('click', async () => {
+      const st = undoState;
+      hideUndo();
+      if (!st) return;
+      const ok = await restoreValue(st.sid, st.col, st.oldVal);
+      UI.toast(ok ? 'تم الرجوع للقيمة القديمة' : 'تعذر الرجوع — القيمة مش موجودة', ok ? 'ok' : 'bad');
+      App.render();
+    });
+    bar.querySelector('[data-dismiss]').addEventListener('click', hideUndo);
+    setTimeout(() => { if (undoState && undoState.sid === sid && undoState.col === col) hideUndo(); }, 60000);
+  }
+
+  /* إرجاع قيمة قديمة بعد مسح — بنفس مسار الحفظ (سجل تعديلات + مزامنة) */
+  async function restoreValue(sid, col, val) {
+    const u = ui();
+    const rec = await recordFor(sid, null, true);
+    if (!rec) return false;
+    setValue(rec, col, val);
+    if (rec.cleared) { delete rec.cleared[col]; if (!Object.keys(rec.cleared).length) delete rec.cleared; }
+    if (Array.isArray(rec.clearOk)) {
+      rec.clearOk = rec.clearOk.filter(c => c !== serverCol(col));
+      if (!rec.clearOk.length) delete rec.clearOk;
+    }
+    rec.updatedAt = (window.Sync && Sync.nowIso) ? Sync.nowIso() : new Date().toISOString();
+    rec.updatedBy = App.state.user ? (App.state.user.displayName || App.state.user.username) : '';
+    await DB.put('grades', rec);
+    const i = gradesOf().findIndex(g => g.id === rec.id);
+    if (i >= 0) App.state.grades[i] = rec; else App.state.grades.push(rec);
+    const s2 = subj(rec.subjectId);
+    await App.log('تعديل درجة', 'grades', rec.id,
+      `${studentName(sid)} — ${s2 ? s2.name : ''} — ${colLabel(col)}`, 'فاضي', String(val) + ' (تراجع عن مسح)');
+    return true;
+  }
+
   async function saveCellInner(inp, u, s) {
     const sid = inp.dataset.sid, cid = inp.dataset.cid, col = inp.dataset.col;
     const max = Number(inp.dataset.max) || 0;
@@ -564,9 +622,23 @@ const Grades = (function () {
       rec.examAbsent = true; rec.exam = null;
       rec.cleared[col] = 1;
     } else if (raw === '') {
+      /* الخانة كان فيها قيمة؟ نطلب تأكيد قبل ما تتشال — عشان المسح بالغلط بالكيبورد */
+      const hadValue = before !== null && before !== undefined && String(before).trim() !== '';
+      if (hadValue) {
+        const okDel = await UI.confirm({
+          title: 'مسح درجة',
+          message: 'هتشيل درجة ' + colLabel(col) + ' للتلميذ ' + studentName(sid) + '؟',
+          detail: 'القيمة الحالية ' + U.ar(before) + ' — لو مسحت هتتشال من الشيت ومن السيرفر.',
+          okText: 'امسح الدرجة',
+          danger: true
+        });
+        if (!okDel) { inp.value = U.ar(before); clearBad(inp); return; }
+      }
       if (col === 'exam') rec.examAbsent = false;
       setValue(rec, col, null);
       rec.cleared[col] = 1;             /* مسح واضح من المستخدم — ده اللي بس مسموح يمسح على السيرفر */
+      const sc = serverCol(col);
+      if (sc) rec.clearOk = [sc];       /* علامة «مسح مقصود» — الحارس على السيرفر بيمررها بس */
     } else {
       const v = Number(raw);
       if (!Number.isFinite(v)) { markBad(inp, 'قيمة غير رقمية'); return; }
@@ -587,6 +659,7 @@ const Grades = (function () {
     const i = gradesOf().findIndex(g => g.id === rec.id);
     if (i >= 0) App.state.grades[i] = rec; else App.state.grades.push(rec);
     const after = snapshotValue(rec, col);
+    if (raw === '' && before !== null && before !== undefined && String(before).trim() !== '') showUndo(sid, col, before, s);
     if (String(before) !== String(after) && before !== '' && before !== null) {
       await App.log('تعديل درجة', 'grades', rec.id,
         `${studentName(sid)} — ${s.name} — ${colLabel(col)}`,
