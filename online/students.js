@@ -89,7 +89,7 @@ window.Actions = window.Actions || {};
         <td><select class="inline mini" data-religion-for="${s.id}" title="تعديل الديانة">${UI.options(RELIGIONS, s.religion || '', '—')}</select></td>
         <td><select class="inline mini" data-enroll-for="${s.id}" title="تعديل حالة القيد">${UI.options(STATUSES, U.enrollNorm(s.enrollmentStatus), '—')}</select></td>
         <td class="num"><input class="inline mini seat-edit" data-seat-for="${s.id}" inputmode="numeric" value="${s.seatNumber ? U.ar(s.seatNumber) : ''}" placeholder="—" title="اكتب رقم الجلوس ثم Enter"></td>
-        <td class="num"><input class="inline mini seat-edit keep-latin" data-secret-for="${s.id}" inputmode="numeric" value="${U.esc(App.secretOf ? App.secretOf(s) : (s.secretCode1 || ''))}" placeholder="—" title="اكتب الرقم السري ثم Enter"></td>
+        <td class="num"><input class="inline mini seat-edit" data-secret-for="${s.id}" inputmode="numeric" value="${U.esc(U.ar(App.secretOf ? App.secretOf(s) : (s.secretCode1 || '')))}" placeholder="—" title="اكتب الرقم السري ثم Enter"></td>
         <td class="num"><select class="inline mini" data-committee-sel="${s.id}" title="لجنة التلميذ">
           <option value=""${!com ? ' selected' : ''}>— بدون</option>
           ${committeeOptions().map((o) => `<option value="${o.value}"${com && com.id === o.value ? ' selected' : ''}>${U.esc(o.label)}</option>`).join('')}
@@ -358,10 +358,10 @@ window.Actions = window.Actions || {};
         <h4 style="color:var(--maroon);margin-bottom:10px">الجلوس والدمج</h4>
         <div class="grid-3">
           ${UI.field('رقم الجلوس', `<input id="sfSeat" inputmode="numeric" value="${U.ar(v.seatNumber || '')}">`)}
-          ${UI.field('رقم السر', `<input id="sfSecretNo" class="keep-latin" value="${U.esc(v.secretNo || '')}">`, 'رقم السر الخاص بالتلميذ (اختياري)')}
+          ${UI.field('رقم السر', `<input id="sfSecretNo" class="keep-latin" value="${U.esc(U.ar(v.secretNo || ''))}">`, 'رقم السر الخاص بالتلميذ (اختياري)')}
           ${UI.field('اللجنة', `<select id="sfCom">${UI.options(App.state.committees.slice().sort((a, b) => a.number - b.number).map(c => ({ value: c.id, label: 'لجنة ' + U.ar(c.number) })), v.committeeId, 'بدون لجنة')}</select>`)}
-          ${UI.field('الرقم السري نصف العام', `<input id="sfS1" class="keep-latin" value="${U.esc(v.secretCode1 || '')}">`)}
-          ${UI.field('الرقم السري آخر العام', `<input id="sfS2" class="keep-latin" value="${U.esc(v.secretCode2 || '')}">`)}
+          ${UI.field('الرقم السري نصف العام', `<input id="sfS1" class="keep-latin" value="${U.esc(U.ar(v.secretCode1 || ''))}">`)}
+          ${UI.field('الرقم السري آخر العام', `<input id="sfS2" class="keep-latin" value="${U.esc(U.ar(v.secretCode2 || ''))}">`)}
           <label class="check" style="margin-top:22px"><input type="checkbox" id="sfInc" ${v.inclusion ? 'checked' : ''}> تلميذ دمج</label>
         </div>
         <div class="grid-3" id="incBox" style="display:${v.inclusion ? 'grid' : 'none'}">
@@ -471,9 +471,9 @@ window.Actions = window.Actions || {};
         classId: cSel.value,
         seatNumber: seat,
         committeeId: body.querySelector('#sfCom').value,
-        secretNo: body.querySelector('#sfSecretNo').value.trim(),
-        secretCode1: body.querySelector('#sfS1').value.trim(),
-        secretCode2: body.querySelector('#sfS2').value.trim(),
+        secretNo: U.toLatin(body.querySelector('#sfSecretNo').value).trim(),
+        secretCode1: U.toLatin(body.querySelector('#sfS1').value).trim(),
+        secretCode2: U.toLatin(body.querySelector('#sfS2').value).trim(),
         code: body.querySelector('#sfCode').value.trim(),
         guardianName: (body.querySelector('#sfGuardian') || {}).value ? body.querySelector('#sfGuardian').value.trim() : '',
         guardianPhone: (body.querySelector('#sfGuardianPhone') || {}).value ? body.querySelector('#sfGuardianPhone').value.trim() : '',
