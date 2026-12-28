@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٥٢';
+const APP_VERSION = '٢٠٢٦.١٢.١٥٣';
 
 const App = (function () {
   const PERMS = {
@@ -1075,10 +1075,15 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!App.can('edit')) { UI.toast('غير مسموح لك بتعديل البيانات', 'bad'); App.render(); return; }
     const obj = App.state.students.find(x => x.id === id);
     if (!obj) return;
-    const restore = () => { if (el) el.value = App.secretOf(obj); };
+    const restore = () => { if (el) el.value = U.ar(App.secretOf(obj)); };
+    const goNext = () => {
+      if (!nextId) return;
+      const nx = document.querySelector('[data-secret-for="' + nextId + '"]');
+      if (nx) { try { nx.focus({ preventScroll: true }); } catch (e) { nx.focus(); } try { nx.select(); } catch (e) {} }
+    };
     const v = U.toLatin(String(raw == null ? '' : raw)).trim();
     if (v === '') {
-      if (!App.secretOf(obj)) { restore(); return; }
+      if (!App.secretOf(obj)) { restore(); goNext(); return; }
       await DB.put('students', Object.assign({}, obj, { secretCode1: null, updatedAt: U.nowStamp() }));
       await App.reload();
       App.log('مسح رقم سري', 'students', id, obj.name, App.secretOf(obj), '');
@@ -1096,7 +1101,7 @@ document.addEventListener('DOMContentLoaded', () => {
       restore();
       return;
     }
-    if (App.secretOf(obj) === v) { restore(); return; }
+    if (App.secretOf(obj) === v) { restore(); goNext(); return; }
     await DB.put('students', Object.assign({}, obj, { secretCode1: v, updatedAt: U.nowStamp() }));
     await App.reload();
     App.log('تعديل رقم سري', 'students', id, obj.name, App.secretOf(obj), v);
@@ -1170,12 +1175,16 @@ document.addEventListener('DOMContentLoaded', () => {
     window.scrollTo(0, y);
     wraps.forEach(([el, top]) => { try { el.scrollTop = top; } catch (e) {} });
     if (nextSelector) {
-      const nx = document.querySelector(nextSelector);
-      if (nx) {
+      const put = () => {
+        const nx = document.querySelector(nextSelector);
+        if (!nx) return;
         try { nx.focus({ preventScroll: true }); } catch (e) { nx.focus(); }
         try { nx.select(); } catch (e) {}
         try { nx.scrollIntoView({ block: 'nearest' }); } catch (e) {}
-      }
+      };
+      put();
+      /* أي إعادة رسم متأخرة (مزامنة/شبكة) ممكن تسحب التركيز — بنعيده تاني بعد لحظة */
+      setTimeout(put, 160);
     }
   };
 
@@ -1250,9 +1259,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const all = Array.from(document.querySelectorAll('[data-committee-for]'));
         const i = all.indexOf(inp);
         const nextId = (i >= 0 && all[i + 1]) ? all[i + 1].dataset.committeeFor : '';
-        App.setCommittee(inp.dataset.committeeFor, inp.value, inp, nextId);
+        inp.dataset.saving = '1';
+        Promise.resolve(App.setCommittee(inp.dataset.committeeFor, inp.value, inp, nextId)).finally(() => { inp.dataset.saving = ''; });
       });
-      inp.addEventListener('change', () => { App.setCommittee(inp.dataset.committeeFor, inp.value, inp); });
+      inp.addEventListener('change', () => {
+        if (inp.dataset.saving === '1' || !inp.isConnected) return;
+        App.setCommittee(inp.dataset.committeeFor, inp.value, inp);
+      });
     });
   };
 
@@ -1266,9 +1279,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const all = Array.from(document.querySelectorAll('[data-secret-for]'));
         const i = all.indexOf(inp);
         const nextId = (i >= 0 && all[i + 1]) ? all[i + 1].dataset.secretFor : '';
-        App.setSecret(inp.dataset.secretFor, inp.value, inp, nextId);
+        inp.dataset.saving = '1';
+        Promise.resolve(App.setSecret(inp.dataset.secretFor, inp.value, inp, nextId)).finally(() => { inp.dataset.saving = ''; });
       });
-      inp.addEventListener('change', () => { App.setSecret(inp.dataset.secretFor, inp.value, inp); });
+      inp.addEventListener('change', () => {
+        if (inp.dataset.saving === '1' || !inp.isConnected) return;
+        App.setSecret(inp.dataset.secretFor, inp.value, inp);
+      });
     });
   };
 
@@ -1339,8 +1356,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const all = Array.from(document.querySelectorAll('[data-seat-for]'));
         const i = all.indexOf(inp);
         const nextId = (i >= 0 && all[i + 1]) ? all[i + 1].dataset.seatFor : '';
-        App.setSeat(inp.dataset.seatFor, inp.value, inp, nextId);
+        inp.dataset.saving = '1';
+        Promise.resolve(App.setSeat(inp.dataset.seatFor, inp.value, inp, nextId)).finally(() => { inp.dataset.saving = ''; });
       });
-      inp.addEventListener('change', () => { App.setSeat(inp.dataset.seatFor, inp.value, inp); });
+      inp.addEventListener('change', () => {
+        /* بعد Enter الشاشة بتترسم من جديد — الحدث بيتنفذ على خانة قديمة مش موجودة، فنتجاهله */
+        if (inp.dataset.saving === '1' || !inp.isConnected) return;
+        App.setSeat(inp.dataset.seatFor, inp.value, inp);
+      });
     });
   };

@@ -313,7 +313,7 @@ window.Actions = window.Actions || {};
         <td>${U.esc(s.name)}${s.inclusion ? ' ' + '<span style="font-size:9px;color:#7a1f2b;border:1px solid #7a1f2b;border-radius:3px;padding:0 3px;margin-inline-start:4px;white-space:nowrap">دمج</span>' : ''}</td>
         <td>${U.esc(cls ? cls.name : '—')}</td>
         <td class="num"><input class="inline mini seat-edit" data-seat-for="${s.id}" inputmode="numeric" value="${s.seatNumber ? U.ar(s.seatNumber) : ''}" placeholder="بدون" title="اكتب رقم الجلوس ثم Enter"></td>
-        <td class="num"><input class="inline mini seat-edit" data-secret-for="${s.id}" inputmode="numeric" value="${U.esc(App.secretOf ? App.secretOf(s) : (s.secretCode1 || ''))}" placeholder="—" title="اكتب الرقم السري ثم Enter"></td>
+        <td class="num"><input class="inline mini seat-edit" data-secret-for="${s.id}" inputmode="numeric" value="${U.esc(U.ar(App.secretOf ? App.secretOf(s) : (s.secretCode1 || '')))}" placeholder="—" title="اكتب الرقم السري ثم Enter"></td>
         <td class="num"><input class="inline mini seat-edit" list="cmNums" data-committee-for="${s.id}" value="${c ? U.ar(c.number) : ''}" placeholder="—" title="رقم اللجنة — اكتب أو اختار ثم Enter"></td>
         <td>${U.esc(c ? (c.location || '—') : '—')}</td>
       </tr>`;
