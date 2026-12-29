@@ -84,13 +84,11 @@ window.PassCert = (function () {
     { key: 'birth', label: 'تاريخ الميلاد' },
     { key: 'class', label: 'الفصل' },
     { key: 'grade', label: 'الصف' },
-    { key: 'guardian', label: 'ولي الأمر' },
-    { key: 'phone', label: 'تليفون ولي الأمر', defaultOff: true },
     { key: 'inclusion', label: 'نوع ودرجة الدمج', defaultOff: true }
   ];
   const extrasOn = () => {
     const keys = (typeof Cols !== 'undefined' && Cols.enabled) ? Cols.enabled('passcert', EXTRA_COLS) : EXTRA_COLS.map((c) => c.key);
-    return { birth: keys.includes('birth'), class: keys.includes('class'), grade: keys.includes('grade'), guardian: keys.includes('guardian'), phone: keys.includes('phone'), inclusion: keys.includes('inclusion') };
+    return { birth: keys.includes('birth'), class: keys.includes('class'), grade: keys.includes('grade'), inclusion: keys.includes('inclusion') };
   };
 
   const subjects = () => (App.state.subjects || [])
@@ -204,11 +202,9 @@ window.PassCert = (function () {
           ${ex.birth ? `<th>تاريخ الميلاد</th><td>${dateShort(student.birthDate)}</td>` : ''}
           <th>رقم الجلوس</th><td>${student.seatNumber ? ar(student.seatNumber) : '—'}</td>
         </tr>
-        ${(ex.class || ex.grade || ex.guardian || ex.phone || (ex.inclusion && student.inclusion)) ? `<tr>
+        ${(ex.class || ex.grade || (ex.inclusion && student.inclusion)) ? `<tr>
           ${ex.class ? `<th>الفصل</th><td>${esc(cls ? cls.name : '')}</td>` : ''}
           ${ex.grade ? `<th>الصف</th><td colspan="${(ex.class ? 1 : 3)}">${esc(gradeName)}</td>` : ''}
-          ${ex.guardian ? `<th>ولي الأمر</th><td>${esc(student.guardianName || '—')}</td>` : ''}
-          ${ex.phone ? `<th>تليفون ولي الأمر</th><td>${esc(student.guardianPhone || '—')}</td>` : ''}
           ${(ex.inclusion && student.inclusion) ? `<th>الدمج</th><td>${esc((student.inclusionType || '') + (student.inclusionDegree ? ' — ' + student.inclusionDegree : ''))}</td>` : ''}
         </tr>` : ''}
       </table>
