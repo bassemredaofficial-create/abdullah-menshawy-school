@@ -607,8 +607,6 @@ window.Actions = window.Actions || {};
         case 'gender': return s2.gender || '';
         case 'type': return s2.inclusionType || '';
         case 'degree': return s2.inclusionDegree || '';
-        case 'guardian': return s2.guardianName || '';
-        case 'phone': return s2.guardianPhone || '';
         case 'committee': return com ? com.number : '';
         default: return '';
       }

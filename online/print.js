@@ -742,7 +742,7 @@ const Print = (function () {
     </div>`;
   }
 
-  /* كشف طلاب الدمج: الصف/الفصل/الاسم/رقم الجلوس/النوع/نوع الإعاقة/ولي الأمر والتليفون */
+  /* كشف طلاب الدمج: الصف/الفصل/الاسم/رقم الجلوس/رقم اللجنة/النوع/نوع الإعاقة/الدرجة */
   /* كشف لجنة: أرقام الجلوس بالترتيب أو بالتناوب بين أولى وتانية */
   function committeeSheetPage(info, list, opts) {
     const o = opts || {};
@@ -903,9 +903,7 @@ const Print = (function () {
     { key: 'committee', label: 'رقم اللجنة' },
     { key: 'gender', label: 'النوع' },
     { key: 'type', label: 'نوع الإعاقة' },
-    { key: 'degree', label: 'الدرجة' },
-    { key: 'guardian', label: 'ولي الأمر' },
-    { key: 'phone', label: 'التليفون' }
+    { key: 'degree', label: 'الدرجة' }
   ];
 
   function inclusionPages(list, classOf, colKeys) {
@@ -927,8 +925,6 @@ const Print = (function () {
         case 'gender': return U.esc(s.gender || '');
         case 'type': return U.esc(s.inclusionType || '—');
         case 'degree': return s.inclusionDegree ? U.ar(U.esc(s.inclusionDegree)) : '—';
-        case 'guardian': return U.esc(s.guardianName || '—');
-        case 'phone': return U.esc(s.guardianPhone || '—');
         default: return '';
       }
     };
