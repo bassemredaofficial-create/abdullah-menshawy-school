@@ -178,7 +178,7 @@ const ReportSheet = (function () {
         <td class="num rs-stick">${U.ar(i + 1)}</td>
         <td class="rs-stick rs-name">${U.esc(st.name)}</td>
         <td class="rs-cls">${U.esc(className(st.classId))}</td>
-        <td class="num">${U.esc(st.secretCode1 || st.secretCode2 || st.secretNo || '')}</td>
+        <td class="num">${U.ar(U.esc(st.secretCode1 || st.secretCode2 || st.secretNo || ''))}</td>
         <td class="num">${st.seatNumber ? U.ar(st.seatNumber) : ''}</td>
         ${subs.map(s => {
           const cells = cellsFor(st, s, term);
@@ -307,7 +307,17 @@ const ReportSheet = (function () {
     document.querySelectorAll('.rs-inp').forEach(inp => {
       if (inp._rsBound) return;
       inp._rsBound = true;
-      inp.addEventListener('input', () => { inp._typed = true; });
+      inp.addEventListener('input', () => {
+        inp._typed = true;
+        /* الأرقام بتتحول عربي وانت بتكتب (التخزين بيفضل لاتيني جوه Grades.saveCellFor) */
+        const before = inp.value;
+        const conv = before.replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d]);
+        if (conv !== before) {
+          const pos = inp.selectionStart;
+          inp.value = conv;
+          try { inp.setSelectionRange(pos, pos); } catch (e) { /* لا شيء */ }
+        }
+      });
       inp.addEventListener('change', async () => {
         if (!inp._typed) return;
         const s = (App.state.subjects || []).find(x => x.id === inp.dataset.subject);
@@ -372,7 +382,7 @@ const ReportSheet = (function () {
       <td class="c-num">${U.ar(i + 1)}</td>
       <td class="c-name">${U.esc(st.name)}</td>
       <td class="c-cls">${U.esc(className(st.classId))}</td>
-      <td class="c-num">${U.esc(st.secretCode1 || st.secretCode2 || st.secretNo || '')}</td>
+      <td class="c-num">${U.ar(U.esc(st.secretCode1 || st.secretCode2 || st.secretNo || ''))}</td>
       <td class="c-num">${st.seatNumber ? U.ar(st.seatNumber) : ''}</td>
       ${subs.map(s => {
         const cells = cellsFor(st, s, term);
