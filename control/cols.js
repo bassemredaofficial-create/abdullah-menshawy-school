@@ -6,25 +6,35 @@
 window.Cols = (function () {
   const KEY = (id) => 'menshawy:cols:' + id;
 
+  /* التخزين: { keys: الأعمدة الظاهرة, known: كل الأعمدة اللي كانت موجودة وقت الحفظ }
+     عشان أي عمود جديد يتضاف للكشف يظهر لوحده، من غير ما نرجّع الأعمدة اللي المستخدم قفلها بنفسه.
+     أي اختيار محفوظ بالصيغة القديمة (مصفوفة) بيتجاهل مرة واحدة ويرجع للأعمدة الافتراضية. */
   function load(id) {
     try {
       const raw = localStorage.getItem(KEY(id));
-      const arr = raw ? JSON.parse(raw) : null;
-      return Array.isArray(arr) ? arr : null;
+      if (!raw) return null;
+      const o = JSON.parse(raw);
+      if (!o || Array.isArray(o) || !Array.isArray(o.keys)) return null;
+      return { keys: o.keys, known: Array.isArray(o.known) ? o.known : [] };
     } catch (e) { return null; }
   }
 
-  function save(id, arr) {
-    try { localStorage.setItem(KEY(id), JSON.stringify(arr)); } catch (e) { /* لا شيء */ }
+  function save(id, keys, cols) {
+    try {
+      localStorage.setItem(KEY(id), JSON.stringify({
+        keys: keys || [],
+        known: (cols || []).map((c) => c.key)
+      }));
+    } catch (e) { /* لا شيء */ }
   }
 
   /* الأعمدة المفعّلة بترتيب التعريف، مع ضمان الأعمدة الإجبارية */
   function enabled(id, cols) {
-    const all = (cols || []).map((c) => c.key);
+    const all = cols || [];
     const saved = load(id);
-    if (!saved || !saved.length) return (cols || []).filter((c) => !c.defaultOff).map((c) => c.key);
-    const out = all.filter((k) => saved.includes(k));
-    (cols || []).forEach((c) => { if (c.required && !out.includes(c.key)) out.unshift(c.key); });
+    if (!saved) return all.filter((c) => !c.defaultOff).map((c) => c.key);
+    const out = all.filter((c) => saved.keys.includes(c.key) || !saved.known.includes(c.key)).map((c) => c.key);
+    all.forEach((c) => { if (c.required && !out.includes(c.key)) out.unshift(c.key); });
     return out;
   }
 
@@ -41,7 +51,7 @@ window.Cols = (function () {
   /* نافذة الاختيار */
   function open(id, cols, onChange) {
     const keys = enabled(id, cols);
-    const body = `<div class="alert alert-info">اختار الأعمدة اللي تظهر في الطباعة والتصدير. الاختيار بيتحفظ للكشف ده لوحده.</div>
+    const body = `<div class="alert alert-info">اختار الأعمدة اللي تظهر في الطباعة والتصدير. الاختيار بيتحفظ للكشف ده لوحده، وأي عمود جديد يتضاف للكشف بيظهر لوحده.</div>
       <div class="cols-list">
         ${cols.map((c) => `<label class="check cols-row">
           <input type="checkbox" data-col-key="${c.key}" ${keys.includes(c.key) ? 'checked' : ''} ${c.required ? 'disabled' : ''}>
@@ -58,7 +68,7 @@ window.Cols = (function () {
     });
     m.foot.querySelector('[data-cancel]').addEventListener('click', () => m.close());
     m.foot.querySelector('[data-reset]').addEventListener('click', () => {
-      save(id, cols.map((c) => c.key));
+      save(id, cols.map((c) => c.key), cols);
       m.close();
       if (onChange) onChange();
       UI.toast('تم إرجاع كل الأعمدة', 'ok', 2000);
@@ -71,7 +81,7 @@ window.Cols = (function () {
       // الترتيب زي تعريف الكشف
       const ordered = cols.map((c) => c.key).filter((k) => picked.includes(k));
       cols.forEach((c) => { if (c.required && !ordered.includes(c.key)) ordered.unshift(c.key); });
-      save(id, ordered);
+      save(id, ordered, cols);
       m.close();
       if (onChange) onChange();
       UI.toast(`اتحفظ اختيار ${U.ar(ordered.length)} عمود`, 'ok', 2200);

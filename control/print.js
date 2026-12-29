@@ -926,7 +926,7 @@ const Print = (function () {
         }
         case 'gender': return U.esc(s.gender || '');
         case 'type': return U.esc(s.inclusionType || '—');
-        case 'degree': return U.esc(s.inclusionDegree || '—');
+        case 'degree': return s.inclusionDegree ? U.ar(U.esc(s.inclusionDegree)) : '—';
         case 'guardian': return U.esc(s.guardianName || '—');
         case 'phone': return U.esc(s.guardianPhone || '—');
         default: return '';
@@ -941,7 +941,6 @@ const Print = (function () {
         <thead><tr>${headRow}</tr></thead>
         <tbody>${body || `<tr><td colspan="${cols.length}" style="text-align:center;padding:16px">لا يوجد تلاميذ دمج</td></tr>`}</tbody>
       </table>
-      <div class="alert alert-info" style="margin-top:6mm;font-size:9pt">يفضَّل توزيع طلاب الدمج على لجان الدور الأرضي.</div>
       ${sign({ report: 'inclusion' })}
     </div>`;
   }
