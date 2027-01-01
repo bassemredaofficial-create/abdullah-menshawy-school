@@ -2,7 +2,7 @@
 window.Screens = window.Screens || {};
 window.Actions = window.Actions || {};
 
-const APP_VERSION = '٢٠٢٦.١٢.١٥٧';
+const APP_VERSION = '٢٠٢٦.١٢.١٥٨';
 
 const App = (function () {
   const PERMS = {
@@ -150,12 +150,18 @@ const App = (function () {
   }
 
   async function restoreData(data) {
-    for (const store of ['students', 'classes', 'subjects', 'committees', 'schedule', 'users', 'grades', 'locks']) {
-      await DB.clear(store);
-      const rows = data[store] || [];
-      if (rows.length) await DB.bulkPut(store, rows);
-    }
-    if (data.settings) await DB.setMeta('settings', data.settings);
+    /* الاسترجاع بيغيّر كل حاجة محليًا، فمينفعش يتبعت للسيرفر تلقائيًا:
+       بنعلّق إخطار المزامنة أثناء الكتابة، وبنفضّي طابور الرفع القديم.
+       الرفع للسيرفر يبقى قرار المستخدم (زرار «رفع نسخة الآن»). */
+    await DB.suspendAsync(async () => {
+      for (const store of ['students', 'classes', 'subjects', 'committees', 'schedule', 'users', 'grades', 'locks']) {
+        await DB.clear(store);
+        const rows = data[store] || [];
+        if (rows.length) await DB.bulkPut(store, rows);
+      }
+      if (data.settings) await DB.setMeta('settings', data.settings, true);
+      try { await DB.clear('outbox'); } catch (e) { /* لا شيء */ }
+    });
     await reload();
     applyBrand();
   }

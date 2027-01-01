@@ -25,6 +25,8 @@ const DB = (function () {
     try { hooks.onWrite(table, op, rows); } catch (e) { console.warn('sync hook', e); }
   }
   function suspend(fn) { hooks.suspend++; try { return fn(); } finally { hooks.suspend--; } }
+  /* نسخة تنتظر العملية كلها (فيها await) قبل ما ترجّع الإخطار للمزامنة */
+  async function suspendAsync(fn) { hooks.suspend++; try { return await fn(); } finally { hooks.suspend--; } }
 
   let dbPromise = null;
 
@@ -119,5 +121,5 @@ const DB = (function () {
     };
   }
 
-  return { open, getAll, get, put, bulkPut, del, clear, count, getMeta, setMeta, dumpAll, STORES, setHooks, suspend };
+  return { open, getAll, get, put, bulkPut, del, clear, count, getMeta, setMeta, dumpAll, STORES, setHooks, suspend, suspendAsync };
 })();

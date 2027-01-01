@@ -312,7 +312,8 @@ window.Actions = window.Actions || {};
       exportedAt: new Date().toISOString(),
       data
     };
-    const name = `نسخة-احتياطية-كنترول-${(App.state.settings.academicYear || '').replace('/', '-')}-${U.todayISO()}.json`;
+    /* اسم لاتيني بسيط: بيتفتح على أي جهاز وأي فلاشة من غير مشاكل ترميز، ومرتب بالتاريخ */
+    const name = `menshawy-backup-${U.todayISO()}.json`;
     U.download(name, JSON.stringify(payload, null, 1));
     const st = App.state.settings;
     st.lastBackupAt = new Date().toISOString();
@@ -346,7 +347,7 @@ window.Actions = window.Actions || {};
     const m = UI.modal({
       title: 'استرجاع من ملف نسخة احتياطية',
       narrow: true,
-      body: `<div class="alert alert-warn">الاسترجاع يستبدل كل البيانات الحالية. سيتم أخذ نسخة تلقائية من الحالة الحالية قبل الاسترجاع.</div>
+      body: `<div class="alert alert-warn">الاسترجاع يستبدل كل البيانات على <b>الجهاز ده</b> فقط. سيتم أخذ نسخة تلقائية من الحالة الحالية قبل الاسترجاع، والسيرفر مش هيتغيّر.</div>
              <input type="file" id="bkFile" accept=".json">
              <div id="bkInfo" class="small muted" style="margin-top:10px"></div>`,
       footer: `<button class="btn btn-danger" data-go disabled>استرجاع</button><button class="btn" data-cancel>إلغاء</button>`
@@ -361,11 +362,15 @@ window.Actions = window.Actions || {};
         const txt = await U.readFileText(file);
         parsed = JSON.parse(txt);
         if (!parsed || !parsed.data || !Array.isArray(parsed.data.students)) throw new Error('الملف لا يحتوي على بيانات كنترول صحيحة');
+        if (parsed.app && parsed.app !== 'menshawy-control') throw new Error('الملف ده مش نسخة احتياطية من برنامج الكنترول');
+        if (parsed.version && Number(parsed.version) > 1) throw new Error('الملف من نسخة أحدث من البرنامج (' + U.esc(String(parsed.version)) + ') — حدّث البرنامج الأول');
         const d = parsed.data;
+        const users = (d.users || []).filter(u => u && u.active !== false);
         m.body.querySelector('#bkInfo').innerHTML = `
-          <div class="alert alert-ok">ملف صالح — ${U.ar(d.students.length)} تلميذاً · ${U.ar((d.classes || []).length)} فصلاً · ${U.ar((d.committees || []).length)} لجنة<br>
-          تاريخ النسخة: ${U.fmtDateTime(parsed.exportedAt)}</div>`;
-        go.disabled = false;
+          <div class="alert alert-ok">ملف صالح — ${U.ar(d.students.length)} تلميذاً · ${U.ar((d.classes || []).length)} فصلاً · ${U.ar((d.committees || []).length)} لجنة · ${U.ar((d.grades || []).length)} سجل درجات · ${U.ar(users.length)} مستخدم<br>
+          تاريخ النسخة: ${U.fmtDateTime(parsed.exportedAt)}</div>
+          ${users.length ? '' : '<div class="alert alert-bad">الملف مفيهوش أي مستخدم مفعّل — بعد الاسترجاع مش هتقدر تدخل. متكملش بالملف ده.</div>'}`;
+        go.disabled = users.length ? false : true;
       } catch (err) {
         parsed = null;
         go.disabled = true;
@@ -374,13 +379,18 @@ window.Actions = window.Actions || {};
     });
     go.addEventListener('click', async () => {
       if (!parsed) return;
-      const ok = await UI.confirm({ title: 'تأكيد الاسترجاع', message: 'استبدال كل البيانات الحالية ببيانات الملف؟', danger: true, okText: 'استرجاع' });
+      const ok = await UI.confirm({
+        title: 'تأكيد الاسترجاع',
+        message: 'استبدال كل البيانات الحالية ببيانات الملف؟',
+        detail: 'الاسترجاع على الجهاز ده فقط — السيرفر مش هيتغيّر ومش هيتبعتله حاجة تلقائيًا.\nلو بترجع على جهاز جديد، هتدخل بعدها برقم الدخول وكلمة المرور اللي في النسخة (مش اللي عملته على الجهاز الجديد).',
+        danger: true, okText: 'استرجاع'
+      });
       if (!ok) return;
       await App.snapshot('قبل استرجاع نسخة احتياطية');
       await App.restoreData(parsed.data);
       App.log('استرجاع نسخة احتياطية', 'backup', '', '', '', parsed.exportedAt || '');
       m.close();
-      UI.toast('تم الاسترجاع', 'ok');
+      UI.toast('تم الاسترجاع على الجهاز ده. السيرفر زي ما هو — لو عايز ترفع النسخة اضغط «رفع نسخة الآن».', 'ok', 8000);
       App.render();
     });
   };
