@@ -95,8 +95,37 @@ const ReportSheet = (function () {
       for (let i = 0; i < ORDER.length; i++) if (n.indexOf(ORDER[i]) >= 0) return i;
       return 900 + (Number(s.order) || 0);
     };
-    return list.slice().sort((a, b) => rank(a) - rank(b));
+    const key = (s) => {
+      const o = actOrder(s);
+      if (o) return 1000 + o;          /* الأنشطة الأربعة في الآخر: نشاط ١، نشاط ٢، الرياضية، الموسيقية */
+      return rank(s);
+    };
+    return list.slice().sort((a, b) => key(a) - key(b));
   }
+  /* الأنشطة الأربعة الثابتة زي الورقة الرسمية — كل واحدة من ١٠ */
+  const ACT_MAX = 10;
+  function actOrder(s) {
+    const n = String(s.name || '');
+    if (/رياضيات/.test(n)) return 0;      /* «الرياضيات» مادة عادية مش نشاط رياضي */
+    if (/رياض/.test(n)) return 3;
+    if (/موسيق/.test(n)) return 4;
+    if (/نشاط/.test(n)) {
+      const num = (U.toLatin(n).match(/\d+/) || [])[0];
+      return num && Number(num) >= 2 ? 2 : 1;
+    }
+    return 0;
+  }
+  function actLabel(s) {
+    const o = actOrder(s);
+    if (o === 1) return 'نشاط ١';
+    if (o === 2) return 'نشاط ٢';
+    if (o === 3) return 'التربية الرياضية';
+    if (o === 4) return 'التربية الموسيقية';
+    return String(s.name || '');
+  }
+  /* اسم المادة زي ما يظهر في الشيت (الأنشطة الأربعة بأسمائها الرسمية) */
+  function subName(s) { return actOrder(s) ? actLabel(s) : String(s.name || ''); }
+
   function isActivity(s) {
     const n = String(s.name || '');
     if (/نشاط|موسيق|فني|رياضي/.test(n)) return true;
@@ -107,7 +136,10 @@ const ReportSheet = (function () {
 
   /* ---------- الأعمدة ---------- */
   function columnsFor(s, term) {
-    if (isActivity(s)) return [{ key: 'act', label: 'الدرجة', max: Number(s.annualMax) || 0, cls: 'act', col: 'yearWorkTotal' }];
+    if (isActivity(s)) {
+      const fixed = actOrder(s) ? ACT_MAX : (Number(s.annualMax) || 0);
+      return [{ key: 'act', label: 'الدرجة', max: fixed, cls: 'act', col: 'yearWorkTotal' }];
+    }
     const cols = [
       { key: 'hw', label: 'الواجب', max: Grades.compMax(s, 'homework'), col: 'homework' },
       { key: 'bh', label: 'السلوك', max: Grades.compMax(s, 'behavior'), col: 'behavior' },
@@ -165,7 +197,7 @@ const ReportSheet = (function () {
       <th rowspan="2">الفصل</th>
       <th rowspan="2" class="num">السري</th>
       <th rowspan="2" class="num">الجلوس</th>
-      ${subs.map(s => `<th colspan="${columnsFor(s, term).length}" class="rs-sub">${U.esc(s.name)}</th>`).join('')}
+      ${subs.map(s => `<th colspan="${columnsFor(s, term).length}" class="rs-sub">${U.esc(subName(s))}</th>`).join('')}
     </tr>`;
     const head2 = `<tr>${subs.map(s => columnsFor(s, term).map(c => `<th class="rs-sub2 rs-c-${c.cls || 'n'}">${U.esc(c.label)}</th>`).join('')).join('')}</tr>`;
     const maxRow = `<tr class="rs-limits">
@@ -372,7 +404,7 @@ const ReportSheet = (function () {
       <th rowspan="2" class="c-cls">الفصل</th>
       <th rowspan="2" class="c-num">السري</th>
       <th rowspan="2" class="c-num">الجلوس</th>
-      ${subs.map(s => `<th colspan="${columnsFor(s, term).length}">${U.esc(s.name)}</th>`).join('')}
+      ${subs.map(s => `<th colspan="${columnsFor(s, term).length}">${U.esc(subName(s))}</th>`).join('')}
     </tr>
     <tr>${subs.map(s => columnsFor(s, term).map(c => `<th class="c-sub c-${c.cls || 'n'}">${U.esc(c.label)}</th>`).join('')).join('')}</tr>
     <tr class="c-limits"><td colspan="5">النهاية العظمى</td>
@@ -447,7 +479,7 @@ const ReportSheet = (function () {
     const list = studentsOf(grade);
     const term = ui().term === 2 ? 2 : 1;
     const head = ['الصف', 'الفصل', 'م', 'اسم الطالب', 'السري', 'الجلوس'];
-    subs.forEach(s => columnsFor(s, term).forEach(c => head.push(s.name + ' — ' + c.label)));
+    subs.forEach(s => columnsFor(s, term).forEach(c => head.push(subName(s) + ' — ' + c.label)));
     const lines = [head.join(',')];
     const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
     list.forEach((st, i) => {

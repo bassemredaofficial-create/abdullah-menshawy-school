@@ -70,7 +70,15 @@ const Grades = (function () {
   }
   function num(v) { return (v === null || v === undefined || v === '') ? null : (Number.isFinite(Number(v)) ? Number(v) : null); }
   function compMax(s, key) { return Number((s.components || {})[key]) || 0; }
-  function ywMax(s) { return Number(s.yearWork) || 0; }
+  /* الأنشطة الأربعة الثابتة (نشاط ١، نشاط ٢، التربية الرياضية، التربية الموسيقية)
+     درجتها في الترم من ١٠ بالورقة الرسمية — «الرياضيات» مادة عادية مش نشاط رياضي */
+  const ACT_TERM_MAX = 10;
+  function isFixedActivity(s) {
+    const n = String((s && s.name) || '').trim();
+    if (/رياضيات/.test(n)) return false;
+    return /^نشاط/.test(n) || /التربية الرياضية/.test(n) || /التربية الموسيقية/.test(n);
+  }
+  function ywMax(s) { return isFixedActivity(s) ? ACT_TERM_MAX : (Number(s.yearWork) || 0); }
   function examMax(s) { return Number(s.exam) || 0; }
   function pracMax(s) { return Number(s.practical) || 0; }
   function ywSum(comp) { return COMPS.reduce((a, c) => a + (num((comp || {})[c.key]) || 0), 0); }
@@ -186,7 +194,7 @@ const Grades = (function () {
     const classes = scopeClasses();
     if (!classes.length) return `<div class="alert alert-warn">لا توجد فصول لهذا الصف. أضف الفصول من شاشة الصفوف والفصول.</div>`;
     const isExam = u.stage === 'exam';
-    const detailed = u.mode === 'detailed' || isExam;
+    const detailed = (u.mode === 'detailed' || isExam) && !isFixedActivity(s);
     const headCells = isExam
       ? (u.examMode === 'secret'
         ? `<th class="num">م</th><th>الرقم السري</th><th class="num">الامتحان من ${U.ar(examMax(s))}</th><th class="num">المجموع</th>`
@@ -290,7 +298,7 @@ const Grades = (function () {
     const u = ui();
     const recs = list.map(st => recOf(st.id));
     const isExam = u.stage === 'exam';
-    const detailed = u.mode === 'detailed' || isExam;
+    const detailed = (u.mode === 'detailed' || isExam) && !isFixedActivity(s);
     const count = list.length;
     const cell = (vals, max) => {
       const filled = vals.filter(v => v !== null);
@@ -984,5 +992,5 @@ const Grades = (function () {
     }
   }
 
-  return { COMPS, STAGES, subj, canSubject, cls, classStudents, scopeClasses, recId, recOf, recYw, recYwPartial, appComps, ywDone, examDone, compMax, ywMax, examMax, pracMax, termDays, lockOf, isLocked, gradesOf, label, num, totalText, saveCellFor };
+  return { COMPS, STAGES, subj, canSubject, cls, classStudents, scopeClasses, recId, recOf, recYw, recYwPartial, appComps, ywDone, examDone, compMax, ywMax, examMax, pracMax, isFixedActivity, ACT_TERM_MAX, termDays, lockOf, isLocked, gradesOf, label, num, totalText, saveCellFor };
 })();
