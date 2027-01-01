@@ -127,9 +127,10 @@ const ReportSheet = (function () {
   function subName(s) { return actOrder(s) ? actLabel(s) : String(s.name || ''); }
 
   function isActivity(s) {
-    const n = String(s.name || '');
-    if (/نشاط|موسيق|فني|رياضي/.test(n)) return true;
-    /* مادة مالهاش امتحان ولا مكوّنات = عمود واحد */
+    /* الأنشطة الأربعة الثابتة بس (بالاسم المضبوط) — «الرياضيات» و«التربية الفنية»
+       مواد عادية بأعمدتها الكاملة، ومش بتتعامل كأنشطة لمجرد إن الاسم فيه «رياضي»/«فني» */
+    if (actOrder(s) > 0) return true;
+    /* مادة مالهاش امتحان ولا أعمال سنة = عمود درجة واحدة */
     return !(Number(s.exam) > 0) && !(Number(s.yearWork) > 0);
   }
   function hasPractical(s) { return Number(s.practical) > 0; }
